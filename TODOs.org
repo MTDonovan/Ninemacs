@@ -1,0 +1,178 @@
+#+title: TODOs
+#+author: mtd
+
+* DONE Features
+
++ [X] Auto-pairing for parenthesis, quotes, braces, brackets,
+  etc. Include this in all places text is edited in the app.
++ [X] [2/2] Emacs keybindings as a default in all places text is
+  edited in the app. This needs to cover most common keyboard
+  navigation hotkeys in GNU Emacs. Try to do as many as possible, but
+  these ones listed below are essential:
+  + [X] [9/9] Navigation:
+    + [X] ctrl+p for up
+    + [X] ctrl+n for down
+    + [X] ctrl+b for back
+    + [X] ctrl+f for forward
+    + [X] ctrl+a for start of line
+    + [X] ctrl+e for end of line
+    + [X] alt+f for forward one word
+    + [X] alt+b for back one word
+    + [X] I-search implementation: ctrl+s to search text and ctrl+s to
+      search forward and ctrl+r to search backward
+  + [X] [3/3] Editing:
+    + [X] alt+d for delete word forward
+    + [X] alt+backspace for delete word backward
+    + [X] ctrl+x + ctrl+s (C-x C-s) to save the document
+
+* DONE Improvements
+
+- [X] Provide an easy to change the app's font and font size.
+
+* Implementation notes · 0.2.0
+
+All requested items above are implemented. Emacs editing and pairing are
+shared by the Org editor, config editors, console input, and editable
+single-line fields. Search queries stay literal and do not auto-pair.
+
+- C-s starts incremental search; repeated C-s/C-r moves forward/backward.
+- C-x C-s saves; in config editors it saves and reloads that config file.
+- Pairing supports (), [], {}, single/double quotes, and backticks.
+  Includes selection wrapping, closing-delimiter type-through, and paired
+  backspace deletion. Pasted text is left alone.
+- Customize → Fonts & sizes controls interface, source/config/console,
+  and reading fonts independently. Save persists choices; Cancel restores
+  the prior choices. The same action is in the sidebar and command palette.
+- README.org lists additional Emacs editing keys and current boundaries.
+
+* DONE Features · 0.3.0
+
+- [X] Use an Emacs-style box cursor by default.
+- [X] Toggle Org checkboxes with C-c C-c, using [X] for checked items.
+- [X] Shift+Left/Right on heading stars promotes/demotes that heading.
+- [X] Shift+Left/Right elsewhere on a heading cycles its TODO status.
+  No status → TODO on Right; no status → DONE on Left.
+  Default sequence: TODO, BLOCKED, DONE. File #+TODO takes precedence.
+
+* DONE Improvements · 0.3.0
+
+- [X] Saving Python or QSS configuration keeps the dialog open.
+- [X] Python syntax highlighting in configuration and Live Python input.
+
+* Implementation notes · 0.3.0
+
+Block cursors retain insertion behavior. Heading level changes affect only
+that heading, with a minimum of one star. Body text and selected text
+retain native Shift+Left/Right selection. Status cycling includes an empty
+state. Save & reload and C-x C-s leave configuration editors open for
+further edits; Close prompts on unsaved changes. Failed reloads retain the
+editable text. Python highlighting updates after edits and theme changes.
+
+* DONE Changes · 0.4.0
+
+- [X] Keep the cursor visible when marking a region.
+- [X] [4/4] Implement more hotkeys:
+  - [X] M-{ for org-backward-element
+  - [X] M-} for org-forward-element
+  - [X] M-k / M-K for kill-sentence
+  - [X] C-l for recenter-top-bottom
+- [X] C-x C-c closes dialogs, including Python configuration and Live Python.
+- [X] C-x C-c closes the app when no dialogs are open.
+- [X] QSS syntax highlighting in the QSS editor.
+- [X] TOML syntax highlighting in the TOML editor.
+- [X] C-c C-c checkbox toggles preserve cursor location and selection.
+
+* Implementation notes · 0.4.0
+
+The block cursor stays solid at the active selection end. Element navigation
+uses parser structure, prefers sibling elements, and treats source blocks and
+tables as whole elements. Heading navigation skips subtrees. Sentence killing
+uses punctuation followed by whitespace/end, or a paragraph boundary; kills
+can be yanked and undone. C-l scrolls center/top/bottom without moving point.
+C-x C-c respects ordinary close prompts and works from buttons as well as
+text fields. QSS/TOML highlighting updates after edits and theme changes.
+Checkbox toggles edit only the marker and retain the caret and selection.
+
+* DONE Changes · 0.4.1
+
+- [X] Scroll past the bottom in all multiline editors, like VS Code.
+
+Org source, Python/QSS/TOML configuration, and Live Python input allow the
+last visual line to scroll near the top of the viewport. The space below
+is visual and does not alter the source, caret, selection, or undo history.
+
+* DONE Changes · 0.5.0
+
+- [X] M-q for org-fill-paragraph.
+- [X] M-Return for ordinary headings/list items, above/below/split at point.
+- [X] M-Shift-Return for TODO headings/checkbox items, above/below/split at point.
+- [X] Remove the footer slogan.
+- [X] Hide/reopen the sidebar with a persistent button and palette command.
+- [X] Open documents from the currently open file's folder.
+- [X] Return from Read to Write/Split with saved caret/selection and typing focus.
+- [X] Replace the dark theme with Monokai.
+- [X] Add .gitignore.
+
+* Implementation notes · 0.5.0
+
+The duplicated M-Shift-Return entry in the request is interpreted as the
+ordinary M-Return and stateful M-Shift-Return pair described in its notes.
+The fragment "app sidebar" is covered by the explicit sidebar controls.
+Filling handles prose, list paragraphs, comments, example/comment text, and
+basic table alignment; code stays intact. Default fill column is 70.
+Inserted entries are one undoable edit; checkbox state resets and numeric
+siblings are incremented. Source and config/console highlighting share
+Monokai syntax colors. The former midnight name aliases Monokai.
+
+* DONE Changes · 0.6.0
+
+- [X] Darken Monokai to the near-black reference palette.
+- [X] Source line numbers in Write and Read views.
+- [X] Highlight matching (), [], and {} delimiters in editors.
+- [X] Remove the sidebar subtitle.
+- [X] Bidirectional split-view vertical scroll synchronization.
+- [X] C-x C-f footer Find file with Org/directory Tab completion.
+- [X] Second Tab shows all completions as plain text above the path.
+- [X] Shared editing keys in Find file; start at the open Org directory.
+- [X] Share non-conflicting editor keys with configuration/Live Python dialogs.
+- [X] C-z minimizes the app window; C-/ remains undo.
+
+Read numbers refer to original source starts rather than counting formatted
+paragraphs. Scroll synchronization uses those source anchors with interpolation.
+Dialog Org structure shortcuts are excluded where they would corrupt code;
+paragraph navigation, comment filling/continuation, and ordinary editing keys
+are shared. Find file opens existing Org files and retains unsaved-change prompts.
+
+* DONE Changes · 0.7.0
+
+- [X] Line-number gutters flush with the sidebar or left window edge.
+- [X] Toggle line numbers command plus persistent and TOML/Python options.
+- [X] Sidebar contains only the Org document node tree.
+- [X] M-Return inherits heading state and keeps checkbox items unchecked.
+- [X] Find file completions use compact rows and columns.
+- [X] Display the total number of possible completions.
+- [X] Further Tab presses page completions and wrap back to the top.
+- [X] Switch theme opens a chooser for all installed themes.
+- [X] Customize menu displays literal Font & sizes.
+- [X] Org directives and source tables use the muted #+TITLE tone.
+
+Theme and line-number choices are saved in view.json. Explicit configuration
+still takes precedence on reload. New themes can be defined in the bundled
+or user configuration themes folders. The supplied Emacs screenshot
+guided the column layout, count, file-name color, paging, and selection controls.
+M-Up/M-Down select completions; M-Return or a click opens the selected name.
+
+* DONE Changes · 0.8.0
+
+- [X] Wrap selected Org regions with ~, =, /, and * markup.
+- [X] Keep selection direction and make wrapping a single undoable edit.
+- [X] Move the filename and document buttons into the top menu bar.
+- [X] Remove ORG SOURCE and READING VIEW labels and the extra header row.
+- [X] Let the editor and reading view reach the top bar.
+
+* DONE Changes · 0.8.1
+
+- [X] Transparent top-right controls in light and dark themes.
+- [X] Accent outline/text for the active view without a filled background.
+- [X] Extend Write/Read line-number strips to the app footer.
+- [X] Windows build.ps1, isolated build environment, bundled resources, and portable ZIP.

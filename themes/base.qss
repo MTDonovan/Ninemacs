@@ -1,0 +1,35 @@
+QWidget { background: @background; color: @foreground; font-size: 13px; }
+QMainWindow, QDialog { background: @background; }
+QWidget#sidebar { background: @panel; border-right: 1px solid @border; }
+QLabel#brand { background: @panel; color: @accent; font-size: 24px; font-weight: bold; }
+QLabel#eyebrow { background: transparent; color: @muted; font-size: 11px; letter-spacing: 1px; }
+QLabel#subtitle { background: transparent; color: @muted; }
+QLabel#documentTitle { background: transparent; font-weight: bold; }
+QWidget#documentControls { background: transparent; }
+QWidget#documentControls QPushButton { background: transparent; padding: 4px 8px; }
+QWidget#documentControls QPushButton:hover, QWidget#documentControls QPushButton:focus { border-color: @accent; }
+QWidget#documentControls QPushButton:checked { background: transparent; color: @accent; border-color: @accent; }
+QTreeWidget { background: @panel; border: none; outline: none; }
+QTreeWidget::item { padding: 7px 4px; }
+QTreeWidget::item:selected { color: @foreground; background: @selection; border-radius: 4px; }
+QPlainTextEdit, QTextBrowser { border: none; padding: 16px; selection-background-color: @selection; selection-color: @foreground; }
+QPlainTextEdit#orgEditor, QTextBrowser#readingView { padding-left: 0px; padding-top: 0px; padding-bottom: 0px; }
+QPlainTextEdit#consoleOutput, QPlainTextEdit#consoleInput { background: @panel; }
+QFrame#isearch { background: @panel; border: 1px solid @accent; border-radius: 6px; }
+QFrame#isearch QLabel { background: transparent; }
+QPushButton { border: 1px solid @border; border-radius: 5px; padding: 7px 12px; background: @background; }
+QPushButton:hover { background: @selection; }
+QPushButton:checked { color: @background; background: @accent; border-color: @accent; }
+QLineEdit { padding: 9px; border: 1px solid @border; border-radius: 5px; background: @panel; }
+QListWidget { border: none; padding: 8px; }
+QListWidget::item { padding: 10px; }
+QListWidget::item:selected { background: @selection; color: @foreground; border-radius: 4px; }
+QStatusBar { border-top: 1px solid @border; color: @muted; padding: 4px; }
+QSplitter::handle { background: @border; width: 1px; }
+QMenuBar { background: @panel; padding: 4px; }
+QMenu { border: 1px solid @border; }
+QMenu::item { padding: 7px 24px; }
+QMenu::item:selected { background: @selection; }
+QScrollBar:vertical { background: @background; width: 9px; }
+QScrollBar::handle:vertical { background: @border; min-height: 20px; border-radius: 4px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }

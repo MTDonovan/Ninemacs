@@ -1,0 +1,899 @@
+from pathlib import Path
+from collections import defaultdict
+import code
+import contextlib
+import io
+import os
+import re
+import sys
+import traceback
+import tomllib
+import json
+
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import QAction, QFont, QKeySequence, QShortcut, QDesktopServices, QTextCursor
+from PySide6.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
+    QPushButton, QButtonGroup, QSplitter, QTreeWidget, QTreeWidgetItem,
+    QTextBrowser, QFileDialog, QMessageBox, QDialog, QLineEdit, QListWidget,
+    QListWidgetItem, QPlainTextEdit, QDialogButtonBox, QSizePolicy,
+)
+from .core import Commands, Registry, Hooks, Document
+from .parser import OrgParser
+from .render import Renderer
+from .theme import Theme, ROOT
+from .editor import OrgEditor, OrgHighlighter, qt_offset
+from .editing import Editing, Text
+from .appearance import FontsDialog, save_preferences
+from .theme_dialog import ThemeDialog
+from .text_widgets import BlockTextEdit
+from .highlighting import PythonHighlighter
+from .config_dialog import ConfigDialog
+from .reading import NumberedBrowser, ScrollSync
+from .find_file import FindFile
+
+
+class Palette(QDialog):
+    def __init__(self, app):
+        super().__init__(app)
+        self.app = app
+        self.setWindowTitle("Command palette")
+        self.resize(600, 420)
+        layout = QVBoxLayout(self)
+        self.query = QLineEdit(placeholderText="What would you like to do?")
+        self.results = QListWidget()
+        self.query.orgmachine_previous_line = lambda: self.results.setCurrentRow(max(0, self.results.currentRow() - 1))
+        self.query.orgmachine_next_line = lambda: self.results.setCurrentRow(min(self.results.count() - 1, self.results.currentRow() + 1))
+        layout.addWidget(self.query)
+        layout.addWidget(self.results)
+        self.query.textChanged.connect(self.refresh)
+        self.query.returnPressed.connect(self.run)
+        self.results.itemActivated.connect(self.run)
+        self.refresh()
+
+    def refresh(self):
+        self.results.clear()
+        query = self.query.text().lower().split()
+        for command in self.app.commands.items.values():
+            if all(word in (command.title + " " + command.name).lower() for word in query):
+                keys = [k for k,v in self.app.bindings.items() if v == command.name]
+                item = QListWidgetItem(command.title + ("    " + " / ".join(keys) if keys else ""))
+                item.setData(Qt.ItemDataRole.UserRole, command.name)
+                self.results.addItem(item)
+        if self.results.count():
+            self.results.setCurrentRow(0)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Down, Qt.Key.Key_Up):
+            delta = 1 if event.key() == Qt.Key.Key_Down else -1
+            self.results.setCurrentRow(max(0, min(self.results.count()-1, self.results.currentRow()+delta)))
+            return
+        super().keyPressEvent(event)
+
+    def run(self, *_):
+        item = self.results.currentItem()
+        if item:
+            name = item.data(Qt.ItemDataRole.UserRole)
+            self.accept()
+            # Close the modal first; commands may open another dialog.
+            QTimer.singleShot(0, lambda: self.app.execute(name))
+
+
+class PythonConsole(QDialog):
+    def __init__(self, app):
+        super().__init__(app)
+        self.app = app
+        self.setWindowTitle("Live Python · app is your running application")
+        self.resize(780, 520)
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Write Python, then Ctrl+Enter to run. This is trusted code with access to your computer."))
+        self.output = QPlainTextEdit(readOnly=True)
+        self.output.setObjectName("consoleOutput")
+        self.output.setPlainText("Org Machine Python console\nTry: app.theme.set('org.heading', '#ac7045'); app.apply_theme()\n")
+        self.input = BlockTextEdit()
+        self.input.setObjectName("consoleInput")
+        self.input.setPlaceholderText("app.commands.execute('insert-today')")
+        app.style_text_widget(self.output)
+        app.style_text_widget(self.input)
+        self.highlighter = PythonHighlighter(self.input, app)
+        splitter = QSplitter(Qt.Orientation.Vertical)
+        splitter.addWidget(self.output)
+        splitter.addWidget(self.input)
+        splitter.setSizes([300, 140])
+        layout.addWidget(splitter)
+        run = QPushButton("Run Python  ·  Ctrl+Enter")
+        run.clicked.connect(self.run)
+        layout.addWidget(run)
+        self.interpreter = code.InteractiveInterpreter({"app": app, "__name__": "__console__"})
+        self.shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
+        self.shortcut.activated.connect(self.run)
+
+    def run(self):
+        source = self.input.toPlainText()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            more = self.interpreter.runsource(source, symbol="exec")
+        self.output.appendPlainText(">>> " + source + "\n" + output.getvalue() + ("Incomplete Python block." if more else ""))
+        self.app.apply_theme()
+
+
+class OrgMachine(QMainWindow):
+    def __init__(self, config_dir=None, *, safe_mode=False):
+        super().__init__()
+        self.resize(1320, 870)
+        self.config_dir = Path(config_dir or os.environ.get("ORGMACHINE_CONFIG", Path.home() / ".orgmachine"))
+        self.safe_mode = safe_mode
+        self.document = Document()
+        self.commands = Commands(self)
+        self.services = Registry()
+        self.renderers = Registry()
+        self.hooks = Hooks()
+        self.view_preferences = {}
+        if not safe_mode:
+            try:
+                preferences = json.loads((self.config_dir / "view.json").read_text(encoding="utf-8"))
+                if isinstance(preferences, dict):
+                    if isinstance(preferences.get("line_numbers"), bool):
+                        self.view_preferences["line_numbers"] = preferences["line_numbers"]
+                    if isinstance(preferences.get("theme"), str):
+                        self.view_preferences["theme"] = preferences["theme"]
+            except (OSError, ValueError):
+                pass
+        directories = [ROOT / "themes"] + ([] if safe_mode else [self.config_dir / "themes"])
+        self.theme = Theme(directories)
+        try:
+            self.theme.load(self.view_preferences.get("theme", "paper"))
+        except (OSError, ValueError, TypeError):
+            self.theme.load("paper")
+        self.line_numbers = self.view_preferences.get("line_numbers", True)
+        self.appearance = {}
+        appearance_path = self.config_dir / "appearance.json"
+        if appearance_path.exists() and not safe_mode:
+            try:
+                values = json.loads(appearance_path.read_text(encoding="utf-8"))
+                for area in ("interface", "editor", "reading"):
+                    value = values.get(area, {})
+                    if isinstance(value, dict) and isinstance(value.get("font"), str) and isinstance(value.get("size"), int) and 8 <= value["size"] <= 48:
+                        self.appearance[area] = value
+            except (OSError, ValueError, AttributeError):
+                pass
+        self.services.register("org.parser", OrgParser())
+        self.bindings, self.shortcuts = {}, {}
+        self.folded = set()
+        self.root = None
+        self.mode = "split"
+        self.build_ui()
+        self.scroll_sync = ScrollSync(self)
+        self.editing = Editing(self)
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(100)
+        self.timer.timeout.connect(self.refresh_document)
+        self.editor.textChanged.connect(self.on_text_changed)
+        self.editor.cursorPositionChanged.connect(self.update_status)
+        self.install_builtins()
+        self.base_commands = self.commands.items.copy()
+        self.base_services = self.services.items.copy()
+        self.base_renderers = self.renderers.items.copy()
+        self.base_bindings = self.bindings.copy()
+        self.base_editing = (self.editing.keymap.copy(), self.editing.pairs.copy())
+        self.prepare_config()
+        self.reload_config(show_message=False)
+        self.open_document(ROOT / "examples" / "welcome.org", check_unsaved=False)
+
+    @property
+    def parser(self):
+        return self.services.get("org.parser")
+
+    def command(self, name, **kwargs):
+        return self.commands.command(name, **kwargs)
+
+    def bind(self, key, command):
+        canonical = QKeySequence(key).toString()
+        if not canonical:
+            raise ValueError(f"Invalid shortcut: {key}")
+        if canonical in self.shortcuts:
+            self.shortcuts[canonical].setEnabled(False)
+            self.shortcuts[canonical].deleteLater()
+        self.bindings[canonical] = command
+        # Multi-key sequences share the text-field prefix dispatcher, so C-x
+        # cannot become a native Cut shortcut in a child editor or dialog.
+        if "," in canonical:
+            self.shortcuts.pop(canonical, None)
+            return
+        shortcut = QShortcut(QKeySequence(canonical), self)
+        shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        shortcut.activated.connect(lambda name=command: self.execute(name))
+        self.shortcuts[canonical] = shortcut
+
+    def execute(self, name):
+        try:
+            self.commands.execute(name)
+        except Exception:
+            self.error("Command failed", traceback.format_exc())
+
+    def message(self, text):
+        self.statusBar().showMessage(str(text), 6000)
+
+    def error(self, title, details):
+        box = QMessageBox(QMessageBox.Icon.Warning, title, details.splitlines()[-1] if details else title, parent=self)
+        box.setDetailedText(details)
+        box.exec()
+
+    def button(self, label, command):
+        button = QPushButton(label)
+        button.clicked.connect(lambda: self.execute(command))
+        return button
+
+    def build_ui(self):
+        center = QWidget()
+        outer = QHBoxLayout(center)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        self.sidebar = sidebar = QWidget()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(248)
+        left = QVBoxLayout(sidebar)
+        left.setContentsMargins(8, 0, 8, 8)
+        self.outline = QTreeWidget()
+        self.outline.setHeaderHidden(True)
+        self.outline.setIndentation(12)
+        self.outline.itemClicked.connect(self.outline_jump)
+        left.addWidget(self.outline, 1)
+        outer.addWidget(sidebar)
+        main = QWidget()
+        right = QVBoxLayout(main)
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(0)
+        self.top_controls = QWidget()
+        self.top_controls.setObjectName("documentControls")
+        top = QHBoxLayout(self.top_controls)
+        top.setContentsMargins(8, 0, 4, 0)
+        top.setSpacing(6)
+        self.sidebar_button = self.button("Hide sidebar", "view-toggle-sidebar")
+        self.sidebar_button.setObjectName("sidebarToggle")
+        top.addWidget(self.sidebar_button)
+        self.document_title = QLabel("Welcome")
+        self.document_title.setObjectName("documentTitle")
+        self.document_title.setMaximumWidth(180)
+        self.document_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        top.addWidget(self.document_title, 1)
+        self.view_buttons = {}
+        self.view_group = QButtonGroup(self)
+        for name, label in (("source", "Write"), ("split", "Split"), ("read", "Read")):
+            button = QPushButton(label)
+            button.setCheckable(True)
+            button.setChecked(name == "split")
+            button.clicked.connect(lambda checked, n=name: self.set_mode(n))
+            self.view_group.addButton(button)
+            self.view_buttons[name] = button
+            top.addWidget(button)
+        top.addSpacing(4)
+        save_button = self.button("Save", "file-save")
+        save_button.setToolTip("Save (C-x C-s)")
+        top.addWidget(save_button)
+        self.menuBar().setNativeMenuBar(False)
+        self.menuBar().setCornerWidget(self.top_controls, Qt.Corner.TopRightCorner)
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.editor = OrgEditor(self)
+        self.highlighter = OrgHighlighter(self.editor, self)
+        self.preview = NumberedBrowser()
+        self.preview.setObjectName("readingView")
+        self.preview.setOpenLinks(False)
+        self.preview.setOpenExternalLinks(False)
+        self.preview.anchorClicked.connect(self.handle_link)
+        self.splitter.addWidget(self.editor)
+        self.splitter.addWidget(self.preview)
+        self.splitter.setSizes([470, 580])
+        right.addWidget(self.splitter, 1)
+        self.file_finder = FindFile(self)
+        right.addWidget(self.file_finder)
+        outer.addWidget(main, 1)
+        self.setCentralWidget(center)
+        self.cursor_status = QLabel()
+        self.statusBar().addPermanentWidget(self.cursor_status)
+        for title, entries in (
+            ("File", [("New", "file-new"), ("Find file…", "file-open"), ("Browse…", "file-open-dialog"), ("Save", "file-save"), ("Save as…", "file-save-as")]),
+            ("View", [("Toggle sidebar", "view-toggle-sidebar"), ("Toggle line numbers", "view-toggle-line-numbers"), ("Write", "view-source"), ("Split", "view-split"), ("Read", "view-read")]),
+            ("Org", [("Fill paragraph", "org-fill-paragraph"), ("Insert heading or list item", "org-meta-return"), ("Insert TODO heading or checkbox", "org-insert-todo-heading"), ("Next heading", "org-next-heading"), ("Previous heading", "org-previous-heading"), ("Cycle TODO", "org-todo"), ("Toggle checkbox", "org-check"), ("Fold subtree", "org-fold"), ("Expand all", "org-unfold-all")]),
+            ("Customize", [("Command palette", "command-palette"), ("Live Python", "python-console"), ("Font && sizes", "appearance-fonts"), ("Edit Python configuration", "config-edit"), ("Edit widget QSS", "qss-edit"), ("Edit Org theme values", "theme-edit"), ("Reload configuration", "config-reload"), ("Switch theme", "theme-toggle")]),
+        ):
+            menu = self.menuBar().addMenu(title)
+            for text, command in entries:
+                action = QAction(text, self)
+                action.triggered.connect(lambda checked=False, n=command: self.execute(n))
+                menu.addAction(action)
+
+    def install_builtins(self):
+        entries = [
+            ("context-close", "Close dialog or application", lambda a: a.close_context()),
+            ("file-new", "New Org document", lambda a: a.new_document()),
+            ("file-open", "Find an Org file", lambda a: a.file_finder.start()),
+            ("file-open-dialog", "Browse for an Org file", lambda a: a.open_dialog()),
+            ("window-minimize", "Minimize application", lambda a: a.showMinimized()),
+            ("file-save", "Save document", lambda a: a.save_document()),
+            ("file-save-as", "Save document as…", lambda a: a.save_document(save_as=True)),
+            ("command-palette", "Open command palette", lambda a: Palette(a).exec()),
+            ("python-console", "Open live Python console", lambda a: a.show_console()),
+            ("org-fill-paragraph", "Fill Org paragraph", lambda a: a.fill_paragraph()),
+            ("org-meta-return", "Insert Org heading or list item", lambda a: a.meta_return()),
+            ("org-insert-todo-heading", "Insert TODO heading or checkbox", lambda a: a.meta_return(todo=True)),
+            ("view-toggle-sidebar", "Toggle sidebar", lambda a: a.toggle_sidebar()),
+            ("view-toggle-line-numbers", "Toggle line numbers", lambda a: a.set_line_numbers(not a.line_numbers, persist=True)),
+            ("org-next-heading", "Next heading", lambda a: a.goto_heading(1)),
+            ("org-previous-heading", "Previous heading", lambda a: a.goto_heading(-1)),
+            ("org-todo", "Cycle TODO state", lambda a: a.cycle_todo()),
+            ("org-check", "Toggle checkbox", lambda a: a.toggle_checkbox() if QApplication.focusWidget() is a.editor else None),
+            ("org-fold", "Fold or expand subtree", lambda a: a.fold_current()),
+            ("org-unfold-all", "Expand every heading", lambda a: a.unfold_all()),
+            ("theme-toggle", "Select an installed theme", lambda a: ThemeDialog(a).exec()),
+            ("config-reload", "Reload Python and theme configuration", lambda a: a.reload_config()),
+            ("config-edit", "Edit Python configuration", lambda a: a.edit_config("init.py")),
+            ("qss-edit", "Edit widget QSS", lambda a: a.edit_config("custom.qss")),
+            ("theme-edit", "Edit Org theme values", lambda a: a.edit_config("theme.toml")),
+            ("view-source", "Write mode", lambda a: a.set_mode("source")),
+            ("view-read", "Reading mode", lambda a: a.set_mode("read")),
+            ("view-split", "Split writing and reading", lambda a: a.set_mode("split")),
+            ("find", "Find text in source", lambda a: a.find_text()),
+            ("appearance-fonts", "Choose fonts and sizes", lambda a: FontsDialog(a).exec()),
+        ]
+        for name, title, callback in entries:
+            self.commands.register(name, callback, title=title)
+        for key, name in {
+            "Ctrl+X, N":"file-new", "Ctrl+X, Ctrl+F":"file-open", "Ctrl+X, Ctrl+S":"file-save", "Ctrl+X, Ctrl+W":"file-save-as",
+            "Ctrl+C, Ctrl+C":"org-check", "Ctrl+X, Ctrl+C":"context-close",
+            "Alt+X":"command-palette", "Ctrl+Shift+P":"command-palette", "Ctrl+Down":"org-next-heading",
+            "Ctrl+Up":"org-previous-heading", "Ctrl+Alt+T":"org-todo", "Ctrl+Alt+X":"org-check",
+            "Ctrl+Alt+R":"config-reload",
+        }.items():
+            self.bind(key, name)
+
+    def prepare_config(self):
+        if self.safe_mode:
+            return
+        self.config_dir.mkdir(parents=True, exist_ok=True)
+        defaults = {
+            "init.py":(ROOT / "config" / "init.example.py").read_text(encoding="utf-8"),
+            "custom.qss":"/* Your widget overrides. Reload with Ctrl+Alt+R. */\n/* QLabel#brand { color: #ac7045; } */\n",
+            "theme.toml":"# Your semantic style overrides. Reload with Ctrl+Alt+R.\n# [org]\n# heading = \"#ac7045\"\n",
+        }
+        for filename, contents in defaults.items():
+            path = self.config_dir / filename
+            if not path.exists():
+                path.write_text(contents, encoding="utf-8")
+
+    def reload_config(self, show_message=True):
+        previous = (self.commands.items.copy(), self.services.items.copy(), self.renderers.items.copy(),
+                    {k:v[:] for k,v in self.hooks.items.items()}, self.bindings.copy(), self.theme.snapshot(),
+                    (self.editing.keymap.copy(), self.editing.pairs.copy()))
+        try:
+            self.commands.items = self.base_commands.copy()
+            self.services.items = self.base_services.copy()
+            self.renderers.items = self.base_renderers.copy()
+            self.hooks.items = defaultdict(list)
+            self.reset_bindings(self.base_bindings)
+            self.editing.keymap, self.editing.pairs = (value.copy() for value in self.base_editing)
+            self.theme.load(self.theme.name)
+            if not self.safe_mode:
+                path = self.config_dir / "theme.toml"
+                if path.exists():
+                    values = tomllib.loads(path.read_text(encoding="utf-8"))
+                    def merge(data, prefix=""):
+                        for key, value in data.items():
+                            name = prefix + key
+                            if isinstance(value, dict):
+                                merge(value, name + ".")
+                            else:
+                                self.theme.set(name, value)
+                    merge(values)
+                path = self.config_dir / "init.py"
+                if path.exists():
+                    namespace = {"app":self, "__file__":str(path), "__name__":"orgmachine_user_config"}
+                    exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), namespace)
+            self.apply_theme()
+            if self.root:
+                self.refresh_document()
+            if show_message:
+                self.message("Configuration reloaded" + (" · safe mode" if self.safe_mode else ""))
+            return True
+        except Exception:
+            details = traceback.format_exc()
+            commands, services, renderers, hooks, bindings, theme, editing = previous
+            self.commands.items, self.services.items, self.renderers.items = commands, services, renderers
+            self.hooks.items = defaultdict(list, hooks)
+            self.reset_bindings(bindings)
+            self.theme.restore(theme)
+            self.editing.keymap, self.editing.pairs = editing
+            self.apply_theme()
+            self.error("Configuration failed; previous registrations restored", details)
+            return False
+
+    def reset_bindings(self, bindings):
+        for shortcut in self.shortcuts.values():
+            shortcut.setEnabled(False)
+            shortcut.deleteLater()
+        self.shortcuts, self.bindings = {}, {}
+        for key, name in bindings.items():
+            self.bind(key, name)
+
+    def apply_theme(self):
+        self.line_numbers = bool(self.theme.get("editor.line_numbers", self.view_preferences.get("line_numbers", True)))
+        path = self.config_dir / "custom.qss"
+        custom = path.read_text(encoding="utf-8") if path.exists() and not self.safe_mode else ""
+        ui_font = self.area_font("interface")
+        stylesheet = self.theme.stylesheet().replace("font-size: 13px;", f"font-size: {ui_font.pointSize()}pt; font-family: {json.dumps(ui_font.family())};", 1)
+        self.setStyleSheet(stylesheet + "\n" + custom)
+        self.setFont(ui_font)
+        for widget in self.findChildren(QPlainTextEdit):
+            self.style_text_widget(widget)
+            if hasattr(widget, "code_highlighter"):
+                widget.code_highlighter.rebuild()
+        reading_font = self.area_font("reading")
+        self.preview.theme = self.theme
+        self.preview.set_line_numbers(self.line_numbers)
+        self.preview.setFont(reading_font)
+        self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(reading_font.family())}; font-size: {reading_font.pointSize()}pt; }}")
+        self.highlighter.rebuild()
+        if self.root:
+            self.render_preview()
+
+    def area_font(self, area):
+        defaults = {"interface": (QApplication.font().family(), 10),
+                    "editor": (self.theme.get("editor.font", "monospace"), self.theme.get("editor.size", 12)),
+                    "reading": (self.theme.get("reading.font", QApplication.font().family()), self.theme.get("reading.size", 11))}
+        family, size = defaults[area]
+        if area == "interface":
+            family, size = self.theme.get("interface.font", family), self.theme.get("interface.size", size)
+        values = self.appearance.get(area, {})
+        font = QFont(values.get("font", family), int(values.get("size", size)))
+        if area == "editor":
+            font.setStyleHint(QFont.StyleHint.Monospace)
+        return font
+
+    def style_text_widget(self, widget):
+        widget.theme = self.theme
+        font = self.area_font("editor")
+        widget.setFont(font)
+        color = f"color: {self.theme.get('org.link', self.theme.get('colors.foreground'))};" if widget.objectName() == "fileCompletions" else ""
+        widget.setStyleSheet(f"QPlainTextEdit {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; {color} }}")
+        if hasattr(widget, "set_line_numbers"):
+            widget.set_line_numbers(self.line_numbers)
+        if hasattr(widget, "match_delimiters"):
+            widget.match_delimiters()
+            widget.gutter.update()
+
+    def toggle_theme(self):
+        self.theme.load("monokai" if self.theme.name == "paper" else "paper")
+        self.reload_config()
+
+    def set_line_numbers(self, visible, *, persist=False):
+        visible = bool(visible)
+        if persist and not self.safe_mode:
+            preferences = {**self.view_preferences, "line_numbers": visible}
+            save_preferences(self.config_dir / "view.json", preferences)
+            self.view_preferences = preferences
+        self.line_numbers = visible
+        self.theme.set("editor.line_numbers", visible)
+        for widget in self.findChildren(QPlainTextEdit) + [self.preview]:
+            if hasattr(widget, "set_line_numbers"):
+                widget.set_line_numbers(visible)
+        self.scroll_sync.schedule()
+
+    def select_theme(self, name):
+        previous = self.theme.snapshot()
+        self.theme.load(name)
+        if not self.reload_config(show_message=False):
+            self.theme.restore(previous)
+            self.apply_theme()
+            self.update_status()
+            return False
+        if not self.safe_mode:
+            preferences = {**self.view_preferences, "theme": self.theme.name}
+            save_preferences(self.config_dir / "view.json", preferences)
+            self.view_preferences = preferences
+        self.message("Theme: " + self.theme.name.replace("-", " ").title())
+        return True
+
+    def edit_config(self, filename):
+        self.prepare_config()
+        dialog = ConfigDialog(self, filename)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def show_console(self):
+        if not hasattr(self, "console"):
+            self.console = PythonConsole(self)
+        self.console.show()
+        self.console.raise_()
+        self.console.input.setFocus()
+
+    def close_context(self):
+        dialog = QApplication.activeModalWidget()
+        if not dialog or not self.editing.owns(dialog):
+            active = QApplication.activeWindow()
+            dialog = active if isinstance(active, QDialog) and self.editing.owns(active) else None
+        if dialog is None:
+            dialogs = [d for d in self.findChildren(QDialog) if d.isVisible()]
+            dialog = dialogs[-1] if dialogs else None
+        (dialog or self).close()
+
+    def confirm_unsaved(self):
+        if not self.document.dirty:
+            return True
+        answer = QMessageBox.question(self, "Unsaved document", "Save your changes before continuing?",
+                                      QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel)
+        if answer == QMessageBox.StandardButton.Cancel:
+            return False
+        if answer == QMessageBox.StandardButton.Save:
+            return self.save_document()
+        return True
+
+    def closeEvent(self, event):
+        event.accept() if self.confirm_unsaved() else event.ignore()
+
+    def open_dialog(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Open Org document", str(self.document.path.resolve().parent if self.document.path else Path.home()), "Org documents (*.org);;All files (*)")
+        if path:
+            self.open_document(path)
+
+    def open_document(self, path, check_unsaved=True):
+        if check_unsaved and not self.confirm_unsaved():
+            return False
+        document = Document()
+        document.load(path)
+        self.document = document
+        self.set_buffer(document.text)
+        self.hooks.run("document-opened", self)
+        return True
+
+    def new_document(self):
+        if not self.confirm_unsaved():
+            return
+        self.document = Document()
+        self.set_buffer("#+TITLE: Untitled\n\n* A new beginning\n")
+        self.document.saved_text = ""
+        self.update_status()
+
+    def set_buffer(self, text):
+        self.timer.stop()
+        self.folded.clear()
+        self.editor.blockSignals(True)
+        self.editor.setPlainText(text)
+        self.editor.blockSignals(False)
+        self.editor.update_gutter_width()
+        self.editor.match_delimiters()
+        self.editor.reset_cursor_blink()
+        self.document.text = text
+        self.refresh_document()
+
+    def save_document(self, save_as=False):
+        path = self.document.path
+        if save_as or path is None:
+            path, _ = QFileDialog.getSaveFileName(self, "Save Org document", str(path or Path.home() / "untitled.org"), "Org documents (*.org)")
+            if not path:
+                return False
+        try:
+            self.hooks.run("before-save", self)
+            self.document.text = self.editor.toPlainText()
+            self.document.save(path)
+            self.hooks.run("after-save", self)
+            self.update_status()
+            self.message("Saved " + str(self.document.path))
+            return True
+        except Exception:
+            self.error("Unable to save", traceback.format_exc())
+            return False
+
+    def on_text_changed(self):
+        text = self.editor.toPlainText()
+        # Qt also emits textChanged for syntax-formatting updates. Do not let
+        # rehighlight() continuously schedule another parse and render.
+        if text == self.document.text:
+            return
+        self.document.text = text
+        self.folded.clear()
+        self.apply_folds()
+        self.update_status()
+        self.timer.start()
+
+    def refresh_document(self):
+        self.timer.stop()
+        try:
+            self.document.text = self.editor.toPlainText()
+            self.root = self.parser.parse(self.document.text)
+            self.highlighter.rebuild()
+            self.build_outline()
+            self.apply_folds()
+            self.render_preview()
+            self.update_status()
+        except Exception:
+            # Keep editing available if an experimental parser/renderer fails.
+            self.preview.setPlainText("Rendering failed. Your source is still editable.\n\n" + traceback.format_exc())
+            self.message("Rendering failed — see reading view for details")
+
+    def render_preview(self):
+        scroll = self.preview.verticalScrollBar().value()
+        self.scroll_sync.busy = True
+        try:
+            self.preview.setHtml(Renderer(self).document(self.root))
+            self.preview.update_source_map(self.editor.blockCount())
+            self.preview.verticalScrollBar().setValue(scroll)
+        finally:
+            self.scroll_sync.busy = False
+        self.scroll_sync.schedule()
+
+    def build_outline(self):
+        # Preserve the expanded/collapsed outline state while typing.
+        expanded = set()
+        def collect(item):
+            if item.isExpanded():
+                expanded.add(item.data(0, Qt.ItemDataRole.UserRole))
+            for i in range(item.childCount()):
+                collect(item.child(i))
+        for i in range(self.outline.topLevelItemCount()):
+            collect(self.outline.topLevelItem(i))
+        first = not self.outline.topLevelItemCount()
+        self.outline.clear()
+        stack = []
+        for heading in self.parser.headings:
+            level = heading.attrs["level"]
+            while stack and stack[-1][0] >= level:
+                stack.pop()
+            title = heading.attrs["title"]
+            if heading.attrs["todo"]:
+                title = heading.attrs["todo"] + "  " + title
+            item = QTreeWidgetItem([title])
+            item.setData(0, Qt.ItemDataRole.UserRole, heading.line)
+            item.setToolTip(0, title)
+            if stack:
+                stack[-1][1].addChild(item)
+            else:
+                self.outline.addTopLevelItem(item)
+            item.setExpanded(first or heading.line in expanded)
+            stack.append((level, item))
+
+    def outline_jump(self, item, _column):
+        line = item.data(0, Qt.ItemDataRole.UserRole)
+        self.editor.goto_line(line)
+        self.preview.scrollToAnchor(f"line-{line}")
+
+    def goto_heading(self, direction):
+        self.refresh_document()
+        line = self.editor.textCursor().blockNumber()
+        candidates = [h.line for h in self.parser.headings if (h.line - line) * direction > 0]
+        if candidates:
+            self.editor.goto_line(min(candidates) if direction > 0 else max(candidates))
+
+    def heading_at(self, line):
+        return next((h for h in reversed(self.parser.headings) if h.line <= line), None)
+
+    def fold_current(self):
+        self.refresh_document()
+        heading = self.heading_at(self.editor.textCursor().blockNumber())
+        if heading:
+            self.editor.goto_line(heading.line)
+            self.toggle_fold(heading.line)
+
+    def toggle_fold(self, line):
+        if self.timer.isActive():
+            self.refresh_document()
+        if line in self.folded:
+            self.folded.remove(line)
+        else:
+            self.folded.add(line)
+        self.apply_folds()
+        self.render_preview()
+
+    def unfold_all(self):
+        self.folded.clear()
+        self.apply_folds()
+        self.render_preview()
+
+    def apply_folds(self):
+        hidden = []
+        for heading in self.parser.headings:
+            if heading.line in self.folded:
+                # Final heading can end partway through the last text block.
+                final = self.document.text[:heading.end].count("\n")
+                if heading.end and not self.document.text[:heading.end].endswith("\n"):
+                    final += 1
+                hidden.append((heading.line + 1, final))
+        block = self.editor.document().firstBlock()
+        while block.isValid():
+            visible = not any(a <= block.blockNumber() < b for a, b in hidden)
+            block.setVisible(visible)
+            if not visible:
+                block.setLineCount(0)
+            block = block.next()
+        self.editor.document().markContentsDirty(0, self.editor.document().characterCount())
+        self.editor.viewport().update()
+
+    def replace_line(self, line, transform):
+        block = self.editor.document().findBlockByNumber(line)
+        if not block.isValid():
+            return
+        old = block.text()
+        new = transform(old)
+        if new != old:
+            cursor = QTextCursor(block)
+            cursor.select(QTextCursor.SelectionType.BlockUnderCursor)
+            # BlockUnderCursor includes the previous paragraph separator.
+            cursor.setPosition(block.position())
+            cursor.setPosition(block.position() + qt_offset(old, len(old)), QTextCursor.MoveMode.KeepAnchor)
+            cursor.insertText(new)
+            self.refresh_document()
+
+    def shift_heading(self, direction):
+        """Shift-arrow: level on stars, state elsewhere; never edit body text."""
+        cursor = self.editor.textCursor()
+        if cursor.hasSelection():
+            return False
+        self.refresh_document()
+        heading = next((h for h in self.parser.headings if h.line == cursor.blockNumber()), None)
+        if not heading:
+            return False
+        level = heading.attrs["level"]
+        column = cursor.positionInBlock()
+        if column < level:
+            if direction < 0 and level == 1:
+                return True
+            edit = QTextCursor(cursor.block())
+            edit.beginEditBlock()
+            if direction > 0:
+                edit.insertText("*")
+            else:
+                edit.deleteChar()
+            edit.endEditBlock()
+            point = QTextCursor(self.editor.document().findBlockByNumber(heading.line))
+            point.setPosition(point.position() + min(column, level + direction - 1))
+            self.editor.setTextCursor(point)
+            self.refresh_document()
+        else:
+            self.cycle_todo(heading.line, direction)
+        return True
+
+    def cycle_todo(self, line=None, direction=1):
+        self.refresh_document()
+        line = self.editor.textCursor().blockNumber() if line is None else line
+        heading = self.heading_at(line)
+        if not heading:
+            return
+        states = [""] + self.parser.todo_states
+        current = heading.attrs["todo"]
+        new = states[(states.index(current) + direction) % len(states)] if current in states else states[1 if direction > 0 else -1]
+        block = self.editor.document().findBlockByNumber(heading.line)
+        source = block.text()
+        prefix = re.match(r"^\*+[ \t]+", source).end()
+        end = prefix
+        if current:
+            match = re.match(re.escape(current) + r"[ \t]*", source[prefix:])
+            end += match.end()
+        edit = QTextCursor(block)
+        edit.setPosition(block.position() + qt_offset(source, prefix))
+        edit.setPosition(block.position() + qt_offset(source, end), QTextCursor.MoveMode.KeepAnchor)
+        edit.beginEditBlock()
+        edit.insertText((new + " ") if new else "")
+        edit.endEditBlock()
+        self.refresh_document()
+
+    def toggle_checkbox(self, line=None):
+        self.refresh_document()
+        line = self.editor.textCursor().blockNumber() if line is None else line
+        # Parser-backed: text inside a source block is never treated as a task.
+        if not any(e.kind == "checkbox" and e.line == line for e in self.parser.elements):
+            return
+        block = self.editor.document().findBlockByNumber(line)
+        match = re.search(r"\[([ Xx-])\]", block.text())
+        if not match:
+            return
+        original = self.editor.textCursor()
+        position, anchor = original.position(), original.anchor()
+        edit = QTextCursor(block)
+        start = block.position() + qt_offset(block.text(), match.start(1))
+        edit.setPosition(start)
+        edit.setPosition(start + 1, QTextCursor.MoveMode.KeepAnchor)
+        edit.beginEditBlock()
+        edit.insertText(" " if match[1].upper() == "X" else "X")
+        edit.endEditBlock()
+        original.setPosition(anchor)
+        original.setPosition(position, QTextCursor.MoveMode.KeepAnchor)
+        self.editor.setTextCursor(original)
+        self.refresh_document()
+
+    def handle_link(self, url):
+        text = url.toString()
+        if text.startswith("orgmachine:"):
+            parts = text.split(":")
+            if len(parts) != 3 or not parts[2].isdigit():
+                return
+            action, line = parts[1], int(parts[2])
+            if action == "fold":
+                self.toggle_fold(line)
+            elif action == "todo":
+                self.cycle_todo(line)
+            elif action == "check":
+                self.toggle_checkbox(line)
+        elif url.scheme() in ("https", "http", "mailto"):
+            QDesktopServices.openUrl(url)
+        elif text.startswith("file:") or not url.scheme():
+            relative = text[5:] if text.startswith("file:") else text
+            path = Path(relative)
+            if not path.is_absolute():
+                path = (self.document.path.parent if self.document.path else Path.cwd()) / path
+            if path.suffix.lower() == ".org":
+                try:
+                    self.open_document(path)
+                except Exception:
+                    self.error("Unable to open link", traceback.format_exc())
+            else:
+                self.message("This prototype opens .org file links only")
+        else:
+            self.message("Unsupported link type: " + url.scheme())
+
+    def fill_paragraph(self):
+        from .org_actions import fill_paragraph
+        fill_paragraph(self)
+
+    def meta_return(self, todo=False):
+        from .org_actions import meta_return
+        meta_return(self, todo)
+
+    def toggle_sidebar(self):
+        visible = self.sidebar.isHidden()
+        self.sidebar.setVisible(visible)
+        self.sidebar_button.setText("Hide sidebar" if visible else "Show sidebar")
+        if self.mode != "read":
+            self.editor.setFocus()
+
+    def set_mode(self, mode):
+        self.mode = mode
+        self.editor.setVisible(mode != "read")
+        self.preview.setVisible(mode != "source")
+        self.view_buttons[mode].setChecked(True)
+        if mode != "read":
+            self.activateWindow()
+            self.editor.setFocus(Qt.FocusReason.OtherFocusReason)
+            self.editor.ensureCursorVisible()
+        else:
+            self.preview.setFocus(Qt.FocusReason.OtherFocusReason)
+        if mode == "split":
+            self.scroll_sync.last_source = self.editor
+            self.scroll_sync.schedule()
+
+    def update_status(self):
+        name = self.document.path.name if self.document.path else "Untitled.org"
+        label = name + ("  •" if self.document.dirty else "")
+        self.document_title.setText(label)
+        self.setWindowTitle(label + " — Org Machine")
+        cursor = self.editor.textCursor()
+        self.cursor_status.setText(f"Ln {cursor.blockNumber()+1}, Col {cursor.positionInBlock()+1}    UTF-8    {self.theme.name.title()}")
+        self.document_title.setToolTip(str(self.document.path or "Unsaved document"))
+
+    def find_text(self):
+        self.set_mode("source" if self.mode == "read" else self.mode)
+        self.editing.start_search(self.editor, 1)
+
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="Org Machine desktop prototype")
+    parser.add_argument("file", nargs="?", type=Path)
+    parser.add_argument("--safe-mode", action="store_true", help="Skip all user Python, QSS, and theme overrides")
+    parser.add_argument("--config-dir", type=Path)
+    parser.add_argument("--screenshot", type=Path, help="Save a startup screenshot and exit (also works with QT_QPA_PLATFORM=offscreen)")
+    args = parser.parse_args()
+    qt_app = QApplication(sys.argv[:1])
+    qt_app.setApplicationName("Org Machine")
+    window = OrgMachine(args.config_dir, safe_mode=args.safe_mode)
+    if args.file:
+        try:
+            window.open_document(args.file)
+        except Exception:
+            window.error("Unable to open file", traceback.format_exc())
+    window.show()
+    if args.screenshot:
+        def capture():
+            window.grab().save(str(args.screenshot))
+            qt_app.quit()
+        QTimer.singleShot(700, capture)
+    return qt_app.exec()

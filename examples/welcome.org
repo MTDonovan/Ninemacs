@@ -1,0 +1,57 @@
+#+TITLE: A little room for big ideas
+#+AUTHOR: Org Machine
+
+* Make yourself at home
+
+Org files are plain text. Your workspace can still feel like a place
+you want to spend time in.
+
+This is *bold*, this is /italic/, and this is ~a small piece of code~.
+Try editing on the left. The reading view follows as you type.
+
+** TODO Take the prototype for a spin :getting_started:
+DEADLINE: <2026-10-10 Sat>
+
+- [ ] Open one of your own .org files with C-x C-f
+- [ ] Try the command palette with Alt+X or Ctrl+Shift+P
+- [ ] Switch to the Monokai theme
+- [ ] Choose Fonts & sizes to make this room yours
+- [ ] Open your init.py and give the app a new command
+
+** DONE Keep your notes yours :plain_text:
+
+Unknown markup stays in your file. The parser never rewrites your notes.
+
+* A programmable place
+
+Built-in commands and your commands use the same Python API.
+Choose “Edit Python configuration” from the command palette.
+
+#+BEGIN_SRC python
+@app.command("insert-cheese", title="Insert a very important note")
+def insert_cheese(app):
+    app.editor.insertPlainText("Remember the cheese.")
+
+app.bind("Ctrl+Alt+C", "insert-cheese")
+app.theme.set("org.heading", "#ac7045")
+#+END_SRC
+
+* A small project board
+| Idea                | Status      | Next step       |
+|---------------------+-------------+-----------------|
+| Beautiful Org files | In progress | Try your notes  |
+| Python extensions   | ReaRdy      | Write a command |
+| A proper agenda     | Later       | Learn the needs |
+
+* The path from here
+
+Use the outline to jump to a heading, and Tab on a heading to fold
+its body. The reading view also has fold and task controls.
+
+[[https://orgmode.org][Visit the Org website]] or keep tinkering here.
+
+:PROPERTIES:
+:CUSTOM_ID: a-place-to-start
+:END:
+
+Very well, my little nigga. Here we go!

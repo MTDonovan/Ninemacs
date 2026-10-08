@@ -1,0 +1,118 @@
+#+title: Org Machine 0.8.1 validation
+#+author: mtd
+
+Python 3.12.14, Linux, PySide6 6.10.2, Qt offscreen platform.
+118 regression checks passed (python -m unittest discover -s tests -v).
+Desktop startup and event loop verified with offscreen screenshot capture.
+Inspected the Paper/Monokai themes, incremental search, reading view,
+Fonts & sizes controls, block cursor, Python configuration after save,
+Live Python syntax highlighting, selected-region cursor, and QSS/TOML
+configuration highlighting.
+
+The original 15 checks still cover byte preservation, BOM/CRLF,
+unknown syntax, Unicode parser ranges, incremental parsing, disk
+conflicts, preview editing/undo, TODO/checkbox/fold controls, command
+and renderer overrides, config rollback, console, themes, and safe mode.
+
+The additional checks cover all shared text-field types, delimiter
+pairing/wrapping/type-through/deletion and undo, nested Org links,
+apostrophes, Emacs navigation, word and line killing, mark/kill/yank,
+Unicode deletion, save prefixes and config save routing, search direction,
+repeat/wrap/cancel/failure/smart case, literal query input, custom keybinding
+precedence, font preview/cancel/save/reload/theme/restart, editing-config
+rollback, and the no-op highlighting timer guard.
+
+The user's PowerShell launcher is retained. Windows/macOS runtime
+execution was not tested on those operating systems.
+See README.org for setup, keyboard behavior, and prototype boundaries.
+
+The 12 new checks cover block cursor insertion, C-c C-c checkbox toggles
+and undo, source-block/other-editor protection, Shift arrow heading levels
+and minimum level, bidirectional status cycling with Unicode/tags/cursor
+preservation, native body selection, custom file TODO sequences, repeated
+Python/QSS saves without closing, failed Python reload repair, external
+configuration disk conflicts, unsaved-close cancellation, multiline Python
+strings, debounced console highlighting, and theme recoloring.
+
+The 16 new checks cover visible solid cursors at selected-region endpoints
+in source/config/console, checkbox cursor positions across every character
+including emoji and reversed selections, real checkbox prefix keys, heading
+subtree navigation with marks, paragraph/list/table/block/whitespace element
+navigation, fold reveal, sentence killing with punctuation/quotes/decimals/
+paragraph boundaries/Unicode and kill-ring/yank/undo, C-l center/top/bottom
+cycling with unchanged region and wrapped lines, context close from text and
+buttons, save/cancel protection, main-window versus dialog routing, QSS
+multiline comments/selectors/properties/values with undo/theme updates, and
+TOML Unicode/multiline strings plus debounced updates/theme changes.
+
+Three further checks verify scrolling the final visual line to the top in
+all five editor surfaces with short/long Unicode documents and unchanged
+caret/selection/text, wrapped documents after resize/font changes and undo,
+and valid scroll ranges for empty and folded/unfolded documents. The
+scroll-past-bottom screenshot was visually inspected.
+
+The 18 latest checks cover M-Return/M-Shift-Return heading/list insertion
+above/below/in the middle, Unicode carets, nested/continued items at EOF,
+checkbox inheritance, custom TODO sequences, numeric sibling renumbering,
+source-block and other-field protection, fill prose/list descriptions/
+comments/examples/basic tables/selected paragraphs with link preservation,
+hard breaks, caret/selection retention and undo, sidebar button/command,
+footer removal, current-folder/home Open routing, Write/Split focus through
+buttons and a real modal palette, and Monokai code/UI/reading colors plus
+the legacy midnight alias. Paper, Monokai, hidden sidebar, and Monokai live
+Python screenshots were visually inspected. Ignore patterns were checked
+with Git against generated files and ordinary source/Org/example files.
+
+The 16 new checks cover original-source read/write gutter labels across
+paragraphs/lists/code/tables and folds; nested/malformed/unmatched delimiter
+pairs, Unicode offsets, code strings/comments, edits, undo, and theme colors;
+bidirectional source-anchor scrolling, top/bottom alignment, resize/fold/render
+stability, independent single views, and unchanged source caret/selection;
+footer prefix dispatch/focus/current-directory defaults, Unicode/space/relative/
+tilde paths, directory/common-prefix completion, second-Tab plain-text choices,
+Org-only filtering, editing/kill/yank/open/cancel/errors/unsaved cancellation;
+dialog paragraph navigation/mark, comment filling/continuation/undo, code and
+multiline-string protection, and minimize from main/dialog/button focus plus
+custom key overrides. Dark Monokai, source gutters, delimiter highlighting,
+and footer completion screenshots were visually inspected.
+
+Fourteen checks added for 0.7.0 cover sidebar-only tree contents and exact gutter
+edge alignment in Write/Split/Read with the sidebar shown/hidden; number toggle
+text/selection retention, TOML/Python preferences, reload/restart/dialog/safe-mode
+behavior; inherited custom heading states above/below/mid-line with Unicode and
+undo; checkbox/numeric list insertion; compact plain-text columns and total counts,
+resize/name preservation, repeated-Tab page traversal/wrap with unchanged input
+focus/path, long Unicode filenames and zero matches; discovering/selecting more
+than two themes, preference persistence, cancel/invalid-theme/reload rollback,
+custom dark reading-code colors, real modal menu dispatch, escaped menu ampersand,
+and title-tone directives/tables with intact source and syntax-highlighted bodies.
+Updated light/dark, hidden-sidebar, completion pages, and theme-chooser screenshots
+were visually inspected. Fresh copies of the pinned dependencies were used because
+the earlier workspace Qt binaries were damaged. Windows/macOS runtime remains
+untested on those platforms; the original run.ps1 is preserved byte-for-byte.
+
+The supplied find-file-view.png reference was inspected after it arrived.
+Additional checks verify M-Up/M-Down selection starting on the visible completion
+page, M-Return opening that file without focus loss, directory selection, and
+clicking a Unicode filename. Completion names follow the theme's link color.
+
+Seven checks added for 0.8.0 cover all four Org markup characters, forward
+and backward selection, Unicode/multiline regions, retained selection,
+single-edit undo/redo, Emacs marked regions, nested wrapping, literal typing,
+and normal replacement in Python configuration. Layout checks verify the
+controls share the menu row, no source/reading labels remain, and the editor
+reaches the menu bar in Write/Split/Read, at 900/1320-pixel widths, with the
+sidebar shown/hidden. Mouse view switches preserve selection and editor focus;
+the relocated sidebar toggle remains functional. Dark full-width and narrow
+split-view screenshots were visually inspected. The packaged Linux launcher
+was smoke-tested; Windows/macOS runtime remains untested.
+
+For 0.8.1, Paper/Monokai screenshots and rendered pixels were checked for
+transparent toolbar container/title/buttons, normal/selected/hover states,
+and gutters reaching the footer in Write/Split/Read. The 118 existing
+regressions were rerun in a fresh isolated build environment. PyInstaller
+6.22.3 with hooks-contrib 2026.8 was used to build the shared desktop spec
+on Linux; the resulting standalone executable was launched without source
+on PYTHONPATH, including themes/default configuration and native Org parsing.
+The Windows PowerShell script and Windows executable have not been run
+on Windows. The original run.ps1 remains byte-for-byte unchanged.

@@ -1,0 +1,127 @@
+"""Org selection wrapping and the document controls' compact menu row."""
+import os
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from pathlib import Path
+import tempfile
+import unittest
+
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QLabel
+
+from orgmachine.app import OrgMachine
+from orgmachine.config_dialog import ConfigDialog
+from orgmachine.editing import Text
+
+
+class MarkupTopbarTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.qt = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.app = OrgMachine(Path(self.temp.name))
+        self.app.set_mode("source")
+        self.app.show(); self.app.activateWindow(); self.app.editor.setFocus()
+        self.events()
+
+    def events(self):
+        for _ in range(5):
+            self.qt.processEvents()
+
+    def tearDown(self):
+        self.app.document.saved_text = self.app.document.text
+        self.app.close(); self.app.deleteLater(); self.events()
+        self.temp.cleanup()
+
+    def test_each_markup_wraps_region_retains_selection_and_undo_redo(self):
+        for marker in "~=/\u002a":
+            with self.subTest(marker=marker):
+                self.app.set_buffer("before selected after")
+                source = Text(self.app.editor); source.select(7, 15)
+                QTest.keyClicks(self.app.editor, marker)
+                self.assertEqual(source.value, f"before {marker}selected{marker} after")
+                self.assertEqual((source.anchor, source.position), (8, 16))
+                self.app.editor.undo()
+                self.assertEqual(source.value, "before selected after")
+                self.app.editor.redo()
+                self.assertEqual(source.value, f"before {marker}selected{marker} after")
+
+    def test_backward_unicode_multiline_region_preserves_direction(self):
+        selected = "Café 🐈\nnext"
+        for marker in "~=/\u002a":
+            self.app.set_buffer("xx " + selected + " tail")
+            source = Text(self.app.editor); source.select(3 + len(selected), 3)
+            QTest.keyClicks(self.app.editor, marker)
+            self.assertEqual(source.value, "xx " + marker + selected + marker + " tail")
+            self.assertEqual((source.anchor, source.position), (4 + len(selected), 4))
+            self.app.editor.undo()
+            self.assertEqual(source.value, "xx " + selected + " tail")
+
+    def test_markup_without_region_stays_literal(self):
+        self.app.set_buffer("")
+        QTest.keyClicks(self.app.editor, "* TODO path/a = ~code~")
+        self.assertEqual(self.app.editor.toPlainText(), "* TODO path/a = ~code~")
+
+    def test_emacs_marked_region_and_nested_wrapping(self):
+        self.app.set_buffer("region")
+        source = Text(self.app.editor); source.select(0, 0)
+        QTest.keyClick(self.app.editor, Qt.Key.Key_Space, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(self.app.editor, Qt.Key.Key_E, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClicks(self.app.editor, "*")
+        self.assertEqual(source.value, "*region*")
+        self.assertEqual(source.selection, (1, 7))
+        self.assertNotIn(self.app.editor, self.app.editing.marks)
+        QTest.keyClicks(self.app.editor, "/")
+        self.assertEqual(source.value, "*/region/*")
+        self.app.editor.undo(); self.assertEqual(source.value, "*region*")
+        self.app.editor.undo(); self.assertEqual(source.value, "region")
+
+    def test_configuration_regions_are_replaced_normally(self):
+        dialog = ConfigDialog(self.app, "init.py")
+        dialog.show(); dialog.activateWindow(); dialog.editor.setFocus(); self.events()
+        try:
+            for marker in "~=/\u002a":
+                dialog.editor.setPlainText("value")
+                Text(dialog.editor).select(0, 5)
+                QTest.keyClicks(dialog.editor, marker)
+                self.assertEqual(dialog.editor.toPlainText(), marker)
+        finally:
+            dialog.document.saved_text = dialog.editor.toPlainText()
+            dialog.reject(); dialog.deleteLater(); self.events()
+
+    def test_controls_share_menu_row_and_editor_reaches_it_in_all_modes(self):
+        self.assertIs(self.app.menuBar().cornerWidget(Qt.Corner.TopRightCorner), self.app.top_controls)
+        self.assertNotIn("ORG SOURCE", [label.text() for label in self.app.findChildren(QLabel)])
+        self.assertNotIn("READING VIEW", [label.text() for label in self.app.findChildren(QLabel)])
+        for width in (900, 1320):
+            self.app.resize(width, 800)
+            for sidebar in (True, False):
+                self.app.sidebar.setVisible(sidebar)
+                for mode in ("source", "split", "read"):
+                    self.app.set_mode(mode); self.events()
+                    bar = self.app.menuBar()
+                    widget = self.app.preview if mode == "read" else self.app.editor
+                    self.assertEqual(widget.mapTo(self.app, QPoint(0, 0)).y(), bar.geometry().bottom() + 1)
+                    controls = self.app.top_controls
+                    last_menu = bar.actions()[-1]
+                    self.assertGreaterEqual(controls.mapTo(bar, QPoint(0, 0)).x(), bar.actionGeometry(last_menu).right())
+                    self.assertLessEqual(controls.mapTo(bar, QPoint(controls.width(), 0)).x(), bar.width())
+
+    def test_topbar_buttons_preserve_region_focus_and_sidebar_toggle(self):
+        self.app.set_buffer("some text")
+        source = Text(self.app.editor); source.select(2, 6)
+        QTest.mouseClick(self.app.view_buttons["read"], Qt.MouseButton.LeftButton)
+        QTest.mouseClick(self.app.view_buttons["source"], Qt.MouseButton.LeftButton)
+        self.events()
+        self.assertTrue(self.app.editor.hasFocus())
+        self.assertEqual((source.anchor, source.position), (2, 6))
+        QTest.mouseClick(self.app.sidebar_button, Qt.MouseButton.LeftButton)
+        self.assertTrue(self.app.sidebar.isHidden())
+        QTest.mouseClick(self.app.sidebar_button, Qt.MouseButton.LeftButton)
+        self.assertTrue(self.app.sidebar.isVisible())
+
+
+if __name__ == "__main__":
+    unittest.main()

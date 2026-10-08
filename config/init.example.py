@@ -1,0 +1,31 @@
+"""Loaded as trusted Python after built-ins. Reload from the command palette.
+
+Available: app, app.editor, app.document, app.commands, app.hooks,
+app.services, app.renderers, app.theme, app.command, app.bind, app.message.
+"""
+from datetime import date
+
+
+@app.command("insert-today", title="Insert today's Org date")
+def insert_today(app):
+    app.editor.insertPlainText(date.today().strftime("<%Y-%m-%d %a>"))
+
+
+app.bind("Ctrl+Alt+D", "insert-today")
+
+# Replace a built-in with precisely the same API:
+# @app.command("org-next-heading", replace=True, title="Next heading, my way")
+# def next_heading(app):
+#     app.goto_heading(1)
+#     app.message("You are the boss.")
+
+# Semantic styles (the separate custom.qss file styles widgets):
+# app.theme.set("org.heading", "#ac7045")
+
+# Before-save hooks can edit the canonical source through the editor:
+# def before_save(app):
+#     app.message("Saving " + str(app.document.path or "new note"))
+# app.hooks.add("before-save", before_save)
+
+# Renderers receive (Element, Renderer); register with replace=True to override.
+# app.renderers.register("heading", my_heading_renderer, replace=True)

@@ -1,0 +1,19 @@
+[colors]
+background = "#f7f6f0"
+panel = "#eeede5"
+foreground = "#30392f"
+muted = "#777e70"
+accent = "#627653"
+border = "#dcded2"
+selection = "#dce7ce"
+codebg = "#eeede5"
+[editor]
+font = "DejaVu Sans Mono"
+size = 12
+[org]
+heading = "#526943"
+link = "#426f87"
+todo = "#b2723e"
+done = "#63805a"
+code = "#8c6084"
+heading_size = 1.18

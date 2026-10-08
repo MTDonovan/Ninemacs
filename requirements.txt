@@ -1,0 +1,4 @@
+PySide6==6.10.2
+tree-sitter==0.25.2
+tree-sitter-org==0.24.0
+Pygments==2.19.2

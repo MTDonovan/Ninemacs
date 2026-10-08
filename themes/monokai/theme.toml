@@ -1,0 +1,27 @@
+[colors]
+background = "#141414"
+panel = "#1f1f1f"
+foreground = "#f8f8f2"
+muted = "#aaaaaa"
+accent = "#a6e22e"
+border = "#353535"
+selection = "#353535"
+codebg = "#1f1f1f"
+[editor]
+font = "DejaVu Sans Mono"
+size = 12
+[org]
+heading = "#a6e22e"
+link = "#66d9ef"
+todo = "#f92672"
+done = "#a6e22e"
+code = "#f92672"
+heading_size = 1.18
+[syntax]
+foreground = "#f8f8f2"
+keyword = "#f92672"
+string = "#e6db74"
+comment = "#929282"
+number = "#ae81ff"
+name = "#a6e22e"
+error = "#f92672"

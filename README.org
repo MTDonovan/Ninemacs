@@ -1,0 +1,733 @@
+#+title: README
+#+author: mtd
+
+* org Machine · desktop prototype
+
+A Python-programmable place to read and edit ordinary =.org= files.
+Python + PySide6 + Tree-sitter + Pygments. No server or account.
+
+#+caption: Paper theme
+[[file:screenshots/paper.png]]
+
+** Run it
+
+Install *Python 3.11 or newer* (tested with Python 3.12) from
+https://www.python.org/downloads/. On Windows, enable the Python
+launcher or add Python to PATH. Extract this entire folder before
+running it.
+
+*Windows:* use PowerShell:
+
+#+begin_src powershell
+.\run.ps1
+.\run.ps1 "C:\Users\you\Documents\notes.org"
+#+end_src
+
+*Ubuntu / Linux / macOS:* open a terminal in this folder:
+
+#+begin_src sh
+bash run.sh
+bash run.sh ~/Documents/notes.org
+#+end_src
+
+The first launch creates a project-local =.venv= and downloads the
+pinned dependencies. Qt is a substantial download; subsequent launches
+work offline. This package contains source and launchers, not a
+compiled executable.
+
+On Ubuntu, if virtual environment creation fails, install
+=python3-venv=. If Qt reports a missing xcb plugin dependency, try
+installing =libxcb-cursor0= and =libxkbcommon-x11-0=. A desktop session is
+needed for a visible window.
+
+For manual setup, run =python -m venv .venv=, then use that
+environment's Python with =-m pip install -r requirements.txt= followed
+by =-m orgmachine=. Windows uses =.venv\Scripts\python.exe=; Linux/macOS
+uses =.venv/bin/python=.
+
+** Build a Windows app
+
+Run the included build script on Windows, from PowerShell:
+
+#+begin_src powershell
+.\build.ps1
+#+end_src
+
+It creates a separate =.build-venv=, installs pinned build/runtime dependencies,
+runs the regression suite, and uses the included PyInstaller spec to bundle
+Python, Qt, the native Org grammar, themes, and default configuration.
+Use 64-bit Python 3.11 or newer (Python 3.12 recommended). The script
+uses the =py= launcher, then falls back to =python= on PATH. You can choose
+the interpreter when creating the build environment:
+
+#+begin_src powershell
+.\build.ps1 -Python "C:\Python312\python.exe"
+#+end_src
+
+Outputs:
+- =dist\OrgMachine\OrgMachine.exe=, a desktop app without a console window.
+- =dist\OrgMachine-windows.zip=, the complete app folder for distribution.
+
+Extract the ZIP and run =OrgMachine.exe=. Keep its =_internal= folder
+beside it; the recipient does not need a separate Python installation.
+Configuration continues to live in =~/.orgmachine=, rather than the app bundle.
+Custom Python can use the bundled libraries; additional third-party packages
+need to be included in a new build. =run.ps1= still launches from source.
+
+The build script works with Windows PowerShell 5.1 and PowerShell 7.
+Rebuilding replaces the generated app and ZIP in =dist=. Use =-SkipTests=
+to skip the regression step when needed. The Windows script must be run on
+Windows; the same packaging spec was validated with a Linux bundle here.
+
+Packaging reference: https://pyinstaller.org/en/stable/runtime-information.html
+
+** What works
+
+- Open/save UTF-8 Org files, styled source editing, and live formatted
+  preview.
+- Write, Read, and Split views; outline navigation and subtree
+  folding.
+- Headings, emphasis, links, planning timestamps, basic tables, and code
+  highlighting.
+- TODO cycling, custom =#+TODO:= states, and clickable task checkboxes.
+- Undo/redo for both typed edits and edits through task controls.
+- Command palette, shared Emacs editing keys, automatic pairing, and live Python console.
+- Replaceable commands, hooks, renderers, and parser service.
+- Paper/Monokai themes, user QSS, and semantic Org styles.
+- Save/discard/cancel prompts and external-edit conflict detection.
+
+| Shortcut                  | Action                                     |
+|---------------------------+--------------------------------------------|
+| C-x C-c                   | Close current dialog or application         |
+| C-z                       | Minimize the app window                     |
+| M-q                       | Fill Org paragraph or align a basic table    |
+| M-Return                  | Insert heading or list item                  |
+| M-Shift-Return            | Insert TODO heading or checkbox item         |
+| M-{ / M-}                 | Previous / next Org element                 |
+| M-k / M-K                 | Kill to the end of the sentence              |
+| C-l                       | Recenter current line: center, top, bottom   |
+| C-x C-f / C-x n           | Open / new                                 |
+| C-x C-s / C-x C-w         | Save / save as                             |
+| C-p / C-n                 | Up / down                                  |
+| C-b / C-f                 | Back / forward one character               |
+| C-a / C-e                 | Start / end of line                         |
+| M-b / M-f                 | Back / forward one word                    |
+| C-s / C-r                 | Incremental search forward / backward      |
+| M-d / M-Backspace         | Kill word forward / backward               |
+| C-Space / C-g             | Set mark / cancel active selection         |
+| C-w / M-w                 | Kill / copy selection                      |
+| C-k / C-y / M-y           | Kill line / yank / cycle previous kills    |
+| C-d / C-h                 | Delete forward / backward                  |
+| C-o / C-j                 | Open line / insert newline                 |
+| C-t                       | Transpose characters                       |
+| M-u / M-l / M-c           | Uppercase / lowercase / capitalize word    |
+| C-v / M-v                 | Page down / up                             |
+| M-< / M->                 | Start / end of buffer                      |
+| C-x h / C-x C-x           | Select buffer / exchange point and mark    |
+| C-/ / C-_              | Undo                                       |
+| Ctrl+Shift+Z              | Redo                                       |
+| C-c C-c                   | Toggle Org checkbox                        |
+| Shift+Left / Shift+Right   | Heading level on stars; status elsewhere    |
+| Alt+X / Ctrl+Shift+P       | Command palette                            |
+| Ctrl+Down / Ctrl+Up        | Next / previous Org heading                |
+| Tab on a heading          | Fold / expand subtree                      |
+| Ctrl+Alt+T / Ctrl+Alt+X    | Cycle TODO / toggle checkbox               |
+| Ctrl+Alt+D                | Insert today's date (example user command) |
+| Ctrl+Alt+R                | Reload configuration                       |
+
+=C-= means Ctrl and =M-= means Alt. =C-x C-s= is a two-key sequence:
+hold Ctrl, press X, then press S. You can also release Ctrl between
+keystrokes. =C-g= cancels an unfinished prefix. Old Ctrl+S save,
+Ctrl+N new, Ctrl+O open, and Ctrl+F find bindings have been replaced
+by the Emacs defaults above.
+
+These editing keys apply to the Org editor, config editors, Python
+console input, and editable single-line fields. C-p/C-n also move
+through command-palette results. In a config editor, C-x C-s saves
+and reloads that configuration file while keeping the dialog open.
+The Save & reload button does the same. Close exits the dialog and prompts
+to save, discard, or cancel if there are unsaved edits. Python configuration
+and Live Python input have syntax highlighting, including multiline strings.
+
+Typing an opening delimiter inserts its partner; typing the closing
+partner moves past an existing one. Backspace (or C-h) between an
+empty pair removes both. Typing an opener around a selection wraps
+it as a single undoable edit. Supported pairs are parentheses,
+brackets, braces, single/double quotes, and backticks. Apostrophes
+inside words and escaped quotes are left literal. Paste and input
+method composition are handled by Qt.
+
+In the Org Write editor, typing =~=, ===, =/=, or =*= with a selected
+region wraps it in matching Org markup. The selected text and selection
+direction are preserved, and one undo removes the wrapper. Without a
+selection these characters stay literal; configuration editors retain
+their normal replacement behavior.
+
+** Sidebar and view switching
+
+The filename, sidebar toggle, Write/Split/Read buttons, and Save button
+share the top menu bar. The editor and reading view start immediately
+below that bar, without separate source/reading labels. The top-right
+controls have transparent backgrounds in both themes; the selected view
+uses an accent outline and text. Line-number strips extend to the footer
+without a blank band underneath.
+
+Use the *Hide sidebar* / *Show sidebar* button beside the document title,
+*View → Toggle sidebar*, or the =view-toggle-sidebar= command in the palette.
+The button remains available when the sidebar is hidden. Sidebar visibility
+is a session choice. The sidebar contains only the Org heading tree;
+commands are available from the menus and palette.
+
+#+caption: Write view with the sidebar hidden
+[[file:screenshots/sidebar-hidden.png]]
+
+When switching from Read to Write or Split using a view button or palette
+command, the source editor regains typing focus at its saved caret/selection.
+The Open dialog starts in the current Org file's folder; an untitled document
+starts in your home folder.
+
+** Cursor and Org heading keys
+
+The Org source, configuration editors, and Live Python input use a blinking
+block cursor by default. Typing still inserts text; it does not overwrite
+characters. While a region is selected, the cursor stays visible as a
+solid block at the active end of the selection. To use a thin caret in the source editor from Python:
+=app.editor.set_block_cursor(False)=.
+
+C-c C-c toggles the checkbox on the current list item between =[ ]= and
+=[X]=. The caret and selection remain in their exact positions, including
+when the checkbox is changed from the reading view. Each toggle can be undone. Use M-w to copy a selection; C-c starts
+a command prefix.
+
+With the cursor on a heading's =*= characters, Shift+Left promotes that
+heading by removing one star, and Shift+Right demotes it by adding one.
+Only the current heading changes; descendant headings keep their levels.
+A heading cannot be promoted past level one.
+
+Elsewhere on the heading line, the same arrows cycle the status backward
+or forward. The default cycle is empty → TODO → BLOCKED → DONE → empty.
+From an empty status, Right adds TODO and Left adds DONE. Titles, tags,
+and the cursor's position in the title are retained. On body text or an
+existing selection, the arrows keep their normal text-selection behavior.
+
+A file's =#+TODO:= declaration takes precedence. For example:
+
+#+begin_example
+#+TODO: TODO BLOCKED | DONE
+#+end_example
+
+To change the default sequence in Python configuration:
+
+#+begin_src python
+app.parser.default_todo_states = ["TODO", "BLOCKED", "DONE"]
+app.parser.default_done_states = ["DONE"]
+#+end_src
+
+#+caption: Block cursor in the source editor
+[[file:screenshots/block-cursor.png]]
+
+** Scroll past the bottom
+
+All multiline editors allow scrolling beyond the last line: Org source,
+Python/QSS/TOML configuration, and Live Python input. Scroll to the bottom
+to place the final visual line near the top of the editor with blank space
+below it. The space adjusts to editor size, wrapping, fonts, and folded
+content; it does not insert blank lines into the document. Single-line
+fields keep their usual horizontal scrolling.
+
+#+caption: The last source line at the top with space below
+[[file:screenshots/scroll-past-bottom.png]]
+
+** Filling and inserting Org entries
+
+M-q reflows the current prose paragraph to 70 source columns by default.
+It also fills a list item's first paragraph, comments, and example/comment
+block text, or aligns a basic Org table. An active region fills the applicable
+elements it intersects. Headings, source code, export/verse blocks, and
+drawers are kept intact. Blank paragraph boundaries and explicit =\\=
+hard line breaks remain boundaries. Org links and inline =code=/~verbatim~
+spans are kept whole rather than split across lines. A long indivisible span
+may exceed the fill column. Filling is one undoable edit and retains the
+caret's position within its word, or adjusts an active selection to the new
+text. Customize the width in Python:
+
+#+begin_src python
+app.editor.fill_column = 80
+#+end_src
+
+M-Return inserts a heading at the current level, or a list item using the
+current bullet and indentation. A heading inherits the current heading's
+TODO/BLOCKED/DONE (or custom) state; a plain heading stays plain.
+In an existing checkbox list it creates a
+new unchecked item. M-Shift-Return creates a TODO heading, or an unchecked
+checkbox item even when the existing item has no checkbox. A custom file
+TODO sequence uses its first unfinished state instead of the default TODO.
+
+At the beginning of a heading/item line, insertion creates the entry above.
+At the end, it creates the entry below. In the middle, it splits the text
+at the caret and moves the remainder into the new entry. The caret lands
+after the new prefix, ready to type. Numeric list siblings after the inserted
+item are incremented. Current headings' status/tags and neighboring content
+are retained, and the operation is undoable. These commands apply to the
+source editor; they do not interpret code or example-block contents as
+headings/list items. Both Return and keypad Enter are supported.
+
+The commands are also available in the Org menu and palette as
+=org-fill-paragraph=, =org-meta-return=, and =org-insert-todo-heading=.
+
+** Element navigation, sentence killing, and recentering
+
+M-{ / M-} move backward/forward through structural Org elements in the
+source editor. On a heading, forward navigation skips its subtree to the
+next sibling heading. Paragraphs, list items, tables, source blocks, and
+other parsed elements provide navigation boundaries. Backward navigation
+from inside an element first reaches its beginning. Source blocks and
+tables are whole elements; their internal lines are not separate stops.
+Folded targets are revealed. An active mark extends the selection.
+These Org-specific keys apply to the source editor.
+
+M-k (also M-K) kills from the cursor to the end of the sentence, retaining
+terminal punctuation and closing quotes in the kill ring. Sentence ends
+use a period, exclamation mark, or question mark followed by whitespace
+or the end of the field. Without punctuation, a blank paragraph boundary
+or the end of the field ends the kill. Consecutive kills combine in the
+kill ring, and C-y restores them. This is a punctuation-based rule, without
+language-specific abbreviation handling, and works across editable text
+fields.
+
+C-l scrolls a multiline field to put the current line near the center.
+Consecutive presses place it near the top, then the bottom, then the center
+again. Another key, a click, or a focus change restarts the cycle. The caret
+and selection remain in place. Near document edges Qt may clamp scrolling.
+
+C-x C-c closes the current dialog, including configuration editors, Live
+Python, Fonts & sizes, and the command palette. It also works when a dialog
+button has focus. Configuration dialogs retain their save/discard/cancel
+prompt, and Fonts & sizes restores unsaved choices. If the main window has
+focus while a dialog remains open, that dialog closes first. When no dialog
+is open, the shortcut closes the app through its ordinary unsaved-document
+prompt. C-g cancels an unfinished prefix.
+
+#+caption: Solid cursor at the active end of a selected region
+[[file:screenshots/region-cursor.png]]
+
+** Incremental search
+
+Press C-s (forward) or C-r (backward) in any text field. A search bar
+opens and highlights matches in that field as you type. C-s goes to
+the next match; C-r goes to the previous one. Repeating at an edge
+wraps and displays a Wrapped indicator. Lowercase queries ignore
+case; a query with uppercase characters is case-sensitive.
+
+Backspace edits the query. Enter or Escape accepts the current cursor
+location; C-g restores the original cursor and selection. A second
+C-s/C-r in an empty search retrieves the previous query. Search text
+is literal, so quotes and brackets are not auto-paired in the query.
+Searching the Org source also expands folds. A failing search is
+shown explicitly and does not modify the document.
+
+#+caption: Incremental search
+[[file:screenshots/isearch.png]]
+
+Folds expand after a source edit so changed line numbers cannot hide the
+wrong range. Outline items can be expanded/collapsed independently.
+
+** Your Python is part of the application
+
+At startup, the app creates =~/.orgmachine/init.py=, =custom.qss=, and
+=theme.toml=. Choose *Customize → Edit Python configuration*, change the
+file, and click *Save & reload*. Or edit it externally and press
+Ctrl+Alt+R.
+
+=app= is the actual running application. Built-ins use the same
+registry:
+
+#+begin_src python
+@app.command("insert-cheese", title="Insert a very important note")
+def insert_cheese(app):
+    app.editor.insertPlainText("Remember the cheese.")
+
+app.bind("Ctrl+Alt+C", "insert-cheese")
+
+@app.command("org-next-heading", title="Next heading, my way", replace=True)
+def my_next_heading(app):
+    app.goto_heading(1)
+    app.message("You are the boss.")
+
+app.theme.set("org.heading", "#ac7045")
+#+end_src
+
+Buttons and shortcuts resolve command names at execution time, so
+replacing a built-in changes those controls too. The supplied =init.py=
+includes an example command to insert today's date and commented
+examples of further customization.
+
+Hooks receive =app=:
+
+#+begin_src python
+def before_save(app):
+    app.message("Saving " + str(app.document.path or "new note"))
+
+app.hooks.add("before-save", before_save)
+#+end_src
+
+Other hooks are =document-opened= and =after-save=. Modify text through
+=app.editor= so preview updates and undo work together.
+
+Replace a renderer through the same extension system:
+
+#+begin_src python
+from html import escape
+
+def my_heading(element, renderer):
+    body = "".join(renderer.render(child) for child in element.children
+                   if child.line > element.line)
+    return "<h2>" + escape(element.attrs["title"]) + "</h2>" + body
+
+app.renderers.register("heading", my_heading, replace=True)
+#+end_src
+
+That example replaces the heading controls too; each renderer owns its
+element. Elements expose =kind=, =start=, =end=, =line=, =text=,
+=children=, and =attrs=. Offsets are Python character offsets. Heading
+attributes include =level=, =title=, =todo=, and =tags=.
+
+The parser is =app.services.get("org.parser")=; replace it with
+=app.services.register("org.parser", your_parser, replace=True)=. The
+current protocol is =parse(text) → Element= plus =elements=, =headings=,
+=todo_states=, and =done_states=. See =orgmachine/parser.py= for the
+built-in implementation.
+
+#+caption: Python configuration after saving, still open
+[[file:screenshots/python-config.png]]
+
+*Live Python* opens a persistent namespace containing =app=. Write
+Python and press Ctrl+Enter. Example:
+
+#+begin_src python
+print(app.document.path)
+app.theme.set("org.heading", "#ac7045")
+app.apply_theme()
+#+end_src
+
+#+caption: Live Python syntax highlighting
+[[file:screenshots/python-console.png]]
+
+Reload resets registries, hooks, bindings, and the selected theme to
+built-in baselines before evaluating user files, preventing duplicate
+hooks. A failed reload restores previous registrations and theme
+values. It cannot undo arbitrary Python side effects such as file
+writes.
+
+User config and console input are trusted Python with your OS
+account's access. Org documents never execute code or automatically
+load project configuration.
+
+** Fonts & sizes
+
+Use *Customize → Font & sizes* or the command palette. Choose font family and point size independently for the app
+interface, source/config/console text, and the reading view.
+
+Changes preview immediately. *Save* persists them in
+=~/.orgmachine/appearance.json=; *Cancel* restores the previous choices.
+*Theme defaults* clears saved overrides. Preferences survive startup,
+config reloads, and theme changes; safe mode skips them. Your existing
+=theme.toml= and =init.py= are not rewritten.
+
+#+caption: Font controls
+[[file:screenshots/fonts.png]]
+
+** Lines, matching delimiters, and split scrolling
+
+Write shows logical Org source line numbers, including folded source gaps.
+Read shows the original source line where each rendered heading, paragraph,
+list item, table row, or code line begins. Wrapped paragraph continuations
+share that first source label; omitted blank lines do not acquire new numbers.
+Both gutters update with fonts, edits, and folding without changing the file.
+The main gutter touches the sidebar edge, or the left window edge when the
+sidebar is hidden. Use *View -> Toggle line numbers* or the palette command
+=view-toggle-line-numbers= to hide/show them across Write, Read, and dialogs.
+The choice is saved in =~/.orgmachine/view.json= and survives restarts.
+
+Configure a default in =~/.orgmachine/theme.toml=:
+
+#+begin_src toml
+[editor]
+line_numbers = false
+#+end_src
+
+Or in Python configuration:
+
+#+begin_src python
+app.set_line_numbers(False)
+# Optional custom hotkey:
+app.bind("Ctrl+Alt+L", "view-toggle-line-numbers")
+#+end_src
+
+Explicit TOML/Python settings take precedence after configuration reload.
+Safe mode uses the defaults. =org.directive= and =org.table= theme colors
+can override the muted #+TITLE tone used for directives and source tables;
+source-code bodies retain their syntax highlighting.
+
+In multiline editors, placing point on or just after a paired (), [], or {}
+delimiter highlights both characters. Nesting and Unicode offsets are handled;
+Python/QSS/TOML strings and comments are excluded from code-editor matching.
+
+Split scrolls both ways using source anchors to align corresponding content,
+interpolating between elements with different heights. Both panes reach their
+respective top/bottom together. Write-only and Read-only scrolling is independent.
+Scrolling preserves the source caret and region.
+
+** Find file in the footer
+
+=C-x C-f= (or File -> Find file) focuses *Find file:*
+at the footer, starting in the current Org file's directory, or your home
+folder for an unsaved document. Type an absolute, relative, or =~/= path.
+Directories and =.org= files are completed; spaces and Unicode are literal.
+
+Press *Tab* to extend a common prefix or complete a unique file/directory.
+If the prefix cannot be extended, Tab shows the choices immediately; otherwise
+press Tab again. Completions are arranged in columns as plain text above the
+path, with their total count. Further Tab presses advance one page at a time
+and return to the top after the last page. Focus stays in the path field.
+Columns adjust to the available width and font; long names wrap when needed.
+Use *M-Up / M-Down* to select a completion and *M-Return* to open it (or enter
+a directory), matching the Emacs reference. Clicking a name also selects it.
+The selection starts on the currently visible page, and focus stays in Find file.
+Editing the path starts a new completion cycle.
+*Return* opens an existing Org file, with the usual unsaved-change prompt;
+a directory stays in Find file so you can continue entering a path. Missing
+files and filesystem errors are shown in the footer. *C-g* or *Escape* dismisses
+Find file and returns focus to the document. File -> Browse / =file-open-dialog=
+keeps the native explorer available, also starting in the current directory.
+
+Shared character/word/line motion, mark, kill/yank, undo, and search keys work
+in the path field. Automatic delimiter pairing is disabled for literal paths.
+
+#+caption: Footer path completion
+[[file:screenshots/find-file.png]]
+
+** Dialog editing keys
+
+The shared Emacs text-editing keys, mark/kill/yank, search, undo, C-l,
+C-x C-s, and C-x C-c apply to configuration and Live Python editors.
+M-{ / M-} and Ctrl+Up / Ctrl+Down navigate paragraphs there.
+M-q fills leading # comment paragraphs in Python/TOML or /* ... */ QSS comments;
+M-Return continues a comment. Executable code and multiline strings stay intact.
+Org heading/TODO/checkbox insertion and heading-level/folding/status keys remain
+Org-source actions because they conflict with the languages in these dialogs.
+
+=C-z= minimizes the app from editors or buttons. Use =C-/= or =C-_= for undo;
+Ctrl+Shift+Z still redoes. Explicit Python keymap/app.bind overrides take priority.
+
+** Themes
+
+*Customize -> Switch theme* opens a theme chooser, also available through
+=theme-toggle= in the palette. Choose a theme and select *Use theme* (or
+double-click it). Cancel keeps the existing theme. The choice is saved in
+=view.json= for the next startup. The legacy Python =app.toggle_theme()=
+helper still alternates Paper/Monokai; the chooser lists all installed themes.
+
+Themes are discovered from the app's =themes/<name>/theme.toml= folders and
+=~/.orgmachine/themes/<name>/theme.toml=. To add one, copy an existing theme
+into a new named folder and edit its colors. An optional =theme.qss= beside
+that TOML file adds theme-specific widget rules. The old midnight alias does
+not duplicate Monokai in the chooser. Custom themes remain available after
+restart; safe mode lists only the bundled themes.
+
+Reading-view code picks a dark or light syntax palette from the background;
+a theme may explicitly set =reading.syntax_style= to a Pygments style name.
+Your global Python/TOML/QSS overrides continue to apply to a selected theme.
+
+#+caption: Installed theme chooser
+[[file:screenshots/themes.png]]
+
+The dark choice is *Monokai*, with a near-black (#141414) editor, light text, lime
+headings/functions, pink keywords/TODOs, yellow strings, cyan links, and
+purple numbers. Switching themes recolors open source/config/console fields
+and reading-view code. *Paper* remains the light choice. Older Python that
+calls =app.theme.load("midnight")= selects Monokai through a compatibility
+alias. User TOML, Python, and QSS overrides still take precedence.
+
+#+caption: Monokai dark theme
+[[file:screenshots/monokai.png]]
+
+#+caption: Monokai Python highlighting
+[[file:screenshots/monokai-python.png]]
+
+The optional =[syntax]= TOML section configures =foreground=, =keyword=,
+=string=, =comment=, =number=, =name=, and =error= colors independently from
+semantic Org styles. These values apply to source code and config/console
+highlighting. Without them, the previous semantic-color fallbacks apply.
+
+Choose *Customize → Edit Org theme values*:
+
+#+begin_src toml
+[editor]
+font = "Consolas"
+size = 13
+
+[org]
+heading = "#ac7045"
+link = "#426f87"
+todo = "#b2723e"
+done = "#63805a"
+code = "#8c6084"
+heading_size = 1.25
+#+end_src
+
+Choose *Edit widget QSS* for app chrome:
+
+#+begin_src css
+QLabel#brand { color: #ac7045; }
+QPushButton { border-radius: 8px; }
+QTreeWidget::item { padding: 10px 4px; }
+#+end_src
+
+Semantic values load in this order: built-in TOML → user TOML → user
+Python. Saved GUI font choices override the theme's font values for
+their respective areas. Reading fonts can also be specified through
+=[reading]= with =font= and =size= in theme.toml. User QSS follows
+built-in widget QSS; Org text and editor fonts have separate styles.
+
+Use =--config-dir ./my-config= for a separate config folder. If config
+breaks startup, run =.\run.ps1 --safe-mode= or =bash run.sh --safe-mode=
+to skip it.
+
+#+caption: QSS configuration highlighting
+[[file:screenshots/qss-config.png]]
+
+#+caption: TOML configuration highlighting
+[[file:screenshots/toml-config.png]]
+
+QSS and TOML configuration editors highlight their syntax as you type,
+including multiline comments/strings and Unicode. QSS uses CSS lexical
+rules for Qt selectors, properties, and values. Highlighting follows the
+selected theme and does not change source text or add undo operations.
+
+** Prototype boundaries
+
+Prose is edited in the source pane. The formatted pane supports
+reading, folding, and task controls; direct editing of hidden markup
+is future work.
+
+There is one open document at a time. No agenda, capture, image
+rendering, Babel execution, table formulas, terminal, plugin
+installer, autosave, file watching, or multi-buffer management
+yet. Internal ID links and advanced Org semantics are not
+resolved. Unknown structures appear verbatim in the preview and remain
+intact in the file. Only UTF-8 input is supported.
+
+A no-op save preserves original bytes, including BOM and mixed line
+endings. An edited document uses its dominant LF/CRLF
+convention. Saves atomically replace files and retain permission
+bits. This does not promise preservation of all platform metadata or
+symlink identity, nor protect a simultaneous external edit in the
+interval between the conflict check and replacement.
+
+Tree-sitter reparses incrementally; the semantic model and Qt preview
+are rebuilt after a 100 ms debounce. Intended for ordinary notes;
+large-file performance is not benchmarked. Startup, visual checks, and
+GUI tests were verified on Linux using Qt's offscreen platform.
+Windows/macOS launchers were not exercised on those operating systems.
+
+** Verification and architecture
+
+After installing dependencies, run from this folder:
+
+#+begin_src sh
+.venv/bin/python -m unittest discover -s tests -v
+#+end_src
+
+On Windows substitute =.venv\Scripts\python.exe=. The 118 tests cover
+byte preservation, CRLF/BOM, Unicode ranges, incremental parsing, disk
+conflicts, preview editing/undo, task/fold controls, command reloads
+and overrides, renderer replacement, themes, the live console, and
+safe mode. They also cover block insertion cursors, checkbox prefix keys,
+heading level/status arrows, repeated config saves, config disk conflicts,
+failed-reload recovery, Python/QSS/TOML highlighting, region cursor painting,
+structural navigation, sentence kills/yanks, recentering, context-aware
+closing, checkbox cursor/selection preservation, and scrolling beyond the
+last line across all editors, wrapping/resizing/fonts/undo/folding. The
+latest checks add paragraph filling, heading/list insertion and ordered-list
+renumbering, sidebar controls, Open-folder selection, view focus through
+buttons/palette, Monokai UI/source/console/reading colors, source line gutters,
+delimiter matching, split scroll synchronization, footer file completion,
+dialog comment/navigation keys, minimization/custom key overrides, gutter
+edge alignment and visibility preferences, inherited heading states, column
+completion counts/paging/resize, selecting/persisting additional themes,
+Org selection markup/Unicode/backward regions/undo, and compact top-bar
+layout and focus across view modes and window sizes.
+
+An offscreen startup screenshot can be generated on Linux with:
+
+#+begin_src sh
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m orgmachine --safe-mode --screenshot preview.png
+#+end_src
+
+=core.py= owns registries and file I/O; =parser.py= adapts the Tree-sitter
+tree into source-spanned elements; =render.py= renders Qt rich text;
+=editor.py= handles source highlighting and heading keys; =text_widgets.py=
+paints block cursors; =highlighting.py= handles configuration/console syntax
+highlighting; =navigation.py= handles structural Org element movement; =org_actions.py=
+implements paragraph filling and entry insertion;
+=config_dialog.py= handles repeatable configuration saves; =app.py= provides the window and
+built-in Python commands. All application behavior is shipped as
+editable Python.
+
+Upstream references:
+[[https://doc.qt.io/qtforpython-6/][Qt for Python]],
+[[https://github.com/tree-sitter/py-tree-sitter][Tree-sitter Python]],
+[[https://pypi.org/project/tree-sitter-org/][Tree-sitter Org]], and the
+[[https://orgmode.org/manual/][Org manual]].
+
+** Editing customization
+
+The editing layer is ordinary Python too. Explicit single-key
+=app.bind= overrides take precedence over its default Emacs keys.
+Two-stroke bindings use Qt sequence syntax, for example:
+
+#+begin_src python
+app.bind("Ctrl+X, Ctrl+S", "file-save")
+from orgmachine.editing import Text
+
+def insert_hello(widget):
+    text = Text(widget)
+    text.replace(*text.selection, "Hello")
+
+app.editing.keymap["Alt+M"] = insert_hello
+app.editing.pairs["("] = ")"
+
+# Optional: use C-v for paste instead of page down in every text field.
+app.editing.keymap["Ctrl+V"] = lambda widget: widget.paste()
+#+end_src
+
+Keymap callbacks receive the focused text widget, not app. For callbacks
+used across fields, see the =Text= adapter in =orgmachine/editing.py=,
+which handles single-line and multiline fields and UTF-16 conversion.
+Keymap and pair overrides reset to built-in defaults on config reload;
+a failed reload restores the previous editing customization.
+
+The shared layer implements the keys listed above, not every GNU Emacs
+behavior. Numeric prefix arguments, macros, mark rings, regular-expression
+isearch, and Emacs help-prefix commands are not implemented. C-h is
+backspace here; C-g in isearch immediately restores the original cursor.
+Navigation in a single-line field stays on that line, except C-p/C-n
+navigate command-palette choices. Font preferences use the named fonts
+installed on the local computer.
+
+Keyboard behavior references:
+[[https://www.gnu.org/software/emacs/manual/html_node/emacs/Incremental-Search.html][GNU Emacs incremental search]];
+[[https://doc.qt.io/qtforpython-6.10/PySide6/QtGui/QKeyEvent.html][Qt key event and shortcut override handling]].
+
+Additional keyboard references:
+[[https://orgmode.org/worg/doc.html][Org command reference]];
+[[https://www.gnu.org/software/emacs/manual/html_node/emacs/Sentences.html][GNU Emacs sentence commands]];
+[[https://www.gnu.org/software/emacs/manual/html_node/emacs/Recentering.html][GNU Emacs recentering]].
+
+The included =.gitignore= excludes Python environments/bytecode, build/test
+outputs, local configuration/secrets, and editor/OS temporary files. Source,
+Org documentation, examples, themes, launchers, and screenshots stay trackable.
+
+New keyboard reference:
+[[https://orgmode.org/guide/Structure-Editing.html][Org structure editing]].

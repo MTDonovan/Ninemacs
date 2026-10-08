@@ -1,0 +1,155 @@
+"""Qt rich text renderer. Override any element renderer through app.renderers."""
+import html
+import re
+import json
+from pygments import highlight
+from pygments.lexers import get_lexer_by_name
+from pygments.formatters import HtmlFormatter
+from pygments.util import ClassNotFound
+from PySide6.QtGui import QColor
+
+esc = html.escape
+
+
+class Renderer:
+    def __init__(self, app):
+        self.app = app
+
+    def render(self, element):
+        if element.kind in self.app.renderers.items:
+            result = self.app.renderers.get(element.kind)(element, self)
+        else:
+            result = self.default(element)
+        if element.kind in ("heading", "paragraph", "special_keyword", "planning", "list_item", "table_row"):
+            # Place the source anchor inside a real text block: standalone
+            # anchors before paragraphs can create spurious blank Qt blocks.
+            tag = r"<td\b[^>]*>" if element.kind == "table_row" else r"<(?:h[1-6]|p|pre|li)\b[^>]*>"
+            result = re.sub(tag, lambda m: m[0] + self.marker(element.line), result, count=1)
+        return result
+
+    @staticmethod
+    def marker(line):
+        return f'<a name="source-{line}"></a>'
+
+    def numbered_pre(self, text, line):
+        return "\n".join(self.marker(line + i) + value for i, value in enumerate(text.split("\n")))
+
+    def children(self, element):
+        return "".join(self.render(c) for c in element.children)
+
+    def inline(self, element):
+        # Preserve unparsed gaps, render only known structured objects.
+        if not element.children:
+            return esc(element.text).replace("\n", " ")
+        out, pos = [], element.start
+        for child in element.children:
+            out.append(esc(self.app.document.text[pos:child.start]).replace("\n", " "))
+            out.append(self.render(child))
+            pos = child.end
+        out.append(esc(self.app.document.text[pos:element.end]).replace("\n", " "))
+        return "".join(out)
+
+    def heading(self, e):
+        level = min(e.attrs["level"] + 1, 6)
+        folded = e.line in self.app.folded
+        arrow = "▸" if folded else "▾"
+        title_nodes = [c for c in e.children if c.line == e.line and c.kind not in ("stars", "todo_keyword", "tags")]
+        title = "".join(self.render(c) for c in title_nodes).strip()
+        # Dynamic TODO keywords may be plain text in the static grammar.
+        todo = e.attrs["todo"]
+        if todo and title.startswith(todo + " "):
+            title = title[len(todo):].lstrip()
+        state = ""
+        reading_size = self.app.area_font("reading").pointSizeF()
+        if todo:
+            color = self.app.theme.get("org.done" if todo in self.app.parser.done_states else "org.todo")
+            state = f'&nbsp;<a href="orgmachine:todo:{e.line}" style="color:{color}; font-size:{reading_size:g}pt">{esc(todo)}</a>'
+        tags = e.attrs["tags"].strip(":").replace(":", " · ")
+        tag_html = f'&nbsp;<span style="font-size:{reading_size * 10 / 11:g}pt; color:{self.app.theme.get("colors.muted")}">{esc(tags)}</span>' if tags else ""
+        result = f'<h{level}><a name="line-{e.line}"></a><a href="orgmachine:fold:{e.line}">{arrow}</a> {title}{state}{tag_html}</h{level}>'
+        if not folded:
+            result += "".join(self.render(c) for c in e.children if c.line > e.line)
+        return result
+
+    def default(self, e):
+        kind = e.kind
+        if kind in ("document", "section", "zeroth_section"):
+            return self.children(e)
+        if kind == "heading":
+            return self.heading(e)
+        if kind == "blank_line":
+            return ""
+        if kind == "paragraph":
+            return "<p>" + self.inline(e) + "</p>"
+        if kind in ("plain_text", "code_content", "newline", "link_path", "tag"):
+            return esc(e.text).replace("\n", " ")
+        styles = {"bold": "b", "italic": "i", "underline": "u", "strike_through": "s", "strikethrough": "s", "code": "code", "verbatim": "code"}
+        if kind in styles:
+            tag = styles[kind]
+            return f'<{tag}>' + self.children(e) + f'</{tag}>'
+        if kind == "regular_link":
+            m = re.match(r"\[\[([^\]]+)\](?:\[([\s\S]*)\])?\]", e.text)
+            if not m:
+                return esc(e.text)
+            # Click handler only opens http(s), mailto, and ordinary file links.
+            return f'<a href="{esc(m[1], quote=True)}">{esc(m[2] or m[1])}</a>'
+        if kind == "special_keyword":
+            m = re.match(r"#\+TITLE:\s*(.*)", e.text, re.I)
+            if m:
+                return "<h1>" + esc(m[1]) + "</h1>"
+            m = re.match(r"#\+AUTHOR:\s*(.*)", e.text, re.I)
+            if m:
+                return '<p class="muted">' + esc(m[1]) + " · A plain text workspace</p>"
+            return '<pre class="muted">' + esc(e.text) + "</pre>"
+        if kind == "planning":
+            return '<p class="muted">' + esc(e.text.strip()) + "</p>"
+        if kind == "timestamp":
+            return '<span class="muted">' + esc(e.text) + "</span>"
+        if kind == "list":
+            return "<ul>" + self.children(e) + "</ul>"
+        if kind == "list_item":
+            children = [c for c in e.children if c.kind not in ("unordered_bullet", "ordered_bullet", "checkbox")]
+            checkbox = next((c for c in e.children if c.kind == "checkbox"), None)
+            tick = ""
+            if checkbox:
+                checked = "X" in checkbox.text.upper()
+                tick = f'<a href="orgmachine:check:{e.line}">{"☑" if checked else "☐"}</a> '
+            return "<li>" + tick + "".join(self.render(c) for c in children) + "</li>"
+        if kind == "org_table":
+            return '<table cellspacing="0" cellpadding="9" border="1">' + self.children(e) + "</table>"
+        if kind == "table_row":
+            cells = [c for c in e.children if c.kind == "table_cell"]
+            return "<tr>" + "".join("<td>" + self.inline(c).strip() + "</td>" for c in cells) + "</tr>" if cells else ""
+        if kind == "src_block":
+            language = next((c.text for c in e.children if c.kind == "language"), "text")
+            body_element = next((c for c in e.children if c.kind == "src_block_body"), e)
+            body = body_element.text
+            body = re.sub(r"^(\s*),(?=\*|#\+|,\*|,#\+)", r"\1", body, flags=re.M)
+            try:
+                dark = QColor(self.app.theme.get("colors.background")).lightnessF() < 0.5
+                style = self.app.theme.get("reading.syntax_style", "monokai" if dark else "friendly")
+                formatted = highlight(body, get_lexer_by_name(language), HtmlFormatter(noclasses=True, nowrap=True, style=style))
+            except ClassNotFound:
+                formatted = esc(body)
+            return '<p class="muted">' + self.marker(e.line) + esc(language.upper()) + "</p><pre>" + self.numbered_pre(formatted.rstrip("\n"), body_element.line) + "</pre>"
+        # Unknown structures are visible verbatim. Rendering never executes source blocks.
+        return "<pre>" + self.numbered_pre(esc(e.text), e.line) + "</pre>"
+
+    def document(self, root):
+        t = self.app.theme
+        font = self.app.area_font("reading")
+        family = json.dumps(font.family(), ensure_ascii=False)
+        size = font.pointSizeF()
+        return f'''<html><head><style>
+body {{ color:{t.get('colors.foreground')}; font-family:{family}; font-size:{size:g}pt; }}
+h1 {{ font-size:{size*26/11:g}pt; font-weight:600; color:{t.get('colors.foreground')}; margin-bottom:8px; }}
+h2 {{ font-size:{size*18/11:g}pt; margin-top:24px; color:{t.get('org.heading')}; }}
+h3,h4,h5,h6 {{ font-size:{size*13/11:g}pt; margin-top:20px; color:{t.get('org.heading')}; }}
+p {{ margin-top:10px; margin-bottom:12px; line-height:145%; }}
+a {{ color:{t.get('org.link')}; text-decoration:none; }}
+code {{ color:{t.get('org.code')}; font-family:monospace; }}
+pre {{ background-color:{t.get('colors.codebg')}; font-size:{size*10/11:g}pt; white-space:pre-wrap; }}
+.muted {{ color:{t.get('colors.muted')}; font-size:{size*10/11:g}pt; }}
+td {{ border-color:{t.get('colors.border')}; font-size:{size*10/11:g}pt; }}
+li {{ margin-bottom:8px; }}
+</style></head><body>{self.render(root)}</body></html>'''
