@@ -9,7 +9,7 @@ you want to spend time in.
 This is *bold*, this is /italic/, and this is ~a small piece of code~.
 Try editing on the left. The reading view follows as you type.
 
-** TODO Take the prototype for a spin :getting_started:
+** BLOCKED Take the prototype for a spin :getting_started:
 DEADLINE: <2026-10-10 Sat>
 
 - [ ] Open one of your own .org files with C-x C-f

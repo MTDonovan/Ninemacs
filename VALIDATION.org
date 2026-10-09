@@ -1,8 +1,8 @@
-#+title: Org Machine 0.9.4 validation
+#+title: Org Machine 0.10.7 validation
 #+author: mtd
 
 Python 3.12.14, Linux, PySide6 6.10.2, Qt offscreen platform.
-160 regression checks passed (python -m unittest discover -s tests -v).
+218 regression checks passed (python -m unittest discover -s tests -v).
 Desktop startup and event loop verified with offscreen screenshot capture.
 Inspected the Paper/Monokai themes, incremental search, reading view,
 Fonts & sizes controls, block cursor, Python configuration after save,
@@ -179,3 +179,111 @@ cleanup; and safe-mode skipping. The standalone Linux bundle was rebuilt
 and the public app.load_script API was exercised outside the source tree,
 including script command execution and edited/removed bindings on reload.
 Windows runtime execution remains untested here.
+
+Twelve 0.10.0 checks cover mixed Org/Python filesystem completions,
+keyboard opening and current-folder defaults; Write highlighting/tab policies;
+literal/selectable/read-only Python code and source maps in Read; themes,
+config reload and live preview; repeated language/view/highlighter switching;
+Org-action and markup protection in Python strings; comment continuation,
+paragraph navigation and code-aware delimiters; Split scroll sync and Read
+scroll-past-bottom; BOM/CRLF byte-preserving save and editing; no execution
+and external-save conflicts; native dialogs, Save As type changes and Python
+links; and unsaved cancellation/New returning to Org. Paper/Monokai Python
+Write/Split/Read screenshots were inspected. For 0.10.0, the Linux standalone bundle was
+rebuilt and verified opening a Python file through its CLI and Find file,
+including highlighting, read-only code and switching back to Org. Windows
+runtime execution remains untested here.
+
+0.10.1 addresses the three reported Windows build-test UnicodeDecodeErrors:
+the new Python document checks read UTF-8 files with an explicit encoding.
+The audit also made the remaining test pathlib reads/writes explicit UTF-8
+(43 calls total). Application text I/O was already explicit UTF-8 or byte-based.
+The Python-document suite passes normally, and all 172 regression tests pass
+with implicit pathlib reads/writes forced to cp1252 to emulate the reported
+Windows default. No build-test skipping or locale override was added.
+The Windows build itself has not been executed in this Linux environment.
+
+0.10.2 fixes Windows file URL decoding in handle_link: Qt toLocalFile()
+converts local URLs to filesystem paths, and path() decodes scheme-free
+relative paths. The browsing test constructs URLs with QUrl.fromLocalFile.
+Three added regressions cover absolute URLs with spaces/Unicode/literal
+percent/hash characters, relative local/scheme-free URLs, and the reported
+legacy file:C:\Users... case using a Windows pathlib backend on Linux.
+The Python-document suite (15 checks) and full suite (175 checks) passed,
+the latter with implicit pathlib encoding forced to cp1252. Actual Windows
+build execution is still unavailable here.
+
+
+0.10.3 adds M-; current-line/region comment toggling and Find file new buffers.
+Sixteen added Qt regressions cover Unicode caret mapping, reversed selections,
+exclusive line endpoints, indentation, blank lines, Org keywords/source markers,
+Python/TOML/QSS/Live Python comments, single-step undo, read-only/path-field
+protection and custom binding precedence. Find file checks cover empty unsaved
+Org/Python buffers without disk creation, Write focus, filenames, syntax/tabs,
+direct save to the requested path, cancellation, external-creation conflicts,
+existing files/directories and explicit opt-in for opening a missing file.
+The focused 16 checks passed; all 191 checks passed in 63.807 seconds with
+implicit pathlib text encoding forced to cp1252. Native Windows build execution
+was unavailable. Launchers and Windows build/package scripts are unchanged.
+
+
+0.10.4 adds muted/italic Org comment styling and omission from Read.
+Sixteen new checks cover comment lines and checkbox markup, indentation,
+bare hashes and EOF, directive/inline-hash preservation, configurable comment
+colors in Paper/Monokai, link/emphasis suppression, complete/unclosed comment
+blocks and incremental delimiter edits, Unicode source offsets, COMMENT
+subtrees after TODO/priority, inline export comments and literal code,
+metadata/unknown markup, live M-; preview/undo/redo, comment-block filling,
+BOM/CRLF no-op save, Python Read preservation and source-map scroll syncing.
+All 207 checks passed in 70.063 seconds with implicit pathlib encoding forced
+to cp1252; the 16 focused checks also passed. Paper/Monokai split-view captures
+were inspected. Windows runtime/build execution remains unavailable here.
+Tree-sitter receives byte-position-preserving whitespace for comment blocks;
+public element source spans still refer to the untouched original text.
+
+
+0.10.5 adds packaging/OrgMachine.iss and installer generation in build.ps1.
+PowerShell 7.4.6 parsed the script without syntax errors. Six build-flow checks
+executed the real script in a temporary project with spaces in its path, using
+stand-in Python/ISCC executables and a mocked compiler version/process query:
+explicit compiler path, PATH discovery, portable-only build, compiler failure,
+test failure (installer not invoked), and running dist app rejection.
+Native argument boundaries, exit propagation, versioned installer naming,
+and ZIP inclusion of the complete _internal folder were verified.
+The script's Windows guard was bypassed only in the temporary QA copy.
+Inno directives were checked against official documentation. Native Windows
+PyInstaller/Inno compilation, installation, upgrade and uninstall have not
+been executed here. The application code is unchanged; the prior 207 Qt
+regression checks remain the latest application-suite validation.
+
+
+0.10.6 replaces the ISCC executable-metadata check with --version and tries
+other installations when an unsuitable compiler appears first on PATH.
+The selected path/version and detailed query/compatibility errors are shown.
+Three permanent PowerShell-based regressions cover accepted bare/banner version
+7 without PE metadata, an older version with a useful path/version error,
+and failed/unrecognized queries. They skip if pwsh is unavailable.
+All 210 checks passed in 71.413 seconds with PowerShell 7.4.6 on PATH and
+implicit pathlib encoding forced to cp1252. Ten simulated build-flow checks
+also passed: metadata-free compiler, PATH discovery, older PATH fallback,
+portable-only, compiler/test failures, running-app preflight, explicit older
+compiler, query failure and unknown version. Stand-in native executables were
+used on Linux; native Windows Inno compilation remains untested here.
+
+
+0.10.7 completes exchange-point-and-mark (C-x C-x). Active selections swap
+endpoints and remain active for subsequent Emacs movement. Saved marks can
+be reactivated after C-g or a second C-Space, follow edits/undo, and remain
+independent across fields. New main-editor buffers clear their old marks.
+The named command is available to Python and the palette; palette dispatch
+retains the originating text field even before native focus restoration.
+
+Eight real Qt keyboard regressions cover repeated swaps and endpoint movement,
+Unicode offsets in Org/config/Live Python/rich/single-line fields, inactive
+mark reactivation, second-C-Space deactivation, native/read-only selections,
+mark tracking through insert/delete/undo, missing marks/non-text controls/new
+buffers, per-field isolation, custom prefix overrides and Python/modal palette
+execution. They preserve source text and do not add undo records when swapping.
+All 218 checks passed in 70.360 seconds with PowerShell 7.4.6 on PATH and
+implicit pathlib encoding forced to cp1252. Runtime checks use Linux/Qt
+offscreen; native Windows runtime/build execution remains untested here.

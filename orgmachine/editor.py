@@ -29,6 +29,9 @@ class OrgEditor(BlockTextEdit):
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
 
     def keyPressEvent(self, event):
+        if self.editor_language != "org":
+            super().keyPressEvent(event)
+            return
         if event.modifiers() == Qt.KeyboardModifier.AltModifier and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
             from .lists import indent_list, outdent_list
             action = indent_list if event.key() == Qt.Key.Key_Right else outdent_list
@@ -67,11 +70,16 @@ class OrgEditor(BlockTextEdit):
         return next((target(value) for a, b, value in self.plain_urls() if a <= point < b), None)
 
     def plain_urls(self):
+        if self.editor_language != "org":
+            return []
         from .urls import urls, protected_ranges
         text = self.toPlainText()
-        if text != self._url_text:
-            self._url_text = text
-            self._url_spans = list(urls(text, protected_ranges(text)))
+        key = (text, tuple(self.app.parser.todo_states))
+        if key != self._url_text:
+            from .comments import comment_ranges
+            self._url_text = key
+            comments, _ = comment_ranges(text, self.app.parser.todo_states)
+            self._url_spans = list(urls(text, protected_ranges(text) + comments))
         return self._url_spans
 
     def mouseMoveEvent(self, event):
@@ -188,6 +196,13 @@ class OrgHighlighter(QSyntaxHighlighter):
             fmt = format(theme.get("org.link"))
             fmt.setFontUnderline(True)
             add(start, end, fmt)
+        # Comments override every embedded Org style, including links/headings.
+        comment = format(theme.get("org.comment", theme.get("colors.muted")), italic=True)
+        comment.setFontWeight(QFont.Weight.Normal)
+        comment.setFontPointSize(self.app.area_font("editor").pointSizeF())
+        comment.setFontUnderline(False)
+        for start, end in self.app.parser.comment_ranges:
+            add(start, end, comment)
         self.rehighlight()
 
     def highlightBlock(self, text):

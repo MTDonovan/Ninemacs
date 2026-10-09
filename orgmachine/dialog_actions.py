@@ -5,6 +5,54 @@ from .editing import Text
 from .org_actions import filled, wrap, remap
 
 
+def toggle_comment(widget):
+    """Toggle full lines, preserving indentation, selection direction and undo."""
+    if isinstance(widget, QLineEdit) or widget.isReadOnly():
+        return
+    language = getattr(widget, "editor_language", None)
+    if language not in ("org", "python", "toml", "qss"):
+        return
+    from .tabs import replace_edits
+    source = Text(widget)
+    text = source.value
+    start, end = source.selection
+    first = text.rfind("\n", 0, start) + 1
+    last = end - 1 if end > start and text[end - 1:end] == "\n" else end
+    lines, offset = [], first
+    for line in text[first:].split("\n"):
+        if offset > last:
+            break
+        indent = len(line) - len(line.lstrip(" \t"))
+        body = line[indent:]
+        # Ignore blank lines in a region; an empty current line can be commented.
+        if body.strip() or start == end:
+            if language == "qss":
+                match = re.fullmatch(r"/\* ?(.*?) ?\*/([ \t]*)", body)
+            else:
+                pattern = r"#(?:[ \t]|$)" if language == "org" else r"#[ \t]?"
+                match = re.match(pattern, body)
+            lines.append((offset + indent, line, body, match))
+        offset += len(line) + 1
+    uncomment = bool(lines) and all(match for _, _, _, match in lines)
+    edits = []
+    for point, line, body, match in lines:
+        if language == "qss":
+            if uncomment:
+                prefix = 3 if body.startswith("/* ") else 2
+                suffix = len(body) - len(match[2]) - 2
+                if suffix > prefix and body[suffix - 1] == " ":
+                    suffix -= 1
+                edits.extend([(point, point + prefix, ""),
+                              (point + suffix, point + len(body) - len(match[2]), "")])
+            else:
+                edits.extend([(point, point, "/* "), (point + len(body.rstrip()), point + len(body.rstrip()), " */")])
+        elif uncomment:
+            edits.append((point, point + len(match[0]), ""))
+        else:
+            edits.append((point, point, "# "))
+    replace_edits(widget, edits)
+
+
 def paragraph_target(text, point, direction):
     starts = [m.start() for m in re.finditer(r"(?m)^(?![ \t]*$).+", text)
               if m.start() == 0 or re.search(r"\n[ \t]*\n$", text[:m.start()])]

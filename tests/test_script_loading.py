@@ -48,7 +48,7 @@ app.bind("Ctrl+Alt+W", "script-command")
         app = self.app(); app.execute("script-command")
         self.assertEqual(app.script_value, "first 🐈")
         self.assertEqual(app.bindings["Ctrl+Alt+W"], "script-command")
-        path.write_text('app.bind("Ctrl+Alt+B", "view-toggle-sidebar")\n')
+        path.write_text('app.bind("Ctrl+Alt+B", "view-toggle-sidebar")\n', encoding="utf-8")
         self.assertTrue(app.reload_config(show_message=False))
         self.assertNotIn("script-command", app.commands.items)
         self.assertNotIn("Ctrl+Alt+W", app.bindings)
@@ -80,14 +80,14 @@ app.script_value = value
         self.script("init.py", 'app.load_script("scripts/hotkeys.py")\n')
         path = self.script("scripts/hotkeys.py", 'app.bind("Ctrl+Alt+W", "view-source")\n')
         self.assertTrue(app.reload_config(show_message=False))
-        path.write_text('app.bind("Ctrl+Alt+W", "view-read")\n@app.command("broken-command")\ndef run(app): pass\nraise ValueError("broken script")\n')
+        path.write_text('app.bind("Ctrl+Alt+W", "view-read")\n@app.command("broken-command")\ndef run(app): pass\nraise ValueError("broken script")\n', encoding="utf-8")
         with patch.object(app, "error") as error:
             self.assertFalse(app.reload_config(show_message=False))
         self.assertIn(str(path), error.call_args.args[1])
         self.assertEqual(app.bindings["Ctrl+Alt+W"], "view-source")
         self.assertNotIn("broken-command", app.commands.items)
         self.assertEqual(app._script_stack, [])
-        path.write_text('app.bind("Ctrl+Alt+W", "view-read")\n')
+        path.write_text('app.bind("Ctrl+Alt+W", "view-read")\n', encoding="utf-8")
         self.assertTrue(app.reload_config(show_message=False))
         self.assertEqual(app.bindings["Ctrl+Alt+W"], "view-read")
 
@@ -109,7 +109,7 @@ app.script_value = value
         with self.assertRaisesRegex(ValueError, "Recursive script loading"):
             app.load_script(path)
         self.assertEqual(app._script_stack, [])
-        path.write_text('value = "repaired"\n')
+        path.write_text('value = "repaired"\n', encoding="utf-8")
         self.assertEqual(app.load_script(path)["value"], "repaired")
 
     def test_safe_mode_skips_init_and_its_script(self):

@@ -167,7 +167,7 @@ class OrgFeatureTests(unittest.TestCase):
                 Text(dialog.editor).select(4,4)
                 QTest.mouseClick(dialog.buttons.button(QDialogButtonBox.StandardButton.Save),Qt.MouseButton.LeftButton)
                 self.assertTrue(dialog.isVisible())
-                self.assertEqual(dialog.path.read_text(),text)
+                self.assertEqual(dialog.path.read_text(encoding="utf-8"),text)
                 self.assertEqual(Text(dialog.editor).position,4)
                 self.assertIn("reloaded",dialog.status.text())
             dialog.reject()
@@ -177,7 +177,7 @@ class OrgFeatureTests(unittest.TestCase):
         dialog.editor.setPlainText('app.message("Valid")\n')
         self.key(dialog.editor,Qt.Key.Key_X);self.key(dialog.editor,Qt.Key.Key_S)
         self.assertTrue(dialog.isVisible())
-        self.assertIn("Valid",dialog.path.read_text())
+        self.assertIn("Valid",dialog.path.read_text(encoding="utf-8"))
         dialog.editor.setPlainText("def invalid(\n")
         dialog.save_changes()
         self.assertTrue(dialog.isVisible())
@@ -190,10 +190,10 @@ class OrgFeatureTests(unittest.TestCase):
 
     def test_configuration_disk_conflict_and_close_cancel_protect_edits(self):
         dialog=self.config("init.py")
-        dialog.path.write_text("# External edit\n")
+        dialog.path.write_text("# External edit\n", encoding="utf-8")
         dialog.editor.setPlainText("# Local edit\n")
         self.assertFalse(dialog.save_changes())
-        self.assertEqual(dialog.path.read_text(),"# External edit\n")
+        self.assertEqual(dialog.path.read_text(encoding="utf-8"),"# External edit\n")
         self.assertTrue(dialog.isVisible())
         with patch.object(QMessageBox,"question",return_value=QMessageBox.StandardButton.Cancel):
             dialog.reject()

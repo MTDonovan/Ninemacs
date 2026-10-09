@@ -209,7 +209,7 @@ class MoreFeatureTests(unittest.TestCase):
         with patch.object(QMessageBox,'question',return_value=QMessageBox.StandardButton.Save):
             self.close_keys(button)
         self.assertFalse(d.isVisible());self.assertTrue(self.app.isVisible())
-        self.assertTrue(d.path.read_text().startswith('# Unsaved'))
+        self.assertTrue(d.path.read_text(encoding="utf-8").startswith('# Unsaved'))
 
     def test_close_prefix_closes_live_python_palette_and_font_dialog(self):
         self.app.show_console();self.qt.processEvents()

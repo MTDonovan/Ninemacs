@@ -47,7 +47,8 @@ uses =.venv/bin/python=.
 
 ** Build a Windows app
 
-Run the included build script on Windows, from PowerShell:
+Install Inno Setup 7 (64-bit), then run the build script on Windows,
+from PowerShell 7.4 or newer:
 
 #+begin_src powershell
 .\build.ps1
@@ -67,6 +68,7 @@ the interpreter when creating the build environment:
 Outputs:
 - =dist\OrgMachine\OrgMachine.exe=, a desktop app without a console window.
 - =dist\OrgMachine-windows.zip=, the complete app folder for distribution.
+- =dist\OrgMachine-<version>-Setup.exe=, the per-user Windows installer.
 
 Extract the ZIP and run =OrgMachine.exe=. Keep its =_internal= folder
 beside it; the recipient does not need a separate Python installation.
@@ -74,10 +76,25 @@ Configuration continues to live in =~/.orgmachine=, rather than the app bundle.
 Custom Python can use the bundled libraries; additional third-party packages
 need to be included in a new build. =run.ps1= still launches from source.
 
-The build script works with Windows PowerShell 5.1 and PowerShell 7.
+The build script requires PowerShell 7.4 or newer.
 Rebuilding replaces the generated app and ZIP in =dist=. Use =-SkipTests=
 to skip the regression step when needed. The Windows script must be run on
 Windows; the same packaging spec was validated with a Linux bundle here.
+
+The installer copies the full bundle to =%LOCALAPPDATA%\Programs\OrgMachine=,
+adds a searchable Start menu shortcut, offers an optional desktop shortcut,
+and registers an uninstaller. Running a newer installer updates the same app.
+Your =~/.orgmachine= configuration is retained during updates and uninstall.
+Close a running app before rebuilding; installation can prompt to close it.
+
+The script locates =ISCC.exe= on PATH, in the Inno Setup 7 installation registry,
+or in standard installation folders. Versions are queried with =ISCC --version=;
+an older compiler on PATH is skipped when a suitable installation is available.
+The detected compiler path/version are printed at startup. For a custom location:
+#+begin_src powershell
+.\build.ps1 -InnoCompiler "D:\Tools\Inno Setup 7\ISCC.exe"
+#+end_src
+Use =-SkipInstaller= to produce just the app folder and portable ZIP.
 
 Packaging reference: https://pyinstaller.org/en/stable/runtime-information.html
 
@@ -100,7 +117,7 @@ Downloads folder. The archive contains a top-level =orgmachine= folder. Pass
 
 ** What works
 
-- Open/save UTF-8 Org files, styled source editing, and live formatted
+- Open/save UTF-8 Org and Python files, styled source editing, and live formatted
   preview.
 - Write, Read, and Split views; outline navigation and subtree
   folding.
@@ -166,6 +183,20 @@ and reloads that configuration file while keeping the dialog open.
 The Save & Reload button does the same. Close exits the dialog and prompts
 to save, discard, or cancel if there are unsaved edits. Python configuration
 and Live Python input have syntax highlighting, including multiline strings.
+
+=C-x C-x= exchanges point (the cursor) and mark (the other endpoint of
+the region), keeping the region highlighted. Repeating it switches back;
+subsequent Emacs movement commands adjust the endpoint you moved to.
+Set a mark with =C-Space=, move to select text, then exchange. After =C-g=
+or a second =C-Space= deactivates the region, exchange reactivates the
+saved mark. Native mouse/Shift selections also work. Marks are separate
+for each text field and follow edits; opening another document clears
+the main editor's mark. With no mark set, exchange reports that fact
+without moving the cursor or editing text.
+
+The command palette lists =exchange-point-and-mark=. Python commands
+can invoke it with =app.execute("exchange-point-and-mark")=; custom
+=app.bind= bindings can replace the default ="Ctrl+X, Ctrl+X"= shortcut.
 
 Typing an opening delimiter inserts its partner; typing the closing
 partner moves past an existing one. Backspace (or C-h) between an
@@ -600,12 +631,35 @@ interpolating between elements with different heights. Both panes reach their
 respective top/bottom together. Write-only and Read-only scrolling is independent.
 Scrolling preserves the source caret and region.
 
+** Python files in the main editor
+
+Open =.py= files with Find file, Browse, Python file links, or a file argument
+on launch. Find file lists both =.org= and =.py= files. Python documents open
+in Write mode with Python syntax highlighting, four-space Tab/Shift-Tab,
+code-aware delimiter matching and the shared text editing shortcuts.
+=app.configure_tabs("python", ...)= applies to the main Python editor too.
+
+For Python, Read is a read-only, syntax-highlighted code view using the editor
+font. It preserves source whitespace and literal strings instead of formatting
+Org syntax. Text can be selected/copied. Split shows Write and this code view
+with synchronized scrolling, and Read can scroll past the last line. Read has
+no line-number gutter. Switching back to an Org file restores its previous
+view mode, Org highlighting, outline, tab settings, and structural actions.
+
+Org heading/list/checkbox commands do not rewrite Python code. In Python,
+M-q fills comments, M-Return continues comments, and element/paragraph keys
+follow the existing code-editor behavior. The sidebar's Org outline is empty
+for Python. Saving preserves UTF-8/BOM/newline conventions and retains the
+usual unsaved-change and external-edit protections. Opening or reading a
+Python file never runs it. Reload configuration still applies Python scripts
+only when they are loaded through =init.py= or =app.load_script=.
+
 ** Find file in the footer
 
 =C-x C-f= (or File -> Find file) focuses *Find file:*
-at the footer, starting in the current Org file's directory, or your home
+at the footer, starting in the current document's directory, or your home
 folder for an unsaved document. Type an absolute, relative, or =~/= path.
-Directories and =.org= files are completed; spaces and Unicode are literal.
+Directories, =.org= and =.py= files are completed; spaces and Unicode are literal.
 
 Press *Tab* to extend a common prefix or complete a unique file/directory.
 If the prefix cannot be extended, Tab shows the choices immediately; otherwise
@@ -617,9 +671,12 @@ Use *M-Up / M-Down* to select a completion and *M-Return* to open it (or enter
 a directory), matching the Emacs reference. Clicking a name also selects it.
 The selection starts on the currently visible page, and focus stays in Find file.
 Editing the path starts a new completion cycle.
-*Return* opens an existing Org file, with the usual unsaved-change prompt;
-a directory stays in Find file so you can continue entering a path. Missing
-files and filesystem errors are shown in the footer. *C-g* or *Escape* dismisses
+*Return* opens an existing Org or Python file, with the usual unsaved-change prompt;
+a directory stays in Find file so you can continue entering a path. Entering a
+nonexistent =.org= or =.py= path opens an empty, unsaved buffer in Write mode,
+using the requested filename and the corresponding highlighting/tab settings.
+No file is created until =C-x C-s= saves it to that path. The parent directory
+must exist when saving. Filesystem errors are shown in the footer. *C-g* or *Escape* dismisses
 Find file and returns focus to the document. File -> Browse / =file-open-dialog=
 keeps the native explorer available, also starting in the current directory.
 
@@ -628,6 +685,32 @@ in the path field. Automatic delimiter pairing is disabled for literal paths.
 
 #+caption: Footer path completion
 [[file:screenshots/find-file.png]]
+
+** Comment a line or region
+
+=M-;= (=Alt+;=) toggles comments on the current line or every line touched by
+the active region. A region ending at the start of a line excludes that line.
+Org/Python/TOML use a leading =#= plus a space; QSS uses =/* ... */=. Blank lines inside a region are
+left alone. If all nonblank target lines are commented, the command removes
+one comment layer; otherwise it comments each target line.
+Indentation, caret position relative to the text, selection direction and
+single-step undo are preserved. This also works in configuration and Live Python
+editors. Read views and single-line fields such as Find file stay unchanged.
+Use =app.bind("Alt+;", "your-command")= to override the default hotkey.
+
+
+Org comments use a muted, italic style in Write. Read omits lines starting with
+=#= followed by whitespace (or the end of the line), =#+BEGIN_COMMENT= blocks,
+entire =COMMENT= subtrees, and =@@comment:...@@= inline comments.
+A heading's =COMMENT= follows its optional TODO keyword and priority cookie.
+Comment text inside literal source/example/export blocks remains visible.
+M-q still fills comment block paragraphs. Editing and undo update the preview.
+
+To set the Org comment color in =init.py=:
+#+begin_src python
+app.theme.set("org.comment", "#929282")
+#+end_src
+The default follows the theme's muted color.
 
 ** Dialog editing keys
 
@@ -765,7 +848,7 @@ After installing dependencies, run from this folder:
 .venv/bin/python -m unittest discover -s tests -v
 #+end_src
 
-On Windows substitute =.venv\Scripts\python.exe=. The 160 tests cover
+On Windows substitute =.venv\Scripts\python.exe=. The 218 tests cover
 byte preservation, CRLF/BOM, Unicode ranges, incremental parsing, disk
 conflicts, preview editing/undo, task/fold controls, command reloads
 and overrides, renderer replacement, themes, the live console, and

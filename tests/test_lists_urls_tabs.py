@@ -75,7 +75,7 @@ class ListsUrlsTabsTests(unittest.TestCase):
     def test_python_tab_configuration_updates_open_and_future_editors_and_reload(self):
         dialog = self.dialog("init.py")
         path = self.app.config_dir / "init.py"
-        path.write_text('app.configure_tabs("python", width=8, insert_spaces=False)\napp.configure_tabs("toml", width=2)\n')
+        path.write_text('app.configure_tabs("python", width=8, insert_spaces=False)\napp.configure_tabs("toml", width=2)\n', encoding="utf-8")
         self.assertTrue(self.app.reload_config(show_message=False))
         dialog.editor.setPlainText(""); QTest.keyClick(dialog.editor, Qt.Key.Key_Tab)
         self.assertEqual(dialog.editor.toPlainText(), "\t")
@@ -83,13 +83,13 @@ class ListsUrlsTabsTests(unittest.TestCase):
         self.app.show_console(); self.assertFalse(self.app.console.input.insert_spaces)
         toml = self.dialog("theme.toml").editor; toml.setPlainText("")
         QTest.keyClick(toml, Qt.Key.Key_Tab); self.assertEqual(toml.toPlainText(), "  ")
-        path.write_text(""); self.app.reload_config(show_message=False)
+        path.write_text("", encoding="utf-8"); self.app.reload_config(show_message=False)
         self.assertEqual(dialog.editor.tab_width, 4); self.assertTrue(dialog.editor.insert_spaces)
 
     def test_failed_tab_configuration_rolls_back_policies(self):
         self.app.configure_tabs("qss", width=6)
         before = {name: value.copy() for name, value in self.app.tab_settings.items()}
-        (self.app.config_dir / "init.py").write_text('app.configure_tabs("qss", width=8)\nraise ValueError("stop")\n')
+        (self.app.config_dir / "init.py").write_text('app.configure_tabs("qss", width=8)\nraise ValueError("stop")\n', encoding="utf-8")
         with patch.object(self.app, "error"):
             self.assertFalse(self.app.reload_config(show_message=False))
         self.assertEqual(self.app.tab_settings, before)

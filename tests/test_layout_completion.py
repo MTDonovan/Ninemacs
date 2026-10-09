@@ -63,7 +63,7 @@ class LayoutCompletionTests(unittest.TestCase):
         self.app.execute('view-toggle-line-numbers'); self.events()
         for w in (self.app.editor, self.app.preview):
             self.assertFalse(w.gutter.isVisible()); self.assertEqual(w.viewportMargins().left(), 0)
-        self.assertFalse(json.loads((self.app.config_dir / 'view.json').read_text())['line_numbers'])
+        self.assertFalse(json.loads((self.app.config_dir / 'view.json').read_text(encoding="utf-8"))['line_numbers'])
         self.app.reload_config(show_message=False)
         self.assertFalse(self.app.line_numbers)
         self.assertEqual((self.app.editor.toPlainText(), Text(self.app.editor).anchor, Text(self.app.editor).position), before)
@@ -76,9 +76,9 @@ class LayoutCompletionTests(unittest.TestCase):
         self.assertFalse(self.app.preview.gutter.isVisible())
 
     def test_line_numbers_can_be_configured_in_toml_python_and_safe_mode(self):
-        (self.app.config_dir / 'theme.toml').write_text('[editor]\nline_numbers = false\n')
+        (self.app.config_dir / 'theme.toml').write_text('[editor]\nline_numbers = false\n', encoding="utf-8")
         self.app.reload_config(show_message=False); self.assertFalse(self.app.line_numbers)
-        (self.app.config_dir / 'init.py').write_text('app.set_line_numbers(True)\n')
+        (self.app.config_dir / 'init.py').write_text('app.set_line_numbers(True)\n', encoding="utf-8")
         self.app.reload_config(show_message=False); self.assertTrue(self.app.line_numbers)
         safe = OrgMachine(self.app.config_dir, safe_mode=True); self.windows.append(safe)
         self.assertTrue(safe.line_numbers)
@@ -109,7 +109,7 @@ class LayoutCompletionTests(unittest.TestCase):
         directory = self.directory / 'notes'
         directory.mkdir()
         for i in range(count):
-            (directory / f'file-{i:03}.org').write_text('* File\n')
+            (directory / f'file-{i:03}.org').write_text('* File\n', encoding="utf-8")
         f = self.app.file_finder; f.start(); f.base = directory
         f.input.setText(''); f.complete(); self.events()
         # The common prefix may first be expanded, then choices are shown.
@@ -145,7 +145,7 @@ class LayoutCompletionTests(unittest.TestCase):
     def test_completion_handles_long_unicode_names_and_zero_matches(self):
         name = 'Café 🐈 ' + 'long-' * 38 + '.org'
         directory = self.directory / 'notes'; directory.mkdir()
-        (directory / name).write_text('* Long\n')
+        (directory / name).write_text('* Long\n', encoding="utf-8")
         f = self.app.file_finder; f.start(); f.base = directory
         f.input.setText(''); f.complete(); f.complete(); self.events()
         self.assertEqual(f.completions.names, [name])
@@ -209,7 +209,7 @@ class LayoutCompletionTests(unittest.TestCase):
         # A third-party dark theme must not receive light-mode code colors
         # merely because its name is different from Monokai.
         path = self.app.config_dir / 'themes/cool-paper/theme.toml'
-        path.write_text((ROOT / 'themes/monokai/theme.toml').read_text())
+        path.write_text((ROOT / 'themes/monokai/theme.toml').read_text(encoding="utf-8"), encoding="utf-8")
         self.app.set_buffer('* Code\n#+BEGIN_SRC python\nprint("hello")\n#+END_SRC\n')
         self.app.select_theme('cool-paper')
         self.assertIn('#e6db74', self.app.preview.toHtml().lower())
@@ -285,7 +285,7 @@ class LayoutCompletionTests(unittest.TestCase):
 
     def test_invalid_theme_or_failed_reload_preserves_previous_theme(self):
         directory = self.add_theme('broken')
-        (directory / 'theme.toml').write_text('invalid = [')
+        (directory / 'theme.toml').write_text('invalid = [', encoding="utf-8")
         dialog = ThemeDialog(self.app); self.windows.append(dialog); dialog.show()
         for row in range(dialog.themes.count()):
             if dialog.themes.item(row).data(Qt.ItemDataRole.UserRole) == 'broken':

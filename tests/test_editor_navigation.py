@@ -154,15 +154,15 @@ class EditorNavigationTests(unittest.TestCase):
         self.assertFalse(f.isVisible()); self.assertTrue(self.app.editor.hasFocus())
         self.assertEqual(Text(self.app.editor).position, 3)
 
-    def test_completion_common_prefix_double_tab_and_org_only_candidates(self):
+    def test_completion_common_prefix_double_tab_and_org_python_candidates(self):
         for name in ('notes-a.org', 'notes-b.org', 'notes.py'):
-            (self.directory / name).write_text('* Test\n')
+            (self.directory / name).write_text('* Test\n', encoding="utf-8")
         (self.directory / 'notes-folder').mkdir()
         f = self.finder(); f.base = self.directory; f.input.setText('not')
         self.key(f.input, Qt.Key.Key_Tab, Qt.KeyboardModifier.NoModifier)
-        self.assertEqual(f.input.text(), 'notes-'); self.assertFalse(f.completions.isVisible())
+        self.assertEqual(f.input.text(), 'notes'); self.assertFalse(f.completions.isVisible())
         self.key(f.input, Qt.Key.Key_Tab, Qt.KeyboardModifier.NoModifier)
-        self.assertEqual(f.completions.toPlainText().split(), ['notes-folder' + os.sep, 'notes-a.org', 'notes-b.org'])
+        self.assertEqual(f.completions.toPlainText().split(), ['notes-folder' + os.sep, 'notes-a.org', 'notes-b.org', 'notes.py'])
         self.assertTrue(f.completions.isVisible()); self.assertTrue(f.input.hasFocus())
         QTest.keyClicks(f.input, 'b'); self.events()
         self.assertFalse(f.completions.isVisible())
@@ -191,14 +191,14 @@ class EditorNavigationTests(unittest.TestCase):
         self.assertFalse(f.isVisible()); self.assertTrue(self.app.editor.hasFocus())
 
     def test_file_errors_and_unsaved_cancel_keep_footer_open(self):
-        path = self.directory / 'next.org'; path.write_text('* Next\n')
+        path = self.directory / 'next.org'; path.write_text('* Next\n', encoding="utf-8")
         f = self.finder(); f.input.setText(str(path))
         self.app.document.saved_text = 'different'
         with patch.object(QMessageBox, 'question', return_value=QMessageBox.StandardButton.Cancel):
             f.submit()
         self.assertTrue(f.isVisible()); self.assertNotEqual(self.app.document.path, path)
-        f.input.setText(str(self.directory / 'missing.org')); f.submit()
-        self.assertIn('does not exist', f.feedback.text())
+        f.input.setText(str(self.directory / 'unsupported.txt')); f.submit()
+        self.assertIn('Choose an Org or Python file', f.feedback.text())
         f.input.setText('/no-such-folder/path'); f.complete()
         self.assertTrue(f.feedback.isVisible()); self.assertTrue(f.isVisible())
         self.key(f.input, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)

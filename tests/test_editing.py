@@ -187,15 +187,15 @@ class EditingTests(unittest.TestCase):
     def test_document_save_prefix_and_prefix_cancel(self):
         w = self.app.editor
         path = Path(self.temp.name)/"saved.org"
-        path.write_text("* Old\n")
+        path.write_text("* Old\n", encoding="utf-8")
         self.app.open_document(path,check_unsaved=False)
         w.insertPlainText("* New\n")
         self.key(w,Qt.Key.Key_X)
         self.key(w,Qt.Key.Key_G)
-        self.assertEqual(path.read_text(),"* Old\n")
+        self.assertEqual(path.read_text(encoding="utf-8"),"* Old\n")
         self.key(w,Qt.Key.Key_X)
         self.key(w,Qt.Key.Key_S)
-        self.assertEqual(path.read_text(),w.toPlainText())
+        self.assertEqual(path.read_text(encoding="utf-8"),w.toPlainText())
         self.assertIsNone(self.app.editing.search)
         self.assertFalse(self.app.document.dirty)
 
@@ -212,7 +212,7 @@ class EditingTests(unittest.TestCase):
             editor.window().reject()
         QTimer.singleShot(10,interact)
         self.app.edit_config("custom.qss")
-        self.assertEqual((Path(self.temp.name)/"custom.qss").read_text(),"# Saved through C-x C-s\n")
+        self.assertEqual((Path(self.temp.name)/"custom.qss").read_text(encoding="utf-8"),"# Saved through C-x C-s\n")
 
     def test_incremental_search_repeats_backwards_wraps_and_never_edits_source(self):
         w = self.app.editor
@@ -303,7 +303,7 @@ class EditingTests(unittest.TestCase):
         dialog.controls["reading"][1].setValue(15)
         dialog.controls["interface"][1].setValue(12)
         dialog.accept()
-        values=json.loads((Path(self.temp.name)/"appearance.json").read_text())
+        values=json.loads((Path(self.temp.name)/"appearance.json").read_text(encoding="utf-8"))
         self.assertEqual(values["editor"]["size"],17)
         self.app.toggle_theme()
         self.app.reload_config()
@@ -320,7 +320,7 @@ class EditingTests(unittest.TestCase):
 
     def test_editing_customization_reloads_and_failed_config_rolls_back(self):
         config=Path(self.temp.name)/"init.py"
-        config.write_text('app.editing.keymap["Ctrl+F"] = lambda widget: widget.insertPlainText("changed")\n')
+        config.write_text('app.editing.keymap["Ctrl+F"] = lambda widget: widget.insertPlainText("changed")\n', encoding="utf-8")
         self.app.reload_config()
         self.reset(self.app.editor)
         self.key(self.app.editor,Qt.Key.Key_F)
@@ -328,12 +328,12 @@ class EditingTests(unittest.TestCase):
         original=self.app.editing.keymap["Ctrl+F"]
         errors=[]
         self.app.error=lambda title,details:errors.append(title)
-        config.write_text('app.editing.pairs.clear()\nraise ValueError("no")\n')
+        config.write_text('app.editing.pairs.clear()\nraise ValueError("no")\n', encoding="utf-8")
         self.app.reload_config()
         self.assertTrue(errors)
         self.assertIs(self.app.editing.keymap["Ctrl+F"],original)
         self.assertIn("(",self.app.editing.pairs)
-        config.write_text('# Removed override\n')
+        config.write_text('# Removed override\n', encoding="utf-8")
         self.app.reload_config()
         self.reset(self.app.editor,"abc",0)
         self.key(self.app.editor,Qt.Key.Key_F)

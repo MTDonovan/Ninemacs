@@ -1,7 +1,7 @@
 #requires -Version 7.4
 <#
 .SYNOPSIS
-Build OrgMachine.exe and a portable Windows ZIP from the source project.
+Build OrgMachine.exe, a portable ZIP, and an Inno Setup 7 installer.
 .EXAMPLE
 .\build.ps1
 .EXAMPLE
@@ -10,7 +10,9 @@ Build OrgMachine.exe and a portable Windows ZIP from the source project.
 [CmdletBinding()]
 param(
     [string]$Python,
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [switch]$SkipInstaller,
+    [string]$InnoCompiler
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,8 +33,71 @@ if (-not $IsWindows) {
     throw 'Run build.ps1 on Windows to produce a Windows executable.'
 }
 
+function Get-InnoCompilerInfo {
+    param([Parameter(Mandatory)][string]$Executable)
+    $output = (& $Executable --version 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) {
+        throw "Unable to query Inno Setup 7 at '$Executable' (exit $LASTEXITCODE): $output"
+    }
+    $match = [regex]::Match($output, '(?<![\d.])(\d+\.\d+\.\d+)(?![\d.])')
+    if (-not $match.Success) {
+        throw "Unrecognized compiler version from '$Executable': $output"
+    }
+    $version = [version]$match.Groups[1].Value
+    if ($version.Major -lt 7) {
+        throw "Inno Setup $version found at '$Executable'; version 7 or newer is required."
+    }
+    return [pscustomobject]@{ Path = $Executable; Version = $version }
+}
+
+function Find-InnoCompiler {
+    if ($InnoCompiler) {
+        $command = Get-Command -Name $InnoCompiler -CommandType Application -ErrorAction Stop | Select-Object -First 1
+        return Get-InnoCompilerInfo -Executable $command.Source
+    }
+    $candidates = @()
+    foreach ($command in @(Get-Command ISCC.exe -All -CommandType Application -ErrorAction SilentlyContinue)) {
+        $candidates += $command.Source
+    }
+    $roots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, (Join-Path $env:LOCALAPPDATA 'Programs'))
+    foreach ($registryRoot in @('HKCU:\Software', 'HKLM:\Software', 'HKLM:\Software\WOW6432Node')) {
+        $key = "$registryRoot\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 7_is1"
+        $entry = Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue
+        if ($null -ne $entry -and $entry.PSObject.Properties['InstallLocation']) {
+            $candidate = Join-Path $entry.InstallLocation 'ISCC.exe'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { $candidates += $candidate }
+        }
+    }
+    foreach ($root in $roots) {
+        if ($root) {
+            $candidate = Join-Path $root 'Inno Setup 7\ISCC.exe'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { $candidates += $candidate }
+        }
+    }
+    $failures = @()
+    foreach ($candidate in @($candidates | Select-Object -Unique)) {
+        try { return Get-InnoCompilerInfo -Executable $candidate }
+        catch { $failures += $_.Exception.Message }
+    }
+    $detail = if ($failures.Count) { "`n" + ($failures -join "`n") } else { '' }
+    throw "Inno Setup 7 was not found. Pass -InnoCompiler to select ISCC.exe, or use -SkipInstaller for a portable-only build.$detail"
+}
+
 Push-Location -LiteralPath $PSScriptRoot
 try {
+    $compiler = $null
+    if (-not $SkipInstaller) {
+        $compilerInfo = Find-InnoCompiler
+        $compiler = $compilerInfo.Path
+        Write-Host "Inno Setup $($compilerInfo.Version): $compiler"
+    }
+    $bundlePath = Join-Path $PSScriptRoot 'dist\OrgMachine'
+    $appExecutable = Join-Path $bundlePath 'OrgMachine.exe'
+    foreach ($process in @(Get-Process -Name OrgMachine -ErrorAction SilentlyContinue)) {
+        if ($process.Path -and $process.Path -eq $appExecutable) {
+            throw 'Close the OrgMachine app running from dist\OrgMachine before rebuilding; Windows locks its Qt DLLs.'
+        }
+    }
     $buildPython = Join-Path $PSScriptRoot '.build-venv\Scripts\python.exe'
     if (-not (Test-Path -LiteralPath $buildPython -PathType Leaf)) {
         $pythonArguments = @()
@@ -66,8 +131,6 @@ try {
         '--workpath', (Join-Path $PSScriptRoot 'build\pyinstaller'),
         (Join-Path $PSScriptRoot 'packaging\OrgMachine.spec')
     )
-    $bundlePath = Join-Path $PSScriptRoot 'dist\OrgMachine'
-    $appExecutable = Join-Path $bundlePath 'OrgMachine.exe'
     if (-not (Test-Path -LiteralPath $appExecutable -PathType Leaf)) {
         throw "The build did not produce $appExecutable"
     }
@@ -79,6 +142,22 @@ try {
     Write-Host "Built: $appExecutable"
     Write-Host "Portable ZIP: $zipPath"
     Write-Host 'Extract the ZIP and keep OrgMachine.exe together with its _internal folder.'
+    if (-not $SkipInstaller) {
+        $version = & $buildPython -c 'from orgmachine import __version__; print(__version__)'
+        if ($LASTEXITCODE -ne 0) { throw 'Unable to read the application version.' }
+        $version = ($version | Out-String).Trim()
+        if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid application version: $version" }
+        $installerArguments = @(
+            "/DAppVersion=$version", "/DBundleDir=$bundlePath",
+            "/O$(Join-Path $PSScriptRoot 'dist')",
+            (Join-Path $PSScriptRoot 'packaging\OrgMachine.iss')
+        )
+        & $compiler @installerArguments
+        if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed (exit $LASTEXITCODE). The portable ZIP is still available." }
+        $installerPath = Join-Path $PSScriptRoot "dist\OrgMachine-$version-Setup.exe"
+        if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) { throw "The compiler did not produce $installerPath" }
+        Write-Host "Installer: $installerPath"
+    }
 }
 finally {
     Pop-Location

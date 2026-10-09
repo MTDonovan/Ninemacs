@@ -9,6 +9,7 @@ import sys
 import traceback
 import tomllib
 import json
+from shiboken6 import isValid
 
 from PySide6.QtCore import Qt, QTimer, QUrl, QRectF, QSize
 from PySide6.QtGui import QAction, QFont, QKeySequence, QShortcut, QDesktopServices, QTextCursor, QIcon, QPixmap, QPainter, QPen, QColor
@@ -37,6 +38,7 @@ class Palette(QDialog):
     def __init__(self, app):
         super().__init__(app)
         self.app = app
+        self.origin_widget = QApplication.focusWidget()
         self.setWindowTitle("Command palette")
         self.resize(600, 420)
         layout = QVBoxLayout(self)
@@ -76,7 +78,17 @@ class Palette(QDialog):
             name = item.data(Qt.ItemDataRole.UserRole)
             self.accept()
             # Close the modal first; commands may open another dialog.
-            QTimer.singleShot(0, lambda: self.app.execute(name))
+            def execute():
+                editing = self.app.editing
+                previous = editing.command_widget
+                # Native focus restoration can lag behind closing the modal.
+                # Editing commands still target the field that opened it.
+                editing.command_widget = self.origin_widget if self.origin_widget is not None and isValid(self.origin_widget) else None
+                try:
+                    self.app.execute(name)
+                finally:
+                    editing.command_widget = previous
+            QTimer.singleShot(0, execute)
 
 
 class PythonConsole(QDialog):
@@ -300,7 +312,9 @@ class OrgMachine(QMainWindow):
         self.menuBar().setCornerWidget(self.top_controls, Qt.Corner.TopRightCorner)
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.editor = OrgEditor(self)
-        self.highlighter = OrgHighlighter(self.editor, self)
+        self.org_highlighter = self.highlighter = OrgHighlighter(self.editor, self)
+        self.main_python_highlighter = None
+        self.read_python_highlighter = None
         self.preview = NumberedBrowser()
         self.preview.setObjectName("readingView")
         self.preview.setOpenLinks(False)
@@ -332,8 +346,9 @@ class OrgMachine(QMainWindow):
     def install_builtins(self):
         entries = [
             ("context-close", "Close dialog or application", lambda a: a.close_context()),
+            ("exchange-point-and-mark", "Exchange point and mark", lambda a: a.editing.exchange_point_and_mark()),
             ("file-new", "New Org document", lambda a: a.new_document()),
-            ("file-open", "Find an Org file", lambda a: a.file_finder.start()),
+            ("file-open", "Find an Org or Python file", lambda a: a.file_finder.start()),
             ("file-open-dialog", "Browse for an Org file", lambda a: a.open_dialog()),
             ("window-minimize", "Minimize application", lambda a: a.showMinimized()),
             ("file-save", "Save document", lambda a: a.save_document()),
@@ -370,6 +385,7 @@ class OrgMachine(QMainWindow):
         for key, name in {
             "Ctrl+X, N":"file-new", "Ctrl+X, Ctrl+F":"file-open", "Ctrl+X, Ctrl+S":"file-save", "Ctrl+X, Ctrl+W":"file-save-as",
             "Ctrl+C, Ctrl+C":"org-check", "Ctrl+X, Ctrl+C":"context-close",
+            "Ctrl+X, Ctrl+X":"exchange-point-and-mark",
             "Alt+X":"command-palette", "Ctrl+Shift+P":"command-palette", "Ctrl+Down":"org-next-heading",
             "Ctrl+Up":"org-previous-heading", "Ctrl+Alt+T":"org-todo", "Ctrl+Alt+X":"org-check",
             "Ctrl+Alt+R":"config-reload",
@@ -460,11 +476,13 @@ class OrgMachine(QMainWindow):
             self.style_text_widget(widget)
             if hasattr(widget, "code_highlighter"):
                 widget.code_highlighter.rebuild()
-        reading_font = self.area_font("reading")
+        reading_font = self.area_font("editor" if self.editor.editor_language == "python" else "reading")
         self.preview.theme = self.theme
         self.preview.set_line_numbers(False)
         self.preview.setFont(reading_font)
         self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(reading_font.family())}; font-size: {reading_font.pointSize()}pt; }}")
+        if self.editor.editor_language == "python" and self.read_python_highlighter:
+            self.read_python_highlighter.rebuild()
         self.highlighter.rebuild()
         if self.root:
             self.render_preview()
@@ -584,17 +602,25 @@ class OrgMachine(QMainWindow):
         event.accept() if self.confirm_unsaved() else event.ignore()
 
     def open_dialog(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Open Org document", str(self.document.path.resolve().parent if self.document.path else Path.home()), "Org documents (*.org);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(self, "Open document", str(self.document.path.resolve().parent if self.document.path else Path.home()), "Supported documents (*.org *.py);;Org documents (*.org);;Python files (*.py);;All files (*)")
         if path:
             self.open_document(path)
 
-    def open_document(self, path, check_unsaved=True):
+    def open_document(self, path, check_unsaved=True, *, create=False):
         if check_unsaved and not self.confirm_unsaved():
             return False
         document = Document()
-        document.load(path)
+        path = Path(path)
+        if create and not path.exists() and not path.is_symlink():
+            # Keep the intended filename without touching disk. A later save
+            # still detects a file created externally in the meantime.
+            document.path = path.resolve()
+        else:
+            document.load(path)
         self.document = document
         self.set_buffer(document.text)
+        if document.disk_bytes is None or self.editor.editor_language == "python":
+            self.set_mode("source")
         self.hooks.run("document-opened", self)
         return True
 
@@ -608,6 +634,7 @@ class OrgMachine(QMainWindow):
 
     def set_buffer(self, text):
         self.timer.stop()
+        self.editing.clear_mark(self.editor)
         self.folded.clear()
         self.editor.blockSignals(True)
         self.editor.setPlainText(text)
@@ -621,7 +648,7 @@ class OrgMachine(QMainWindow):
     def save_document(self, save_as=False):
         path = self.document.path
         if save_as or path is None:
-            path, _ = QFileDialog.getSaveFileName(self, "Save Org document", str(path or Path.home() / "untitled.org"), "Org documents (*.org)")
+            path, _ = QFileDialog.getSaveFileName(self, "Save document", str(path or Path.home() / "untitled.org"), "Python files (*.py);;Org documents (*.org);;All files (*)" if self.editor.editor_language == "python" else "Org documents (*.org);;Python files (*.py);;All files (*)")
             if not path:
                 return False
         try:
@@ -629,7 +656,7 @@ class OrgMachine(QMainWindow):
             self.document.text = self.editor.toPlainText()
             self.document.save(path)
             self.hooks.run("after-save", self)
-            self.update_status()
+            self.refresh_document()
             self.message("Saved " + str(self.document.path))
             return True
         except Exception:
@@ -648,11 +675,41 @@ class OrgMachine(QMainWindow):
         self.update_status()
         self.timer.start()
 
+    def update_editor_language(self):
+        language = "python" if self.document.path and self.document.path.suffix.lower() == ".py" else "org"
+        if language == self.editor.editor_language:
+            return
+        self.highlighter.setDocument(None)
+        self.editor.editor_language = language
+        self.folded.clear()
+        if language == "python":
+            self._org_mode = self.mode
+            if self.main_python_highlighter is None:
+                self.main_python_highlighter = PythonHighlighter(self.editor, self)
+                self.read_python_highlighter = PythonHighlighter(self.preview, self)
+            else:
+                self.main_python_highlighter.setDocument(self.editor.document())
+                self.read_python_highlighter.setDocument(self.preview.document())
+            self.editor.code_highlighter = self.main_python_highlighter
+            self.highlighter = self.main_python_highlighter
+            self.set_mode("source")
+        else:
+            self.main_python_highlighter.timer.stop()
+            self.read_python_highlighter.timer.stop()
+            self.read_python_highlighter.setDocument(None)
+            del self.editor.code_highlighter
+            self.org_highlighter.setDocument(self.editor.document())
+            self.highlighter = self.org_highlighter
+            self.set_mode(getattr(self, "_org_mode", "split"))
+        self.style_tabs(self.editor)
+        self.editor.match_delimiters()
+
     def refresh_document(self):
         self.timer.stop()
         try:
             self.document.text = self.editor.toPlainText()
-            self.root = self.parser.parse(self.document.text)
+            self.update_editor_language()
+            self.root = self.parser.parse(self.document.text if self.editor.editor_language == "org" else "")
             self.highlighter.rebuild()
             self.build_outline()
             self.apply_folds()
@@ -667,8 +724,20 @@ class OrgMachine(QMainWindow):
         scroll = self.preview.verticalScrollBar().value()
         self.scroll_sync.busy = True
         try:
-            self.preview.setHtml(Renderer(self).document(self.root))
-            self.preview.update_source_map(self.editor.blockCount())
+            if self.editor.editor_language == "python":
+                font = self.area_font("editor")
+                self.preview.setFont(font)
+                self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; }}")
+                self.preview.setTabStopDistance(self.editor.fontMetrics().horizontalAdvance(" ") * self.editor.tab_width)
+                self.preview.setPlainText(self.document.text)
+                self.read_python_highlighter.rebuild()
+                self.preview.update_code_source_map()
+            else:
+                font = self.area_font("reading")
+                self.preview.setFont(font)
+                self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; }}")
+                self.preview.setHtml(Renderer(self).document(self.root))
+                self.preview.update_source_map(self.editor.blockCount())
             self.preview.update_scroll_padding()
             self.preview.verticalScrollBar().setValue(scroll)
         finally:
@@ -830,15 +899,21 @@ class OrgMachine(QMainWindow):
         self.refresh_document()
 
     def toggle_checkbox(self, line=None):
+        if self.editor.editor_language != "org":
+            return
         line = self.editor.textCursor().blockNumber() if line is None else line
         from .lists import toggle
         toggle(self, line)
 
     def update_checkbox_counts(self):
+        if self.editor.editor_language != "org":
+            return
         from .lists import refresh_statistics
         refresh_statistics(self)
 
     def move_list_item(self, direction):
+        if self.editor.editor_language != "org":
+            return
         from .lists import move_item
         move_item(self, direction)
 
@@ -857,26 +932,37 @@ class OrgMachine(QMainWindow):
                 self.toggle_checkbox(line)
         elif url.scheme() in ("https", "http", "mailto"):
             QDesktopServices.openUrl(url)
-        elif text.startswith("file:") or not url.scheme():
-            relative = text[5:] if text.startswith("file:") else text
+        elif url.isLocalFile() or not url.scheme():
+            # QUrl handles encoded separators, spaces, Unicode, drives and UNC
+            # paths; slicing its display string leaves percent escapes intact.
+            relative = url.toLocalFile() if url.isLocalFile() else url.path()
             path = Path(relative)
             if not path.is_absolute():
                 path = (self.document.path.parent if self.document.path else Path.cwd()) / path
-            if path.suffix.lower() == ".org":
+            if path.suffix.lower() in (".org", ".py"):
                 try:
                     self.open_document(path)
                 except Exception:
                     self.error("Unable to open link", traceback.format_exc())
             else:
-                self.message("This prototype opens .org file links only")
+                self.message("This prototype opens .org and .py file links only")
         else:
             self.message("Unsupported link type: " + url.scheme())
 
     def fill_paragraph(self):
+        if self.editor.editor_language == "python":
+            from .dialog_actions import fill_comment
+            fill_comment(self.editor)
+            return
         from .org_actions import fill_paragraph
         fill_paragraph(self)
 
     def meta_return(self, todo=False):
+        if self.editor.editor_language == "python":
+            if not todo:
+                from .dialog_actions import continue_comment
+                continue_comment(self.editor)
+            return
         from .org_actions import meta_return
         meta_return(self, todo)
 

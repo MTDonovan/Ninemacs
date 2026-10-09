@@ -46,11 +46,13 @@ class CodeHighlighter(QSyntaxHighlighter):
         self.rebuild()
 
     def changed(self):
-        if self.document().toPlainText() != self.text:
+        if self.document() is not None and self.document().toPlainText() != self.text:
             self.timer.start()
 
     def rebuild(self):
         self.timer.stop()
+        if self.document() is None:
+            return
         self.text = self.document().toPlainText()
         self.spans = {}
         row, column = 0, 0

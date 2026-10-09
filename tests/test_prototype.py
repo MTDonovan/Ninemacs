@@ -42,14 +42,14 @@ class FileTests(unittest.TestCase):
     def test_external_disk_edit_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "note.org"
-            path.write_text("* Original\n")
+            path.write_text("* Original\n", encoding="utf-8")
             doc = Document()
             doc.load(path)
-            path.write_text("* External change\n")
+            path.write_text("* External change\n", encoding="utf-8")
             doc.text = "* Local change\n"
             with self.assertRaises(RuntimeError):
                 doc.save()
-            self.assertEqual(path.read_text(), "* External change\n")
+            self.assertEqual(path.read_text(encoding="utf-8"), "* External change\n")
 
 
 class ParserTests(unittest.TestCase):
@@ -147,7 +147,7 @@ class GuiTests(unittest.TestCase):
     def test_python_replaces_builtin_and_reload_does_not_duplicate_hooks(self):
         w = self.window
         config = Path(self.temp.name) / "init.py"
-        config.write_text('@app.command("org-next-heading", replace=True)\ndef mine(app):\n    app.editor.insertPlainText("CUSTOM")\napp.bind("Ctrl+Alt+M", "org-next-heading")\napp.hooks.add("before-save", lambda app: app.message("Hook"))\napp.theme.set("org.heading", "#ff6600")\n')
+        config.write_text('@app.command("org-next-heading", replace=True)\ndef mine(app):\n    app.editor.insertPlainText("CUSTOM")\napp.bind("Ctrl+Alt+M", "org-next-heading")\napp.hooks.add("before-save", lambda app: app.message("Hook"))\napp.theme.set("org.heading", "#ff6600")\n', encoding="utf-8")
         w.reload_config()
         w.reload_config()
         self.assertEqual(len(w.hooks.items["before-save"]), 1)
@@ -165,7 +165,7 @@ class GuiTests(unittest.TestCase):
         errors = []
         w.error = lambda title, details: errors.append(title)
         prior = w.commands.get("org-next-heading")
-        (Path(self.temp.name) / "init.py").write_text('app.commands.register("bad", lambda app: None)\nraise ValueError("bad config")\n')
+        (Path(self.temp.name) / "init.py").write_text('app.commands.register("bad", lambda app: None)\nraise ValueError("bad config")\n', encoding="utf-8")
         w.reload_config()
         self.assertTrue(errors)
         self.assertNotIn("bad", w.commands.items)
@@ -192,7 +192,7 @@ class GuiTests(unittest.TestCase):
         w.console.close()
 
     def test_safe_mode_skips_user_python(self):
-        (Path(self.temp.name) / "init.py").write_text('raise RuntimeError("MUST NOT EXECUTE")')
+        (Path(self.temp.name) / "init.py").write_text('raise RuntimeError("MUST NOT EXECUTE")', encoding="utf-8")
         safe = OrgMachine(Path(self.temp.name), safe_mode=True)
         self.assertNotIn("insert-today", safe.commands.items)
         safe.close()

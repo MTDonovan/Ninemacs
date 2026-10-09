@@ -42,6 +42,17 @@ class NumberedBrowser(QTextBrowser):
         self.block_numbers = numbers
         self.update_gutter_width()
 
+    def update_code_source_map(self):
+        mapping = []
+        block = self.document().begin()
+        while block.isValid():
+            mapping.append((block.blockNumber(), block.position()))
+            block = block.next()
+        self.source_map = mapping
+        self.source_lines = len(mapping)
+        self.block_numbers = {line: line + 1 for line, _ in mapping}
+        self.update_gutter_width()
+
     def update_gutter_width(self):
         width = (14 + self.fontMetrics().horizontalAdvance("9") * len(str(max(1, self.source_lines)))) if self.line_numbers else 0
         self.setViewportMargins(width, 0, 0, 0)

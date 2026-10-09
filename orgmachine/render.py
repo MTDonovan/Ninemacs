@@ -8,6 +8,7 @@ from pygments.formatters import HtmlFormatter
 from pygments.util import ClassNotFound
 from PySide6.QtGui import QColor
 from .urls import linkify
+from .comments import visible_text
 
 esc = html.escape
 
@@ -17,6 +18,8 @@ class Renderer:
         self.app = app
 
     def render(self, element):
+        if any(a <= element.start and element.end <= b for a, b in self.app.parser.comment_ranges):
+            return ""
         if element.kind in self.app.renderers.items:
             result = self.app.renderers.get(element.kind)(element, self)
         else:
@@ -42,7 +45,7 @@ class Renderer:
         out, pending = [], []
         for i, child in enumerate(children):
             if child.kind in ("plain_text", "plain_link", "newline"):
-                pending.append(child.text)
+                pending.append(self.visible(child.start, child.end))
                 continue
             if pending:
                 out.append(linkify("".join(pending))); pending = []
@@ -51,20 +54,23 @@ class Renderer:
             out.append(linkify("".join(pending)))
         return "".join(out)
 
+    def visible(self, start, end):
+        return visible_text(self.app.document.text, start, end, self.app.parser.comment_ranges)
+
     def inline(self, element):
         # Preserve unparsed gaps, render only known structured objects.
         if not element.children:
-            return linkify(element.text)
+            return linkify(self.visible(element.start, element.end))
         out, pos = [], element.start
         for child in element.children:
             # Tree-sitter splits balanced parentheses off a plain URL. Keep
             # adjacent plain fragments together before scanning for links.
             if child.kind in ("plain_text", "plain_link", "newline"):
                 continue
-            out.append(linkify(self.app.document.text[pos:child.start]))
+            out.append(linkify(self.visible(pos, child.start)))
             out.append(self.render(child))
             pos = child.end
-        out.append(linkify(self.app.document.text[pos:element.end]))
+        out.append(linkify(self.visible(pos, element.end)))
         return "".join(out)
 
     def heading(self, e):
@@ -95,12 +101,12 @@ class Renderer:
             return self.children(e)
         if kind == "heading":
             return self.heading(e)
-        if kind == "blank_line":
+        if kind in ("blank_line", "comment", "comment_block", "comment_keyword"):
             return ""
         if kind == "paragraph":
             return "<p>" + self.inline(e) + "</p>"
         if kind in ("plain_text", "plain_link"):
-            return linkify(e.text)
+            return linkify(self.visible(e.start, e.end))
         if kind in ("code_content", "newline", "link_path", "tag", "completion_counter", "completion_counter_value"):
             return esc(e.text).replace("\n", " ")
         styles = {"bold": "b", "italic": "i", "underline": "u", "strike_through": "s", "strikethrough": "s", "code": "code", "verbatim": "code"}
@@ -114,13 +120,14 @@ class Renderer:
             # Click handler only opens http(s), mailto, and ordinary file links.
             return f'<a href="{esc(m[1], quote=True)}">{esc(m[2] or m[1])}</a>'
         if kind == "special_keyword":
-            m = re.match(r"#\+TITLE:\s*(.*)", e.text, re.I)
+            text = self.visible(e.start, e.end)
+            m = re.match(r"#\+TITLE:\s*(.*)", text, re.I)
             if m:
                 return "<h1>" + esc(m[1]) + "</h1>"
-            m = re.match(r"#\+AUTHOR:\s*(.*)", e.text, re.I)
+            m = re.match(r"#\+AUTHOR:\s*(.*)", text, re.I)
             if m:
                 return '<p class="muted">' + esc(m[1]) + " · A plain text workspace</p>"
-            return '<pre class="muted">' + esc(e.text) + "</pre>"
+            return '<pre class="muted">' + esc(text) + "</pre>"
         if kind == "planning":
             return '<p class="muted">' + esc(e.text.strip()) + "</p>"
         if kind == "timestamp":
@@ -159,7 +166,12 @@ class Renderer:
                 formatted = esc(body)
             return '<p class="muted">' + self.marker(e.line) + esc(language.upper()) + "</p><pre>" + self.numbered_pre(formatted.rstrip("\n"), body_element.line) + "</pre>"
         # Unknown structures are visible verbatim. Rendering never executes source blocks.
-        return "<pre>" + self.numbered_pre(esc(e.text), e.line) + "</pre>"
+        rows, offset = [], e.start
+        for index, line in enumerate(e.text.split("\n")):
+            if not any(a <= offset < b and offset + len(line) <= b for a, b in self.app.parser.comment_ranges):
+                rows.append(self.marker(e.line + index) + esc(self.visible(offset, offset + len(line))))
+            offset += len(line) + 1
+        return "<pre>" + "\n".join(rows) + "</pre>" if rows else ""
 
     def document(self, root):
         t = self.app.theme

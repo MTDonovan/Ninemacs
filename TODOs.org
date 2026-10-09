@@ -216,3 +216,63 @@ The supplied package-source.ps1, build.ps1, run.ps1, and run.sh are preserved.
 - [X] Relative/absolute script paths, app context, optional BOM and reloads.
 - [X] Script errors use config rollback; recursive loads fail clearly.
 - [X] Verify the loader in a rebuilt standalone bundle.
+
+* DONE Changes · 0.10.0
+
+- [X] Find file and native file dialogs support .org and .py.
+- [X] Main Python editor highlighting, tabs, delimiters and comment keys.
+- [X] Python Read is literal, selectable, syntax-highlighted code.
+- [X] Python Split scrolling and Read scroll-past-bottom.
+- [X] Restore Org mode/outline/keys/highlighter when changing file types.
+- [X] Preserve saving/undo/conflict prompts; opening code never runs it.
+
+* DONE Fixes · 0.10.1
+
+- [X] Explicit UTF-8 in Python document tests to fix Windows cp1252 failures.
+- [X] Audit all test pathlib text I/O and remove implicit locale encodings.
+- [X] Verify regression suite with implicit reads/writes forced to cp1252.
+
+* DONE Fixes · 0.10.2
+
+- [X] Decode Windows file URLs through Qt rather than slicing URL strings.
+- [X] Construct native file URLs with QUrl.fromLocalFile in document tests.
+- [X] Check relative links and spaces/Unicode/literal percent/hash paths.
+
+
+* DONE Changes · 0.10.3
+
+- [X] M-; toggles comments on the current line or active region, including
+  configuration and Live Python editors, with preserved indentation and undo.
+- [X] Find file opens nonexistent .org/.py paths as empty unsaved Write buffers.
+  Save uses the chosen path and protects files created externally meanwhile.
+
+
+* DONE Changes · 0.10.4
+
+- [X] Highlight Org comments with a muted, italic style in Write.
+- [X] Hide commented Org markup in Read, including comment lines,
+  comment blocks, COMMENT subtrees and inline comments.
+
+
+* DONE Changes · 0.10.5
+
+- [X] Build a per-user Inno Setup 7 installer alongside the portable ZIP.
+- [X] Add Start menu integration, optional desktop shortcut and uninstall.
+- [X] Detect ISCC automatically, support -InnoCompiler and -SkipInstaller.
+- [X] Report a running dist app before attempting to replace its locked DLLs.
+
+
+* DONE Fixes · 0.10.6
+
+- [X] Query ISCC --version instead of relying on executable version metadata.
+- [X] Try other compiler installations when PATH contains an older version.
+- [X] Print compiler path/version and report detailed preflight failures.
+
+
+* DONE Changes · 0.10.7
+
+- [X] Implement C-x C-x exchange-point-and-mark with active-region swapping
+  and inactive-mark reactivation after C-g or a second C-Space.
+- [X] Share marks across Org/Python Write, config, Live Python and text fields,
+  with independent per-field state and mark positions that follow edits.
+- [X] Expose exchange-point-and-mark as a configurable palette/Python command.

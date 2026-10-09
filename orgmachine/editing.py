@@ -208,6 +208,11 @@ class Editing(QObject):
         super().__init__(app)
         self.app = app
         self.marks = weakref.WeakKeyDictionary()
+        # Active-region flags and saved marks have different lifetimes. A Qt
+        # cursor keeps a saved multiline mark attached to the text across edits.
+        self.mark_positions = weakref.WeakKeyDictionary()
+        self.marked_lines = weakref.WeakSet()
+        self.command_widget = None
         self.kill_ring = []
         self.last_kill = None
         self.yank = None
@@ -240,6 +245,7 @@ class Editing(QObject):
             "Alt+Backspace":lambda w:self.kill_word(w, -1),
             "Ctrl+K":self.kill_line,
             "Alt+Q":lambda w:self.org_command(w, "org-fill-paragraph"),
+            "Alt+;":self.comment,
             "Alt+Return":lambda w:self.org_command(w, "org-meta-return"),
             "Alt+Enter":lambda w:self.org_command(w, "org-meta-return"),
             "Alt+Shift+Return":lambda w:self.org_command(w, "org-insert-todo-heading"),
@@ -318,7 +324,7 @@ class Editing(QObject):
         # Explicit app.bind single-key overrides take precedence over defaults.
         custom = key in self.app.bindings and "," not in key
         # Default heading jumps become paragraph jumps in other text editors.
-        dialog_navigation = eligible and widget is not self.app.editor and self.app.bindings.get(key) in ("org-next-heading", "org-previous-heading") and key in ("Ctrl+Down", "Ctrl+Up")
+        dialog_navigation = eligible and (widget is not self.app.editor or widget.editor_language != "org") and self.app.bindings.get(key) in ("org-next-heading", "org-previous-heading") and key in ("Ctrl+Down", "Ctrl+Up")
         prefix_start = key == "Ctrl+X" or any(name.startswith(key + ", ") for name in self.app.bindings)
         handled = special_search or dialog_navigation or custom or self.prefix is not None or (not custom and ((eligible or key == "Ctrl+Z") and key in self.keymap or prefix_start))
         if kind == QEvent.Type.ShortcutOverride:
@@ -326,6 +332,10 @@ class Editing(QObject):
                 event.accept()
                 return True
             return False
+        if eligible:
+            source = Text(widget)
+            if self.marks.get(widget) or source.anchor != source.position:
+                self.remember_mark(widget, source.anchor)
         if special_search:
             if key in ("Ctrl+S", "Ctrl+R"):
                 self.search.repeat(1 if key == "Ctrl+S" else -1)
@@ -355,13 +365,10 @@ class Editing(QObject):
                     save()
                 else:
                     self.app.execute(command)
-            elif prefix == "Ctrl+X" and key == "H":
+            elif eligible and prefix == "Ctrl+X" and key == "H":
                 Text(widget).select(0, len(Text(widget).value))
                 self.marks[widget] = True
-            elif prefix == "Ctrl+X" and key == "Ctrl+X":
-                source = Text(widget)
-                source.select(source.position, source.anchor)
-                self.marks[widget] = True
+                self.remember_mark(widget, 0)
             else:
                 self.app.message("Undefined key: " + sequence)
             return True
@@ -423,12 +430,18 @@ class Editing(QObject):
         for _ in range(count):
             self.move(widget, QTextCursor.MoveOperation.Down if direction > 0 else QTextCursor.MoveOperation.Up)
 
+    def comment(self, widget):
+        if not self.eligible(widget):
+            return
+        from .dialog_actions import toggle_comment
+        toggle_comment(widget)
+
     def org_command(self, widget, command):
         callback = getattr(widget, "orgmachine_meta_return", None)
         if command == "org-meta-return" and callback:
             callback()
             return
-        if widget is self.app.editor:
+        if widget is self.app.editor and widget.editor_language == "org":
             self.app.execute(command)
         elif not isinstance(widget, QLineEdit):
             from .dialog_actions import fill_comment, continue_comment
@@ -441,7 +454,7 @@ class Editing(QObject):
         if isinstance(widget, QLineEdit):
             return
         source = Text(widget)
-        if widget is self.app.editor:
+        if widget is self.app.editor and widget.editor_language == "org":
             from .navigation import element_target
             self.app.refresh_document()
             target = element_target(self.app.root, source.position, direction, len(source.value))
@@ -473,15 +486,78 @@ class Editing(QObject):
                 break
         widget.viewport().update()
 
+    def remember_mark(self, widget, position):
+        source = Text(widget)
+        if source.single:
+            self.mark_positions[widget] = (source.value, position)
+            if widget not in self.marked_lines:
+                reference = weakref.ref(widget)
+                widget.textChanged.connect(lambda value: self.adjust_line_mark(reference(), value))
+                self.marked_lines.add(widget)
+        else:
+            cursor = widget.textCursor()
+            cursor.setPosition(utf16(source.value, position))
+            cursor.setKeepPositionOnInsert(True)
+            self.mark_positions[widget] = cursor
+
+    def adjust_line_mark(self, widget, value):
+        if widget is None:
+            return
+        saved = self.mark_positions.get(widget)
+        if saved is None:
+            return
+        old, point = saved
+        start = 0
+        while start < min(len(old), len(value)) and old[start] == value[start]:
+            start += 1
+        end, new_end = len(old), len(value)
+        while end > start and new_end > start and old[end - 1] == value[new_end - 1]:
+            end -= 1
+            new_end -= 1
+        if point > end:
+            point += new_end - end
+        elif point > start:
+            point = new_end
+        self.mark_positions[widget] = (value, point)
+
+    def clear_mark(self, widget):
+        self.marks.pop(widget, None)
+        self.mark_positions.pop(widget, None)
+
+    def exchange_point_and_mark(self, widget=None):
+        if widget is None:
+            widget = self.command_widget if self.command_widget is not None else QApplication.focusWidget()
+        if not self.eligible(widget):
+            return
+        source = Text(widget)
+        point = source.position
+        if source.anchor != point or self.marks.get(widget):
+            mark = source.anchor
+        else:
+            saved = self.mark_positions.get(widget)
+            if saved is None:
+                self.app.message("No mark set in this editor")
+                return
+            mark = saved[1] if source.single else characters(source.value, saved.position())
+        if widget is self.app.editor:
+            self.app.unfold_all()
+        self.remember_mark(widget, point)
+        source.select(point, mark)
+        self.marks[widget] = True
+        self.app.message("Point and mark exchanged")
+
     def mark(self, widget):
         active = not self.marks.get(widget, False)
         source = Text(widget)
+        self.remember_mark(widget, source.position if active else source.anchor)
         source.select(source.position, source.position)
         self.marks[widget] = active
         self.app.message("Mark set" if active else "Mark deactivated")
 
     def cancel(self, widget):
         source = Text(widget)
+        if self.marks.get(widget) or source.anchor != source.position:
+            self.remember_mark(widget, source.anchor)
         source.select(source.position, source.position)
         self.marks.pop(widget, None)
         self.prefix = None
@@ -633,7 +709,7 @@ class Editing(QObject):
             return False
         # Org emphasis is selection-only: ordinary stars, paths and operators
         # must remain literal, including in the configuration editors.
-        if widget is self.app.editor and a != b and key in "~=/\u002a":
+        if widget is self.app.editor and widget.editor_language == "org" and a != b and key in "~=/\u002a":
             anchor, position = source.anchor + 1, pos + 1
             source.replace(a, b, key + text[a:b] + key,
                            position=position, anchor=anchor)
