@@ -123,6 +123,7 @@ class OrgMachine(QMainWindow):
         super().__init__()
         self.resize(1320, 870)
         self.config_dir = Path(config_dir or os.environ.get("ORGMACHINE_CONFIG", Path.home() / ".orgmachine"))
+        self._script_stack = []
         self.safe_mode = safe_mode
         self.document = Document()
         self.commands = Commands(self)
@@ -191,6 +192,28 @@ class OrgMachine(QMainWindow):
 
     def command(self, name, **kwargs):
         return self.commands.command(name, **kwargs)
+
+    def load_script(self, path):
+        """Run a trusted Python script, relative to config_dir, with app available.
+
+        Each call rereads the file into its own namespace and returns that
+        namespace. Errors propagate to the configuration reload's rollback.
+        """
+        path = Path(path).expanduser()
+        if not path.is_absolute():
+            path = self.config_dir.resolve() / path
+        path = path.resolve()
+        if path in self._script_stack:
+            chain = " -> ".join(str(item) for item in [*self._script_stack, path])
+            raise ValueError("Recursive script loading: " + chain)
+        namespace = {"app": self, "__file__": str(path), "__name__": "orgmachine_user_script"}
+        self._script_stack.append(path)
+        try:
+            source = path.read_text(encoding="utf-8-sig")
+            exec(compile(source, str(path), "exec"), namespace)
+        finally:
+            self._script_stack.pop()
+        return namespace
 
     def bind(self, key, command):
         canonical = QKeySequence(key).toString()

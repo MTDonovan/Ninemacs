@@ -42,7 +42,7 @@ app.theme.set("org.heading", "#ac7045")
 | Idea                | Status      | Next step       |
 |---------------------+-------------+-----------------|
 | Beautiful Org files | In progress | Try your notes  |
-| Python extensions   | Ready       | Write a command |
+| Python extensions   | ReaRdy      | Write a command |
 | A proper agenda     | Later       | Learn the needs |
 
 * The path from here
@@ -51,8 +51,3 @@ Use the outline to jump to a heading, and Tab on a heading to fold
 its body. The reading view also has fold and task controls.
 
 [[https://orgmode.org][Visit the Org website]] or keep tinkering here.
-
-- [ ] [0/3] Test line 1:
-  - [ ] /line 2/
-  - [ ] *line 3*
-  - [ ] line 4

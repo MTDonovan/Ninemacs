@@ -209,3 +209,10 @@ The supplied package-source.ps1, build.ps1, run.ps1, and run.sh are preserved.
 
 - [X] Alt-Right indents a list item and subtree one configured level.
 - [X] Alt-Left unindents a list item and subtree one configured level.
+
+* DONE Changes · 0.9.4
+
+- [X] app.load_script loads configuration scripts with one call.
+- [X] Relative/absolute script paths, app context, optional BOM and reloads.
+- [X] Script errors use config rollback; recursive loads fail clearly.
+- [X] Verify the loader in a rebuilt standalone bundle.

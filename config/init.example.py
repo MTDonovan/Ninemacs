@@ -1,7 +1,8 @@
 """Loaded as trusted Python after built-ins. Reload from the command palette.
 
 Available: app, app.editor, app.document, app.commands, app.hooks,
-app.services, app.renderers, app.theme, app.command, app.bind, app.message.
+app.services, app.renderers, app.theme, app.command, app.bind, app.message,
+app.load_script.
 """
 from datetime import date
 
@@ -36,3 +37,8 @@ app.bind("Ctrl+Alt+D", "insert-today")
 # app.configure_tabs("qss", width=4, insert_spaces=True)
 # app.configure_tabs("org", width=2, insert_spaces=True)
 # Use insert_spaces=False for literal tabs in a code editor.
+
+# Split configuration into scripts relative to this configuration directory.
+# The scripts can use app directly; no imports or __init__.py are required.
+# app.load_script("scripts/hotkeys.py")
+# app.load_script("scripts/commands.py")

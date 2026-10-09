@@ -381,6 +381,37 @@ replacing a built-in changes those controls too. The supplied =init.py=
 includes an example command to insert today's date and commented
 examples of further customization.
 
+*** Split configuration into scripts
+
+Put scripts inside your configuration folder and load them from =init.py=:
+
+#+begin_src python
+app.load_script("scripts/hotkeys.py")
+app.load_script("scripts/commands.py")
+#+end_src
+
+For example, =scripts/hotkeys.py= can contain:
+
+#+begin_src python
+app.bind("Ctrl+Alt+W", "view-source")
+app.bind("Ctrl+Alt+B", "view-toggle-sidebar")
+#+end_src
+
+Scripts can also register commands with =@app.command=, add hooks, and use
+all other app APIs directly. Paths are relative to =app.config_dir= (the
+folder containing =init.py=), even when one loaded script loads another.
+Absolute paths and =~= are also supported. No =__init__.py= is required.
+
+Each call rereads the script as UTF-8 (with optional BOM), supplies =app=
+and the script's absolute =__file__=, and executes it in its own namespace.
+The namespace is returned if you need its functions or values. This avoids
+Python import caching and the =runpy/pkgutil= dependency in packaged apps.
+After editing a script externally, use Reload configuration or Save & Reload
+in the Python config dialog to apply it. Registrations and bindings reset
+as usual; configuration reload failures restore the previous registrations.
+Missing/syntax/runtime errors identify the script path; recursive loads
+are rejected. Safe mode skips =init.py= and the scripts it would load.
+
 Hooks receive =app=:
 
 #+begin_src python
@@ -734,7 +765,7 @@ After installing dependencies, run from this folder:
 .venv/bin/python -m unittest discover -s tests -v
 #+end_src
 
-On Windows substitute =.venv\Scripts\python.exe=. The 153 tests cover
+On Windows substitute =.venv\Scripts\python.exe=. The 160 tests cover
 byte preservation, CRLF/BOM, Unicode ranges, incremental parsing, disk
 conflicts, preview editing/undo, task/fold controls, command reloads
 and overrides, renderer replacement, themes, the live console, and

@@ -1,8 +1,8 @@
-#+title: Org Machine 0.9.3 validation
+#+title: Org Machine 0.9.4 validation
 #+author: mtd
 
 Python 3.12.14, Linux, PySide6 6.10.2, Qt offscreen platform.
-153 regression checks passed (python -m unittest discover -s tests -v).
+160 regression checks passed (python -m unittest discover -s tests -v).
 Desktop startup and event loop verified with offscreen screenshot capture.
 Inspected the Paper/Monokai themes, incremental search, reading view,
 Fonts & sizes controls, block cursor, Python configuration after save,
@@ -169,3 +169,13 @@ configured widths, Unicode/backward regions, checkbox counts in the same
 undo step, round trips and two undo operations, root-level no-op/focus,
 source-block/plain-body protection and read-only buffers. Existing Shift
 list-marker cycling and Tab/Shift-Tab behavior retain their regression coverage.
+
+Seven 0.9.4 script-loading checks cover startup commands/keybindings;
+rereading edited files and removing old registrations on reload; relative
+and absolute paths, Unicode filenames and UTF-8 BOMs; file-relative data;
+separate namespaces and nested loads; registration rollback and repair;
+missing/syntax-error filenames/line numbers; recursion detection and stack
+cleanup; and safe-mode skipping. The standalone Linux bundle was rebuilt
+and the public app.load_script API was exercised outside the source tree,
+including script command execution and edited/removed bindings on reload.
+Windows runtime execution remains untested here.
