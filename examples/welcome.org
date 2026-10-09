@@ -18,14 +18,16 @@ DEADLINE: <2026-10-10 Sat>
 - [ ] Choose Fonts & sizes to make this room yours
 - [ ] Open your init.py and give the app a new command
 
+https://www.gnu.org/software/emacs/manual/html_node/efaq-w32/Spell-check.html
+
 ** DONE Keep your notes yours :plain_text:
 
 Unknown markup stays in your file. The parser never rewrites your notes.
 
 * A programmable place
 
-Built-in commands and your commands use the same Python API.
-Choose “Edit Python configuration” from the command palette.
+Built-in commands and your commands use the same Python API. Choose
+“Edit Python configuration” from the command palette.
 
 #+BEGIN_SRC python
 @app.command("insert-cheese", title="Insert a very important note")
@@ -40,7 +42,7 @@ app.theme.set("org.heading", "#ac7045")
 | Idea                | Status      | Next step       |
 |---------------------+-------------+-----------------|
 | Beautiful Org files | In progress | Try your notes  |
-| Python extensions   | ReaRdy      | Write a command |
+| Python extensions   | Ready       | Write a command |
 | A proper agenda     | Later       | Learn the needs |
 
 * The path from here
@@ -50,8 +52,7 @@ its body. The reading view also has fold and task controls.
 
 [[https://orgmode.org][Visit the Org website]] or keep tinkering here.
 
-:PROPERTIES:
-:CUSTOM_ID: a-place-to-start
-:END:
-
-Very well, my little nigga. Here we go!
+- [ ] [0/3] Test line 1:
+  - [ ] /line 2/
+  - [ ] *line 3*
+  - [ ] line 4

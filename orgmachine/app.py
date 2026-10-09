@@ -10,13 +10,13 @@ import traceback
 import tomllib
 import json
 
-from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QFont, QKeySequence, QShortcut, QDesktopServices, QTextCursor
+from PySide6.QtCore import Qt, QTimer, QUrl, QRectF, QSize
+from PySide6.QtGui import QAction, QFont, QKeySequence, QShortcut, QDesktopServices, QTextCursor, QIcon, QPixmap, QPainter, QPen, QColor
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QButtonGroup, QSplitter, QTreeWidget, QTreeWidgetItem,
     QTextBrowser, QFileDialog, QMessageBox, QDialog, QLineEdit, QListWidget,
-    QListWidgetItem, QPlainTextEdit, QDialogButtonBox, QSizePolicy,
+    QListWidgetItem, QPlainTextEdit, QDialogButtonBox,
 )
 from .core import Commands, Registry, Hooks, Document
 from .parser import OrgParser
@@ -91,6 +91,7 @@ class PythonConsole(QDialog):
         self.output.setObjectName("consoleOutput")
         self.output.setPlainText("Org Machine Python console\nTry: app.theme.set('org.heading', '#ac7045'); app.apply_theme()\n")
         self.input = BlockTextEdit()
+        self.input.editor_language = "python"
         self.input.setObjectName("consoleInput")
         self.input.setPlaceholderText("app.commands.execute('insert-today')")
         app.style_text_widget(self.output)
@@ -147,6 +148,8 @@ class OrgMachine(QMainWindow):
             self.theme.load("paper")
         self.line_numbers = self.view_preferences.get("line_numbers", True)
         self.appearance = {}
+        self.tab_settings = {language: {"width": 2 if language == "org" else 4, "insert_spaces": True}
+                             for language in ("org", "python", "qss", "toml")}
         appearance_path = self.config_dir / "appearance.json"
         if appearance_path.exists() and not safe_mode:
             try:
@@ -177,6 +180,7 @@ class OrgMachine(QMainWindow):
         self.base_renderers = self.renderers.items.copy()
         self.base_bindings = self.bindings.copy()
         self.base_editing = (self.editing.keymap.copy(), self.editing.pairs.copy())
+        self.base_tabs = {language: values.copy() for language, values in self.tab_settings.items()}
         self.prepare_config()
         self.reload_config(show_message=False)
         self.open_document(ROOT / "examples" / "welcome.org", check_unsaved=False)
@@ -250,14 +254,11 @@ class OrgMachine(QMainWindow):
         top = QHBoxLayout(self.top_controls)
         top.setContentsMargins(8, 0, 4, 0)
         top.setSpacing(6)
-        self.sidebar_button = self.button("Hide sidebar", "view-toggle-sidebar")
+        self.sidebar_button = self.button("Sidebar", "view-toggle-sidebar")
         self.sidebar_button.setObjectName("sidebarToggle")
+        self.sidebar_button.setIconSize(QSize(16, 16))
+        self.sidebar_button.setToolTip("Hide sidebar")
         top.addWidget(self.sidebar_button)
-        self.document_title = QLabel("Welcome")
-        self.document_title.setObjectName("documentTitle")
-        self.document_title.setMaximumWidth(180)
-        self.document_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        top.addWidget(self.document_title, 1)
         self.view_buttons = {}
         self.view_group = QButtonGroup(self)
         for name, label in (("source", "Write"), ("split", "Split"), ("read", "Read")):
@@ -291,6 +292,7 @@ class OrgMachine(QMainWindow):
         outer.addWidget(main, 1)
         self.setCentralWidget(center)
         self.cursor_status = QLabel()
+        self.statusBar().setSizeGripEnabled(False)
         self.statusBar().addPermanentWidget(self.cursor_status)
         for title, entries in (
             ("File", [("New", "file-new"), ("Find file…", "file-open"), ("Browse…", "file-open-dialog"), ("Save", "file-save"), ("Save as…", "file-save-as")]),
@@ -318,6 +320,9 @@ class OrgMachine(QMainWindow):
             ("org-fill-paragraph", "Fill Org paragraph", lambda a: a.fill_paragraph()),
             ("org-meta-return", "Insert Org heading or list item", lambda a: a.meta_return()),
             ("org-insert-todo-heading", "Insert TODO heading or checkbox", lambda a: a.meta_return(todo=True)),
+            ("org-move-item-up", "Move list item up", lambda a: a.move_list_item(-1)),
+            ("org-move-item-down", "Move list item down", lambda a: a.move_list_item(1)),
+            ("org-update-checkbox-counts", "Update checkbox counters", lambda a: a.update_checkbox_counts()),
             ("view-toggle-sidebar", "Toggle sidebar", lambda a: a.toggle_sidebar()),
             ("view-toggle-line-numbers", "Toggle line numbers", lambda a: a.set_line_numbers(not a.line_numbers, persist=True)),
             ("org-next-heading", "Next heading", lambda a: a.goto_heading(1)),
@@ -365,7 +370,8 @@ class OrgMachine(QMainWindow):
     def reload_config(self, show_message=True):
         previous = (self.commands.items.copy(), self.services.items.copy(), self.renderers.items.copy(),
                     {k:v[:] for k,v in self.hooks.items.items()}, self.bindings.copy(), self.theme.snapshot(),
-                    (self.editing.keymap.copy(), self.editing.pairs.copy()))
+                    (self.editing.keymap.copy(), self.editing.pairs.copy()),
+                    {language: values.copy() for language, values in self.tab_settings.items()})
         try:
             self.commands.items = self.base_commands.copy()
             self.services.items = self.base_services.copy()
@@ -373,6 +379,7 @@ class OrgMachine(QMainWindow):
             self.hooks.items = defaultdict(list)
             self.reset_bindings(self.base_bindings)
             self.editing.keymap, self.editing.pairs = (value.copy() for value in self.base_editing)
+            self.tab_settings = {language: values.copy() for language, values in self.base_tabs.items()}
             self.theme.load(self.theme.name)
             if not self.safe_mode:
                 path = self.config_dir / "theme.toml"
@@ -398,12 +405,13 @@ class OrgMachine(QMainWindow):
             return True
         except Exception:
             details = traceback.format_exc()
-            commands, services, renderers, hooks, bindings, theme, editing = previous
+            commands, services, renderers, hooks, bindings, theme, editing, tabs = previous
             self.commands.items, self.services.items, self.renderers.items = commands, services, renderers
             self.hooks.items = defaultdict(list, hooks)
             self.reset_bindings(bindings)
             self.theme.restore(theme)
             self.editing.keymap, self.editing.pairs = editing
+            self.tab_settings = tabs
             self.apply_theme()
             self.error("Configuration failed; previous registrations restored", details)
             return False
@@ -424,13 +432,14 @@ class OrgMachine(QMainWindow):
         stylesheet = self.theme.stylesheet().replace("font-size: 13px;", f"font-size: {ui_font.pointSize()}pt; font-family: {json.dumps(ui_font.family())};", 1)
         self.setStyleSheet(stylesheet + "\n" + custom)
         self.setFont(ui_font)
+        self.update_sidebar_icon()
         for widget in self.findChildren(QPlainTextEdit):
             self.style_text_widget(widget)
             if hasattr(widget, "code_highlighter"):
                 widget.code_highlighter.rebuild()
         reading_font = self.area_font("reading")
         self.preview.theme = self.theme
-        self.preview.set_line_numbers(self.line_numbers)
+        self.preview.set_line_numbers(False)
         self.preview.setFont(reading_font)
         self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(reading_font.family())}; font-size: {reading_font.pointSize()}pt; }}")
         self.highlighter.rebuild()
@@ -454,6 +463,7 @@ class OrgMachine(QMainWindow):
         widget.theme = self.theme
         font = self.area_font("editor")
         widget.setFont(font)
+        self.style_tabs(widget)
         color = f"color: {self.theme.get('org.link', self.theme.get('colors.foreground'))};" if widget.objectName() == "fileCompletions" else ""
         widget.setStyleSheet(f"QPlainTextEdit {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; {color} }}")
         if hasattr(widget, "set_line_numbers"):
@@ -474,10 +484,29 @@ class OrgMachine(QMainWindow):
             self.view_preferences = preferences
         self.line_numbers = visible
         self.theme.set("editor.line_numbers", visible)
-        for widget in self.findChildren(QPlainTextEdit) + [self.preview]:
+        for widget in self.findChildren(QPlainTextEdit):
             if hasattr(widget, "set_line_numbers"):
                 widget.set_line_numbers(visible)
         self.scroll_sync.schedule()
+
+    def configure_tabs(self, language, *, width=4, insert_spaces=True):
+        """Configure indentation in init.py; existing and future editors follow it."""
+        if language not in self.tab_settings:
+            raise ValueError("Tab language must be org, python, toml, or qss")
+        if not isinstance(width, int) or isinstance(width, bool) or not 1 <= width <= 32:
+            raise ValueError("Tab width must be an integer from 1 to 32")
+        if not isinstance(insert_spaces, bool):
+            raise TypeError("insert_spaces must be a bool")
+        self.tab_settings[language] = {"width": width, "insert_spaces": insert_spaces}
+        for widget in self.findChildren(QPlainTextEdit):
+            self.style_tabs(widget)
+
+    def style_tabs(self, widget):
+        settings = self.tab_settings.get(getattr(widget, "editor_language", None))
+        if settings:
+            widget.tab_width = settings["width"]
+            widget.insert_spaces = settings["insert_spaces"]
+            widget.setTabStopDistance(widget.fontMetrics().horizontalAdvance(" ") * widget.tab_width)
 
     def select_theme(self, name):
         previous = self.theme.snapshot()
@@ -617,6 +646,7 @@ class OrgMachine(QMainWindow):
         try:
             self.preview.setHtml(Renderer(self).document(self.root))
             self.preview.update_source_map(self.editor.blockCount())
+            self.preview.update_scroll_padding()
             self.preview.verticalScrollBar().setValue(scroll)
         finally:
             self.scroll_sync.busy = False
@@ -777,28 +807,17 @@ class OrgMachine(QMainWindow):
         self.refresh_document()
 
     def toggle_checkbox(self, line=None):
-        self.refresh_document()
         line = self.editor.textCursor().blockNumber() if line is None else line
-        # Parser-backed: text inside a source block is never treated as a task.
-        if not any(e.kind == "checkbox" and e.line == line for e in self.parser.elements):
-            return
-        block = self.editor.document().findBlockByNumber(line)
-        match = re.search(r"\[([ Xx-])\]", block.text())
-        if not match:
-            return
-        original = self.editor.textCursor()
-        position, anchor = original.position(), original.anchor()
-        edit = QTextCursor(block)
-        start = block.position() + qt_offset(block.text(), match.start(1))
-        edit.setPosition(start)
-        edit.setPosition(start + 1, QTextCursor.MoveMode.KeepAnchor)
-        edit.beginEditBlock()
-        edit.insertText(" " if match[1].upper() == "X" else "X")
-        edit.endEditBlock()
-        original.setPosition(anchor)
-        original.setPosition(position, QTextCursor.MoveMode.KeepAnchor)
-        self.editor.setTextCursor(original)
-        self.refresh_document()
+        from .lists import toggle
+        toggle(self, line)
+
+    def update_checkbox_counts(self):
+        from .lists import refresh_statistics
+        refresh_statistics(self)
+
+    def move_list_item(self, direction):
+        from .lists import move_item
+        move_item(self, direction)
 
     def handle_link(self, url):
         text = url.toString()
@@ -838,10 +857,23 @@ class OrgMachine(QMainWindow):
         from .org_actions import meta_return
         meta_return(self, todo)
 
+    def update_sidebar_icon(self):
+        # Draw a theme-colored panel icon without platform font dependencies.
+        pixmap = QPixmap(32, 32)
+        pixmap.setDevicePixelRatio(2)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor(self.theme.get("colors.foreground")), 1.3))
+        painter.drawRoundedRect(QRectF(1.5, 2.5, 13, 11), 1.5, 1.5)
+        painter.drawLine(6, 3, 6, 13)
+        painter.end()
+        self.sidebar_button.setIcon(QIcon(pixmap))
+
     def toggle_sidebar(self):
         visible = self.sidebar.isHidden()
         self.sidebar.setVisible(visible)
-        self.sidebar_button.setText("Hide sidebar" if visible else "Show sidebar")
+        self.sidebar_button.setToolTip("Hide sidebar" if visible else "Show sidebar")
         if self.mode != "read":
             self.editor.setFocus()
 
@@ -863,11 +895,9 @@ class OrgMachine(QMainWindow):
     def update_status(self):
         name = self.document.path.name if self.document.path else "Untitled.org"
         label = name + ("  •" if self.document.dirty else "")
-        self.document_title.setText(label)
         self.setWindowTitle(label + " — Org Machine")
         cursor = self.editor.textCursor()
         self.cursor_status.setText(f"Ln {cursor.blockNumber()+1}, Col {cursor.positionInBlock()+1}    UTF-8    {self.theme.name.title()}")
-        self.document_title.setToolTip(str(self.document.path or "Unsaved document"))
 
     def find_text(self):
         self.set_mode("source" if self.mode == "read" else self.mode)

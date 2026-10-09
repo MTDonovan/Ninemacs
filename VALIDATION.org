@@ -1,8 +1,8 @@
-#+title: Org Machine 0.8.1 validation
+#+title: Org Machine 0.9.3 validation
 #+author: mtd
 
 Python 3.12.14, Linux, PySide6 6.10.2, Qt offscreen platform.
-118 regression checks passed (python -m unittest discover -s tests -v).
+153 regression checks passed (python -m unittest discover -s tests -v).
 Desktop startup and event loop verified with offscreen screenshot capture.
 Inspected the Paper/Monokai themes, incremental search, reading view,
 Fonts & sizes controls, block cursor, Python configuration after save,
@@ -116,3 +116,56 @@ on Linux; the resulting standalone executable was launched without source
 on PYTHONPATH, including themes/default configuration and native Org parsing.
 The Windows PowerShell script and Windows executable have not been run
 on Windows. The original run.ps1 remains byte-for-byte unchanged.
+
+Twenty checks added for 0.9.0 cover literal Save & Reload ampersand handling,
+four-space code/console tabs, backward multiline region indentation, outdent
+and undo; per-language Python tab policy reload/reset/rollback and existing/
+future editors; list subtree Tab indentation and literal end-of-line spaces,
+heading folding/code-block protection; sibling/subtree movement, continuation
+text, Unicode, region/caret tracking, list/heading boundaries, missing EOF
+newlines and ordered marker renumbering; plain/checkbox/compact count cookies,
+percentages, nested parent partial/done states, parent cascading, zero counts,
+literal examples, manual edits and insertion; one-row progress-cookie rendering
+and actual Read checkbox clicks; URL colors/anchors/query strings/punctuation/
+balanced parentheses, actual Ctrl+click and Read click with source preservation,
+and literal code URL protection; gutter-free Read with toggles/reloads and
+retained source mapping; and Read scroll-past-bottom for large headings,
+wrapped paragraphs and tables after resizing/font changes without source edits.
+
+The input for this release is orgmachine-source-20261008-202002.zip. Existing
+regressions were updated only where Read gutters were intentionally removed.
+Paper/Monokai list/URL screenshots, the Read final-line position, and the
+Save & Reload dialog were visually inspected against the supplied reference.
+For 0.9.0, the shared PyInstaller spec was rebuilt and the Linux standalone executable
+was smoke-tested, including the new modules and bundled resources. Windows
+execution remains untested here. Uploaded launch/build/package scripts were
+retained byte-for-byte.
+
+Four additional 0.9.1 keyboard regressions cover Shift-Tab at the start,
+middle and end of list items; subtree/continuation outdent; UTF-16 and
+backward regions; statistics in the same undo; configured widths, partial
+indentation and existing tabs; root no-op/focus and source-block protection.
+The sidebar button uses a theme-colored panel icon with a stable Sidebar
+label and action-specific tooltip. The clipped document label is removed
+from the top bar while the window title retains the filename/dirty indicator.
+Status item borders and the size grip are removed. Paper/Monokai screenshots
+were inspected; both sidebar states, all three views, and widths 900/1320
+were checked. Windows runtime execution remains untested here.
+
+Eight 0.9.2 regressions cover case-insensitive theme label/ID filtering,
+multiple search words, selection retention, Up/Down and C-p/C-n from the
+search field, single Enter application, empty-result/hidden-item guards,
+clearing, Escape/cancel and filtered-list Enter activation. List checks cover
+forward/backward four-style wrap, sequential numbering beyond nine items,
+caret/Unicode/backward regions, nested levels and separate-list boundaries,
+checkbox/cookie/continuation preservation, one-step undo, source-block and
+read-only protection. Ordered lists render as numbered lists rather than
+putting their counter nodes into code blocks. Theme search and numbered-list
+Read screenshots were inspected in Paper and Monokai.
+
+Three 0.9.3 keyboard checks cover Alt-Right/Alt-Left moving a list item
+and its subtree by one level from the marker, middle, and end of its line;
+configured widths, Unicode/backward regions, checkbox counts in the same
+undo step, round trips and two undo operations, root-level no-op/focus,
+source-block/plain-body protection and read-only buffers. Existing Shift
+list-marker cycling and Tab/Shift-Tab behavior retain their regression coverage.

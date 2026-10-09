@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QPushButton, QTreeWidget, QDialog
+from PySide6.QtWidgets import QApplication, QPushButton, QTreeWidget, QDialog, QDialogButtonBox
 from orgmachine.app import OrgMachine
 from orgmachine.config_dialog import ConfigDialog
 from orgmachine.editing import Text
@@ -53,7 +53,7 @@ class LayoutCompletionTests(unittest.TestCase):
             for mode in ('source', 'split', 'read'):
                 self.app.set_mode(mode); self.events()
                 widget = self.app.preview if mode == 'read' else self.app.editor
-                x = widget.gutter.mapTo(self.app, QPoint(0, 0)).x()
+                x = (widget if mode == 'read' else widget.gutter).mapTo(self.app, QPoint(0, 0)).x()
                 expected = self.app.sidebar.geometry().right() + 1 if visible else 0
                 self.assertEqual(x, expected, (visible, mode, x))
 
@@ -73,6 +73,7 @@ class LayoutCompletionTests(unittest.TestCase):
         self.assertFalse(dialog.editor.line_numbers)
         self.app.execute('view-toggle-line-numbers'); self.events()
         self.assertTrue(self.app.editor.gutter.isVisible()); self.assertTrue(dialog.editor.line_numbers)
+        self.assertFalse(self.app.preview.gutter.isVisible())
 
     def test_line_numbers_can_be_configured_in_toml_python_and_safe_mode(self):
         (self.app.config_dir / 'theme.toml').write_text('[editor]\nline_numbers = false\n')
@@ -212,6 +213,62 @@ class LayoutCompletionTests(unittest.TestCase):
         self.app.set_buffer('* Code\n#+BEGIN_SRC python\nprint("hello")\n#+END_SRC\n')
         self.app.select_theme('cool-paper')
         self.assertIn('#e6db74', self.app.preview.toHtml().lower())
+
+    def test_theme_search_filters_labels_ids_and_words_without_changing_theme(self):
+        self.add_theme('warm-paper'); self.add_theme('cool-paper')
+        dialog = ThemeDialog(self.app); self.windows.append(dialog); dialog.show(); self.events()
+        self.assertTrue(dialog.query.hasFocus())
+        dialog.query.setText('PaPeR')
+        self.assertEqual([item.text() for item in dialog.visible_themes()], ['Cool Paper', 'Paper', 'Warm Paper'])
+        self.assertEqual(dialog.themes.currentItem().data(Qt.ItemDataRole.UserRole), 'paper')
+        dialog.query.setText('PAPER warm')
+        self.assertEqual([item.text() for item in dialog.visible_themes()], ['Warm Paper'])
+        dialog.query.setText('warm-p')
+        self.assertEqual([item.text() for item in dialog.visible_themes()], ['Warm Paper'])
+        self.assertEqual(self.app.theme.name, 'paper')
+
+    def test_theme_search_keyboard_navigation_and_enter_select_once(self):
+        self.add_theme('warm-paper'); self.add_theme('cool-paper')
+        dialog = ThemeDialog(self.app); self.windows.append(dialog); dialog.show(); self.events()
+        QTest.keyClicks(dialog.query, 'paper')
+        QTest.keyClick(dialog.query, Qt.Key.Key_Down)
+        self.assertEqual(dialog.themes.currentItem().text(), 'Warm Paper')
+        QTest.keyClick(dialog.query, Qt.Key.Key_P, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(dialog.themes.currentItem().text(), 'Paper')
+        QTest.keyClick(dialog.query, Qt.Key.Key_Up)
+        self.assertEqual(dialog.themes.currentItem().text(), 'Cool Paper')
+        QTest.keyClick(dialog.query, Qt.Key.Key_N, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(dialog.themes.currentItem().text(), 'Paper')
+        self.assertTrue(dialog.query.hasFocus()); self.assertEqual(dialog.query.text(), 'paper')
+        with patch.object(self.app, 'select_theme', wraps=self.app.select_theme) as select:
+            QTest.keyClick(dialog.query, Qt.Key.Key_Return); self.events()
+            select.assert_called_once_with('paper')
+        self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
+
+    def test_theme_search_empty_results_cannot_apply_hidden_theme_and_clear_recovers(self):
+        dialog = ThemeDialog(self.app); self.windows.append(dialog); dialog.show(); self.events()
+        dialog.query.setText('no such theme')
+        self.assertEqual(dialog.visible_themes(), [])
+        self.assertFalse(dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled())
+        self.assertIsNone(dialog.themes.currentItem()); self.assertIn('No themes match', dialog.status.text())
+        QTest.keyClick(dialog.query, Qt.Key.Key_Return)
+        dialog.themes.setCurrentRow(0); dialog.accept()
+        self.assertTrue(dialog.isVisible()); self.assertEqual(self.app.theme.name, 'paper')
+        dialog.query.clear()
+        self.assertEqual(len(dialog.visible_themes()), 2)
+        self.assertTrue(dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled())
+        self.assertEqual(dialog.status.text(), '')
+
+    def test_theme_search_cancel_and_filtered_list_keyboard_activation(self):
+        dialog = ThemeDialog(self.app); self.windows.append(dialog); dialog.show(); self.events()
+        QTest.keyClicks(dialog.query, 'mon')
+        QTest.keyClick(dialog.query, Qt.Key.Key_Escape); self.events()
+        self.assertEqual(self.app.theme.name, 'paper'); self.assertFalse(dialog.isVisible())
+        dialog = ThemeDialog(self.app); self.windows.append(dialog); dialog.show(); self.events()
+        dialog.query.setText('mon'); dialog.themes.setFocus()
+        QTest.keyClick(dialog.themes, Qt.Key.Key_Return); self.events()
+        self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
+        self.assertEqual(self.app.theme.name, 'monokai')
 
     def test_theme_menu_command_opens_dialog_and_font_label_has_literal_ampersand(self):
         menu_actions = self.app.menuBar().actions()

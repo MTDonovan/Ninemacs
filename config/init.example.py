@@ -29,3 +29,10 @@ app.bind("Ctrl+Alt+D", "insert-today")
 
 # Renderers receive (Element, Renderer); register with replace=True to override.
 # app.renderers.register("heading", my_heading_renderer, replace=True)
+
+# Tab policies apply to existing and future editors on configuration reload.
+# app.configure_tabs("python", width=4, insert_spaces=True)
+# app.configure_tabs("toml", width=4, insert_spaces=True)
+# app.configure_tabs("qss", width=4, insert_spaces=True)
+# app.configure_tabs("org", width=2, insert_spaces=True)
+# Use insert_spaces=False for literal tabs in a code editor.

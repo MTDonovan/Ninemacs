@@ -4,7 +4,6 @@ QWidget#sidebar { background: @panel; border-right: 1px solid @border; }
 QLabel#brand { background: @panel; color: @accent; font-size: 24px; font-weight: bold; }
 QLabel#eyebrow { background: transparent; color: @muted; font-size: 11px; letter-spacing: 1px; }
 QLabel#subtitle { background: transparent; color: @muted; }
-QLabel#documentTitle { background: transparent; font-weight: bold; }
 QWidget#documentControls { background: transparent; }
 QWidget#documentControls QPushButton { background: transparent; padding: 4px 8px; }
 QWidget#documentControls QPushButton:hover, QWidget#documentControls QPushButton:focus { border-color: @accent; }
@@ -25,6 +24,7 @@ QListWidget { border: none; padding: 8px; }
 QListWidget::item { padding: 10px; }
 QListWidget::item:selected { background: @selection; color: @foreground; border-radius: 4px; }
 QStatusBar { border-top: 1px solid @border; color: @muted; padding: 4px; }
+QStatusBar::item { border: none; }
 QSplitter::handle { background: @border; width: 1px; }
 QMenuBar { background: @panel; padding: 4px; }
 QMenu { border: 1px solid @border; }

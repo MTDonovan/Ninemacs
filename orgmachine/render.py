@@ -7,6 +7,7 @@ from pygments.lexers import get_lexer_by_name
 from pygments.formatters import HtmlFormatter
 from pygments.util import ClassNotFound
 from PySide6.QtGui import QColor
+from .urls import linkify
 
 esc = html.escape
 
@@ -35,18 +36,35 @@ class Renderer:
         return "\n".join(self.marker(line + i) + value for i, value in enumerate(text.split("\n")))
 
     def children(self, element):
-        return "".join(self.render(c) for c in element.children)
+        return self.render_children(element.children)
+
+    def render_children(self, children, inline_first=False):
+        out, pending = [], []
+        for i, child in enumerate(children):
+            if child.kind in ("plain_text", "plain_link", "newline"):
+                pending.append(child.text)
+                continue
+            if pending:
+                out.append(linkify("".join(pending))); pending = []
+            out.append(self.inline(child) if inline_first and i == 0 and child.kind == "paragraph" else self.render(child))
+        if pending:
+            out.append(linkify("".join(pending)))
+        return "".join(out)
 
     def inline(self, element):
         # Preserve unparsed gaps, render only known structured objects.
         if not element.children:
-            return esc(element.text).replace("\n", " ")
+            return linkify(element.text)
         out, pos = [], element.start
         for child in element.children:
-            out.append(esc(self.app.document.text[pos:child.start]).replace("\n", " "))
+            # Tree-sitter splits balanced parentheses off a plain URL. Keep
+            # adjacent plain fragments together before scanning for links.
+            if child.kind in ("plain_text", "plain_link", "newline"):
+                continue
+            out.append(linkify(self.app.document.text[pos:child.start]))
             out.append(self.render(child))
             pos = child.end
-        out.append(esc(self.app.document.text[pos:element.end]).replace("\n", " "))
+        out.append(linkify(self.app.document.text[pos:element.end]))
         return "".join(out)
 
     def heading(self, e):
@@ -81,12 +99,14 @@ class Renderer:
             return ""
         if kind == "paragraph":
             return "<p>" + self.inline(e) + "</p>"
-        if kind in ("plain_text", "code_content", "newline", "link_path", "tag"):
+        if kind in ("plain_text", "plain_link"):
+            return linkify(e.text)
+        if kind in ("code_content", "newline", "link_path", "tag", "completion_counter", "completion_counter_value"):
             return esc(e.text).replace("\n", " ")
         styles = {"bold": "b", "italic": "i", "underline": "u", "strike_through": "s", "strikethrough": "s", "code": "code", "verbatim": "code"}
         if kind in styles:
             tag = styles[kind]
-            return f'<{tag}>' + self.children(e) + f'</{tag}>'
+            return f'<{tag}>' + (esc(e.text[1:-1]) if kind in ("code", "verbatim") else self.children(e)) + f'</{tag}>'
         if kind == "regular_link":
             m = re.match(r"\[\[([^\]]+)\](?:\[([\s\S]*)\])?\]", e.text)
             if not m:
@@ -106,15 +126,21 @@ class Renderer:
         if kind == "timestamp":
             return '<span class="muted">' + esc(e.text) + "</span>"
         if kind == "list":
-            return "<ul>" + self.children(e) + "</ul>"
+            first = next((child for child in e.children if child.kind == "list_item"), None)
+            ordered = re.match(r"[ \t]*(\d+)[.)](?:[ \t]|(?=\[))", first.text) if first else None
+            tag = "ol" if ordered else "ul"
+            start = f' start="{int(ordered[1])}"' if ordered and int(ordered[1]) != 1 else ""
+            return f"<{tag}{start}>" + self.children(e) + f"</{tag}>"
         if kind == "list_item":
-            children = [c for c in e.children if c.kind not in ("unordered_bullet", "ordered_bullet", "checkbox")]
+            children = [c for c in e.children if c.kind not in ("unordered_bullet", "ordered_bullet", "counter", "checkbox")]
             checkbox = next((c for c in e.children if c.kind == "checkbox"), None)
             tick = ""
             if checkbox:
                 checked = "X" in checkbox.text.upper()
                 tick = f'<a href="orgmachine:check:{e.line}">{"☑" if checked else "☐"}</a> '
-            return "<li>" + tick + "".join(self.render(c) for c in children) + "</li>"
+            return "<li>" + tick + self.render_children(children, inline_first=True) + "</li>"
+        if kind == "indent":
+            return "".join(self.render(c) for c in e.children if c.kind != "whitespace")
         if kind == "org_table":
             return '<table cellspacing="0" cellpadding="9" border="1">' + self.children(e) + "</table>"
         if kind == "table_row":

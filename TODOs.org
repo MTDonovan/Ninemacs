@@ -176,3 +176,36 @@ M-Up/M-Down select completions; M-Return or a click opens the selected name.
 - [X] Accent outline/text for the active view without a filled background.
 - [X] Extend Write/Read line-number strips to the app footer.
 - [X] Windows build.ps1, isolated build environment, bundled resources, and portable ZIP.
+
+* DONE Changes · 0.9.0
+
+- [X] Display literal Save & Reload on every configuration save button.
+- [X] Highlight plain URLs and enable Read click / Write Ctrl+click.
+- [X] Four-space tabs in Python/TOML/QSS/Live Python with Python policies.
+- [X] Two-space list Tab behavior before and after the item marker.
+- [X] Remove line numbers from Read while retaining source-anchor scroll sync.
+- [X] M-Up/M-Down move list items/subtrees within their respective lists.
+- [X] Checkbox count/percentage cookies and hierarchical parent states.
+- [X] Scroll past the bottom in Read, including resize/font/theme updates.
+- [X] Render list progress cookies and their text inline on the same row.
+
+Implemented from the uploaded orgmachine-source-20261008-202002.zip.
+The supplied package-source.ps1, build.ps1, run.ps1, and run.sh are preserved.
+
+* DONE Changes · 0.9.1
+
+- [X] Remove the clipped filename label beside the sidebar button.
+- [X] Remove the footer status-item border and resize grip.
+- [X] Use a panel icon and Sidebar label for both toggle states.
+- [X] Shift-Tab outdents list items and their complete subtrees.
+
+* DONE Changes · 0.9.2
+
+- [X] Search installed themes by name with keyboard result selection.
+- [X] Shift-Left/Shift-Right cycle list markers through -, +, 1., 1).
+- [X] Render ordered lists inline with proper numbering in Read.
+
+* DONE Changes · 0.9.3
+
+- [X] Alt-Right indents a list item and subtree one configured level.
+- [X] Alt-Left unindents a list item and subtree one configured level.

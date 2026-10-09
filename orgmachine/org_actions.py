@@ -3,8 +3,9 @@ import re
 import unicodedata
 from PySide6.QtGui import QTextCursor
 from .editing import Text, utf16
+from .lists import ITEM
 
-LIST = re.compile(r"^(?P<indent>[ \t]*)(?P<bullet>[-+*]|\d+[.)]|[A-Za-z][.)])(?P<space>[ \t]+)(?:\[@[^\]]+\][ \t]+)?(?P<checkbox>\[[ Xx-]\][ \t]+)?")
+LIST = ITEM
 
 
 def width(text):
@@ -82,12 +83,15 @@ def apply_edits(app, edits, caret=None):
         cursor.setPosition(utf16(original,a))
         cursor.setPosition(utf16(original,b),QTextCursor.MoveMode.KeepAnchor)
         cursor.insertText(value)
-    cursor.endEditBlock()
     if caret is None:
         source.select(remap(anchor,edits,original), remap(point,edits,original))
     else:
         source.select(caret,caret)
         app.editing.marks.pop(app.editor,None)
+    from .lists import statistics
+    from .tabs import replace_edits
+    replace_edits(app.editor, statistics(app.editor.toPlainText()))
+    cursor.endEditBlock()
     app.refresh_document()
     app.editor.setFocus()
 

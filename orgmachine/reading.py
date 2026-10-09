@@ -11,11 +11,15 @@ class NumberedBrowser(QTextBrowser):
         self.source_map = []
         self.block_numbers = {}
         self.source_lines = 1
-        self.line_numbers = True
+        self.line_numbers = False
         self.gutter = LineNumberArea(self)
         self.verticalScrollBar().valueChanged.connect(lambda *_: self.gutter.update())
         self.document().documentLayout().documentSizeChanged.connect(lambda *_: self.gutter.update())
         self.update_gutter_width()
+        self.padding_timer = QTimer(self)
+        self.padding_timer.setSingleShot(True)
+        self.padding_timer.timeout.connect(self.update_scroll_padding)
+        self.document().documentLayout().documentSizeChanged.connect(lambda *_: self.padding_timer.start(0))
 
     def update_source_map(self, source_lines):
         self.source_lines = source_lines
@@ -46,18 +50,38 @@ class NumberedBrowser(QTextBrowser):
         self.gutter.update()
 
     def set_line_numbers(self, visible):
-        self.line_numbers = bool(visible)
+        # Keep the former method for user configurations; Read has no gutter.
+        self.line_numbers = False
         self.update_gutter_width()
+
+    def update_scroll_padding(self):
+        frame = self.document().rootFrame()
+        fmt = frame.frameFormat()
+        block = self.document().lastBlock()
+        while not block.text() and block.previous().isValid():
+            block = block.previous()
+        layout = block.layout()
+        line = layout.lineAt(layout.lineCount() - 1) if layout.lineCount() else None
+        top = self.document().documentLayout().blockBoundingRect(block).top() + (line.y() if line else 0)
+        body_height = self.document().documentLayout().documentSize().height() - fmt.bottomMargin()
+        extra = max(self.document().documentMargin(), self.viewport().height() + top - self.document().documentMargin() - body_height)
+        if abs(fmt.bottomMargin() - extra) > 0.5:
+            fmt.setBottomMargin(extra)
+            frame.setFrameFormat(fmt)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, "gutter"):
             self.update_gutter_width()
+        if hasattr(self, "padding_timer"):
+            self.padding_timer.start(0)
 
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange) and hasattr(self, "gutter"):
             self.update_gutter_width()
+            if hasattr(self, "padding_timer"):
+                self.padding_timer.start(0)
 
     def paint_line_numbers(self, event):
         layout = self.document().documentLayout()

@@ -81,6 +81,23 @@ Windows; the same packaging spec was validated with a Linux bundle here.
 
 Packaging reference: https://pyinstaller.org/en/stable/runtime-information.html
 
+** Package the source
+
+To create a ZIP of every tracked file and every untracked file that is not
+excluded by =.gitignore=, run:
+
+#+begin_src powershell
+.\package-source.ps1
+#+end_src
+
+The script writes a timestamped =orgmachine-source-*.zip= archive to your
+Downloads folder. The archive contains a top-level =orgmachine= folder. Pass
+=-DestinationDirectory= to put the archive somewhere else:
+
+#+begin_src powershell
+.\package-source.ps1 -DestinationDirectory C:\Backups
+#+end_src
+
 ** What works
 
 - Open/save UTF-8 Org files, styled source editing, and live formatted
@@ -103,6 +120,7 @@ Packaging reference: https://pyinstaller.org/en/stable/runtime-information.html
 | M-q                       | Fill Org paragraph or align a basic table    |
 | M-Return                  | Insert heading or list item                  |
 | M-Shift-Return            | Insert TODO heading or checkbox item         |
+| Alt+Right / Alt+Left      | Indent / unindent list item and subtree      |
 | M-{ / M-}                 | Previous / next Org element                 |
 | M-k / M-K                 | Kill to the end of the sentence              |
 | C-l                       | Recenter current line: center, top, bottom   |
@@ -145,7 +163,7 @@ These editing keys apply to the Org editor, config editors, Python
 console input, and editable single-line fields. C-p/C-n also move
 through command-palette results. In a config editor, C-x C-s saves
 and reloads that configuration file while keeping the dialog open.
-The Save & reload button does the same. Close exits the dialog and prompts
+The Save & Reload button does the same. Close exits the dialog and prompts
 to save, discard, or cancel if there are unsaved edits. Python configuration
 and Live Python input have syntax highlighting, including multiline strings.
 
@@ -165,15 +183,16 @@ their normal replacement behavior.
 
 ** Sidebar and view switching
 
-The filename, sidebar toggle, Write/Split/Read buttons, and Save button
-share the top menu bar. The editor and reading view start immediately
+The panel-icon Sidebar toggle, Write/Split/Read buttons, and Save button
+share the top menu bar. The filename is shown in the window title. The editor and reading view start immediately
 below that bar, without separate source/reading labels. The top-right
 controls have transparent backgrounds in both themes; the selected view
-uses an accent outline and text. Line-number strips extend to the footer
-without a blank band underneath.
+uses an accent outline and text. Write line-number strips extend to the footer
+without a blank band underneath; Read has no gutter.
 
-Use the *Hide sidebar* / *Show sidebar* button beside the document title,
+Use the *Sidebar* button with the panel icon in the top bar,
 *View → Toggle sidebar*, or the =view-toggle-sidebar= command in the palette.
+Its tooltip says Hide sidebar or Show sidebar for the next action.
 The button remains available when the sidebar is hidden. Sidebar visibility
 is a session choice. The sidebar contains only the Org heading tree;
 commands are available from the menus and palette.
@@ -336,7 +355,7 @@ wrong range. Outline items can be expanded/collapsed independently.
 
 At startup, the app creates =~/.orgmachine/init.py=, =custom.qss=, and
 =theme.toml=. Choose *Customize → Edit Python configuration*, change the
-file, and click *Save & reload*. Or edit it externally and press
+file, and click *Save & Reload*. Or edit it externally and press
 Ctrl+Alt+R.
 
 =app= is the actual running application. Built-ins use the same
@@ -437,16 +456,88 @@ config reloads, and theme changes; safe mode skips them. Your existing
 #+caption: Font controls
 [[file:screenshots/fonts.png]]
 
+** Tabs, list movement, and checkbox counters
+
+In Python configuration, Live Python input, TOML, and QSS editors, Tab inserts
+four spaces. Tab indents selected lines; Shift-Tab removes one indentation
+level. Each action is undoable. Configure these policies in =init.py=:
+
+#+begin_src python
+app.configure_tabs("python", width=4, insert_spaces=True)
+app.configure_tabs("toml", width=2, insert_spaces=True)
+app.configure_tabs("qss", width=4, insert_spaces=True)
+# Example: use a literal tab, displayed at eight-space tab stops.
+# app.configure_tabs("python", width=8, insert_spaces=False)
+app.configure_tabs("org", width=2, insert_spaces=True)
+#+end_src
+
+Save & Reload updates open editors and future editors. Removing an override
+restores its default on reload. Failed configuration reloads restore the
+previous policies along with the other configuration.
+
+In Write, Tab before/on a list bullet indents the item and its children by
+two spaces. Tab after the marker, including at the end of the item, inserts
+two spaces at point. Shift-Tab anywhere on a list item unindents the item,
+its children and continuation lines by one configured level (two spaces by
+default). Alt-Right indents and Alt-Left unindents the current list item by
+one level from anywhere on the item or its continuation text. These actions
+preserve the caret/region, update counters, and are one undoable edit. Outermost items stay put. Tab on a heading continues to fold/expand it.
+=M-Up= / =M-Down= move an item and its subtree among siblings in its own list,
+keeping point/region with the moved text. Numeric list markers are renumbered.
+The palette also exposes =org-move-item-up= and =org-move-item-down=.
+Find file retains its own M-Up/M-Down completion navigation.
+
+On a list item (or its continuation), Shift-Right cycles the markers for
+items at that list level through =-=, =+=, =1.=, and =1)=, then back to =-=.
+Shift-Left cycles in reverse. Ordered styles number siblings sequentially
+from 1. Nested levels and separate lists keep their own markers; text,
+checkboxes, counters and the caret/region are preserved. Each change is one
+undoable edit. In Read, ordered styles use an inline numbered list. Heading
+Shift-arrow behavior remains level-on-stars and status-elsewhere.
+
+#+begin_example
+- [ ] [/] Parent task
+  - [ ] First child
+  - [ ] Second child
+- [/] Another group
+  - [X] Complete child
+  - [ ] Pending child
+#+end_example
+
+=C-c C-c= on a checkbox or a click on its Read checkbox updates the statistics.
+Counters such as =[/]= become =[1/2]=; =[%]= becomes =[50%]=. Counts use direct
+child items with checkboxes. Nested groups update from the bottom up, with
+parent checkbox states =[ ]=, =[-]=, and =[X]= for none/partial/all complete.
+Toggling a parent checkbox applies its new state to its checkbox descendants.
+Counter-only items, including the compact =-[/]= spelling, are supported.
+=C-c C-c= on a counter-only item or =org-update-checkbox-counts= refreshes
+statistics after manual edits. Insertion, indentation, and movement also
+refresh counts; their changes and the resulting counts share one undo step.
+Literal lists/cookies in source blocks and code/verbatim examples stay literal.
+Counters render inline with their associated item text, without code panels.
+
+** Plain URLs
+
+Plain HTTP/HTTPS and =www.= URLs use the link color in both views; source
+URLs are also underlined. Click a URL in Read or Ctrl+click it in Write
+to open it in your browser. Ordinary Write clicks continue to place point.
+Sentence punctuation is excluded from the link; balanced URL parentheses
+and query strings are retained. URLs inside literal code/source blocks
+are not active links. Existing bracketed Org links retain their behavior.
+
+Read supports scrolling beyond the final rendered line, including after
+resize/font/theme changes. This adds display space without editing the Org
+source or adding placeholder content to the reading document.
+
 ** Lines, matching delimiters, and split scrolling
 
 Write shows logical Org source line numbers, including folded source gaps.
-Read shows the original source line where each rendered heading, paragraph,
-list item, table row, or code line begins. Wrapped paragraph continuations
-share that first source label; omitted blank lines do not acquire new numbers.
-Both gutters update with fonts, edits, and folding without changing the file.
+Read has no line numbers or line-number gutter. Internal source anchors
+continue to keep split-view scrolling in sync. Write and dialog gutters
+update with fonts, edits, and folding without changing the file.
 The main gutter touches the sidebar edge, or the left window edge when the
 sidebar is hidden. Use *View -> Toggle line numbers* or the palette command
-=view-toggle-line-numbers= to hide/show them across Write, Read, and dialogs.
+=view-toggle-line-numbers= to hide/show them in Write and dialog editors.
 The choice is saved in =~/.orgmachine/view.json= and survives restarts.
 
 Configure a default in =~/.orgmachine/theme.toml=:
@@ -523,8 +614,12 @@ Ctrl+Shift+Z still redoes. Explicit Python keymap/app.bind overrides take priori
 ** Themes
 
 *Customize -> Switch theme* opens a theme chooser, also available through
-=theme-toggle= in the palette. Choose a theme and select *Use theme* (or
-double-click it). Cancel keeps the existing theme. The choice is saved in
+=theme-toggle= in the palette. The search field is focused on opening; type
+to filter theme names, ignoring case. Multiple words can appear in any order.
+Use Up/Down or C-p/C-n to select a match without leaving the search field,
+then Enter to apply. You can also select *Use theme* or double-click a theme.
+An empty result disables applying a theme; clear the search to see all themes.
+Cancel or Escape keeps the existing theme. The choice is saved in
 =view.json= for the next startup. The legacy Python =app.toggle_theme()=
 helper still alternates Paper/Monokai; the chooser lists all installed themes.
 
@@ -639,7 +734,7 @@ After installing dependencies, run from this folder:
 .venv/bin/python -m unittest discover -s tests -v
 #+end_src
 
-On Windows substitute =.venv\Scripts\python.exe=. The 118 tests cover
+On Windows substitute =.venv\Scripts\python.exe=. The 153 tests cover
 byte preservation, CRLF/BOM, Unicode ranges, incremental parsing, disk
 conflicts, preview editing/undo, task/fold controls, command reloads
 and overrides, renderer replacement, themes, the live console, and

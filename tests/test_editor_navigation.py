@@ -59,7 +59,8 @@ class EditorNavigationTests(unittest.TestCase):
         self.assertTrue({0, 2, 4, 7, 9, 10, 11, 14, 15} <= mapped)
         self.assertNotIn(5, mapped)  # one formatted paragraph, source start label
         self.assertGreater(self.app.editor.viewportMargins().left(), 0)
-        self.assertGreater(self.app.preview.viewportMargins().left(), 0)
+        self.assertEqual(self.app.preview.viewportMargins().left(), 0)
+        self.assertFalse(self.app.preview.gutter.isVisible())
         self.assertEqual(self.app.editor.toPlainText(), text)
         self.assertNotIn('A home for your thoughts.', [x.text() for x in self.app.findChildren(QLabel)])
         self.app.toggle_fold(2); self.events()

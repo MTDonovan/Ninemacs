@@ -45,6 +45,19 @@ class BlockTextEdit(QPlainTextEdit):
         self.match_positions = ()
         self._match_cache = None
 
+    def keyPressEvent(self, event):
+        if getattr(self, "editor_language", None) in ("python", "qss", "toml") and not self.isReadOnly():
+            modifiers = event.modifiers()
+            if event.key() == Qt.Key.Key_Tab and modifiers == Qt.KeyboardModifier.NoModifier:
+                from .tabs import indent
+                indent(self)
+                return
+            if event.key() == Qt.Key.Key_Backtab and modifiers in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ShiftModifier):
+                from .tabs import indent
+                indent(self, outdent=True)
+                return
+        super().keyPressEvent(event)
+
     def update_gutter_width(self, *_):
         width = (14 + self.fontMetrics().horizontalAdvance("9") * len(str(max(1, self.blockCount())))) if self.line_numbers else 0
         self.setViewportMargins(width, 0, 0, 0)

@@ -1,4 +1,4 @@
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QFont, QTextCursor
 from PySide6.QtWidgets import QPlainTextEdit
 from pygments import lex
@@ -17,21 +17,84 @@ class OrgEditor(BlockTextEdit):
     def __init__(self, app):
         super().__init__()
         self.app = app
+        self.editor_language = "org"
+        self.tab_width = 2
+        self.insert_spaces = True
+        self.setMouseTracking(True)
+        self._url_text = None
+        self._url_spans = []
         self.setObjectName("orgEditor")
         self.fill_column = 70
         self.setTabStopDistance(32)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
 
     def keyPressEvent(self, event):
+        if event.modifiers() == Qt.KeyboardModifier.AltModifier and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            from .lists import indent_list, outdent_list
+            action = indent_list if event.key() == Qt.Key.Key_Right else outdent_list
+            if action(self.app):
+                return
+        if event.modifiers() == Qt.KeyboardModifier.AltModifier and event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            self.app.execute("org-move-item-up" if event.key() == Qt.Key.Key_Up else "org-move-item-down")
+            return
         if event.modifiers() == Qt.KeyboardModifier.ShiftModifier and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
-            if self.app.shift_heading(-1 if event.key() == Qt.Key.Key_Left else 1):
+            direction = -1 if event.key() == Qt.Key.Key_Left else 1
+            if self.app.shift_heading(direction):
+                return
+            from .lists import cycle_bullet
+            if cycle_bullet(self.app, direction):
+                return
+        if (event.key() == Qt.Key.Key_Backtab and event.modifiers() in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ShiftModifier)
+                or event.key() == Qt.Key.Key_Tab and event.modifiers() == Qt.KeyboardModifier.ShiftModifier):
+            from .lists import outdent_list
+            if outdent_list(self.app):
                 return
         if event.key() == Qt.Key.Key_Tab and event.modifiers() == Qt.KeyboardModifier.NoModifier:
+            from .lists import tab_list
+            if tab_list(self.app):
+                return
             line = self.textCursor().blockNumber()
             if any(h.line == line for h in self.app.parser.headings):
                 self.app.toggle_fold(line)
                 return
         super().keyPressEvent(event)
+
+    def url_at(self, position):
+        from .editing import characters
+        from .urls import target
+        text = self.toPlainText()
+        point = characters(text, self.cursorForPosition(position).position())
+        return next((target(value) for a, b, value in self.plain_urls() if a <= point < b), None)
+
+    def plain_urls(self):
+        from .urls import urls, protected_ranges
+        text = self.toPlainText()
+        if text != self._url_text:
+            self._url_text = text
+            self._url_spans = list(urls(text, protected_ranges(text)))
+        return self._url_spans
+
+    def mouseMoveEvent(self, event):
+        link = self.url_at(event.position().toPoint())
+        self.viewport().setCursor(Qt.CursorShape.PointingHandCursor if link and event.modifiers() & Qt.KeyboardModifier.ControlModifier else Qt.CursorShape.IBeamCursor)
+        self.setToolTip("Ctrl+click to open " + link if link else "")
+        super().mouseMoveEvent(event)
+
+    def mousePressEvent(self, event):
+        self._pressed_url = None
+        if event.button() == Qt.MouseButton.LeftButton and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self._pressed_url = self.url_at(event.position().toPoint())
+            if self._pressed_url:
+                return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        link = getattr(self, "_pressed_url", None)
+        self._pressed_url = None
+        if link and event.button() == Qt.MouseButton.LeftButton and link == self.url_at(event.position().toPoint()):
+            self.app.handle_link(QUrl(link))
+            return
+        super().mouseReleaseEvent(event)
 
     def goto_line(self, line):
         block = self.document().findBlockByNumber(line)
@@ -95,7 +158,7 @@ class OrgHighlighter(QSyntaxHighlighter):
                         start = e.start + prefix.end()
                         key = "org.done" if e.attrs["todo"] in self.app.parser.done_states else "org.todo"
                         add(start, start + len(e.attrs["todo"]), format(theme.get(key), True))
-            elif e.kind in ("bold", "italic", "code", "verbatim", "regular_link", "todo_keyword", "tags", "timestamp", "special_keyword", "property_drawer"):
+            elif e.kind in ("bold", "italic", "code", "verbatim", "regular_link", "completion_counter", "todo_keyword", "tags", "timestamp", "special_keyword", "property_drawer"):
                 colors = {"code":"org.code", "verbatim":"org.code", "regular_link":"org.link", "todo_keyword":"org.todo"}
                 color = theme.get(colors.get(e.kind, "colors.muted")) if e.kind not in ("bold", "italic") else None
                 if e.kind == "todo_keyword" and e.text.strip() in self.app.parser.done_states:
@@ -121,6 +184,10 @@ class OrgHighlighter(QSyntaxHighlighter):
         for row, line in enumerate(lines):
             if line.lstrip().startswith("#+") and not any(a <= starts[row] < b for a, b in code_bodies):
                 add(starts[row], starts[row] + len(line), format(theme.get("org.directive", theme.get("colors.muted"))))
+        for start, end, value in self.app.editor.plain_urls():
+            fmt = format(theme.get("org.link"))
+            fmt.setFontUnderline(True)
+            add(start, end, fmt)
         self.rehighlight()
 
     def highlightBlock(self, text):
