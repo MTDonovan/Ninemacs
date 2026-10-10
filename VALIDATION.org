@@ -1,8 +1,9 @@
-#+title: Org Machine 0.10.7 validation
+#+title: Org Machine 0.10.14 validation
 #+author: mtd
 
 Python 3.12.14, Linux, PySide6 6.10.2, Qt offscreen platform.
-218 regression checks passed (python -m unittest discover -s tests -v).
+260 regression checks discovered: 257 passed, 3 PowerShell checks skipped.
+(python -m unittest discover -s tests -v).
 Desktop startup and event loop verified with offscreen screenshot capture.
 Inspected the Paper/Monokai themes, incremental search, reading view,
 Fonts & sizes controls, block cursor, Python configuration after save,
@@ -287,3 +288,204 @@ execution. They preserve source text and do not add undo records when swapping.
 All 218 checks passed in 70.360 seconds with PowerShell 7.4.6 on PATH and
 implicit pathlib encoding forced to cp1252. Runtime checks use Linux/Qt
 offscreen; native Windows runtime/build execution remains untested here.
+
+
+0.10.8 highlights description-list terms and whitespace-delimited :: in Org
+Write. Detection stays within parsed list items and supports mixed-inline terms
+that the grammar's item_tag scanner misses. Term emphasis retains italics;
+links/code retain their semantic colors. Comments override the term style.
+Recognized item_tag nodes render inline in Read with styled terms/separators
+instead of unknown-node pre blocks. Paper uses green terms and Monokai yellow;
+org.description_term and org.description_separator allow overrides, with
+heading/muted fallbacks for existing custom themes.
+
+Seven regressions cover both default themes, nested/checkbox/counter/Unicode
+ranges, inline emphasis/code/links, plain prose and tight colons, headings,
+comments and literal blocks, custom/fallback colors in Write/Read, inline Read
+output and checkbox/source anchors, live edits/undo, unchanged caret/clean state/
+undo history and UTF-8 BOM/CRLF bytes, and Python document protection.
+The suite discovered 225 checks in 68.767 seconds: 222 passed and 3 existing
+build-tool checks skipped because PowerShell is unavailable in this runtime.
+Implicit pathlib encoding was forced to cp1252. Paper/Monokai split-view
+screenshots were inspected. These checks use Linux/Qt offscreen; native Windows
+runtime/build execution remains untested here. Windows packaging is unchanged.
+
+
+0.10.9 shades Read table rows before the first separator using theme-aware
+cell backgrounds. Tables without separators and rows after the first separator
+retain ordinary backgrounds. Renderer row copies carry the header flag without
+mutating parser elements or bypassing user renderer overrides. Horizontal rules
+render with native Qt full-width, one-pixel hr output and no dash text. Empty
+rule blocks retain their source anchors through the block character format.
+
+Seven real Qt regressions cover the supplied gift table in both themes, multiple
+header rows and later/leading/no separators, custom/fallback shading, inline
+markup/links/Unicode and renderer overrides, empty rule blocks and 100-percent
+width across resizes, custom rule colors, literal dash prose/comments/code and
+Python protection, source caret/undo/dirty state/BOM/CRLF preservation, live
+separator edits/undo, and rule/header source anchors for split scroll sync.
+Read screenshots in Paper and Monokai were inspected with the supplied table.
+
+The suite discovered 232 checks in 69.617 seconds: 229 passed and 3 existing
+build-tool checks skipped because PowerShell is unavailable in this runtime.
+Implicit pathlib encoding was forced to cp1252. Runtime checks use Linux/Qt
+offscreen; native Windows execution remains untested here. Windows packaging
+is unchanged.
+
+
+0.10.10 makes Python Enter/keypad Enter and C-j insert a newline with the
+leading spaces/tabs before the insertion point. Main Python documents, Python
+configuration and Live Python input share the same one-step undoable edit.
+The caret follows the inherited indentation; the suffix and unselected text
+remain intact. Regions use the insertion line rather than the active endpoint.
+Existing whitespace is copied without conversion or extra indentation after
+a colon. Custom bindings and modified Enter shortcuts retain precedence.
+
+Seven real keyboard regressions cover all three editors, spaces/tabs/mixed
+indentation and blank/zero-indent lines under a different Tab policy, splitting
+lines before/within indentation and within code, forward/backward Unicode
+regions, C-j and custom Return overrides, Org/QSS/TOML/readonly protection,
+Alt-Return comment continuation and Live Python Ctrl-Return execution, and
+Python Split preview/dirty/undo state plus UTF-8 BOM/CRLF byte-safe saving.
+
+The suite discovered 239 checks in 77.557 seconds: 236 passed and 3 existing
+build-tool checks skipped because PowerShell is unavailable in this runtime.
+Implicit pathlib encoding was forced to cp1252. Runtime checks use Linux/Qt
+offscreen; native Windows execution remains untested here. Windows packaging
+is unchanged.
+
+
+0.10.11 expands the existing Pygments Python integration with specific colors
+for function/class definitions, decorators/imported modules, built-ins and
+self/cls, constants, operators/punctuation, docstrings, escapes and f-string
+interpolation. Paper/Monokai provide defaults; specific syntax.* overrides
+inherit the former broad settings if missing. Docstrings are italic. All
+Python editor fields and Python Read use the shared styling, as do Python
+source blocks in Org Write (including lexer aliases). Non-Python languages
+retain their broad styling. Rebuilds reuse token formats within each pass;
+lexer, dependencies, whole-buffer debounce and editing behavior stay intact.
+
+Six Qt regressions cover precise token ranges across Python main/Read/config/
+Live fields in both themes, old-theme broad fallbacks and self/builtin
+inheritance, TOML/Python overrides for open/future editors and failed-reload
+rollback, live multiline/unfinished/Unicode f-string edits and undo, Python
+Org source aliases with QSS/TOML protection, and caret/region/undo/clean-state/
+UTF-8 BOM/CRLF preservation without executing code. Unclosed triple strings
+retain Pygments' string classification and become docstrings when completed.
+Paper/Monokai Split, Python config and Live Python captures were inspected.
+
+The suite discovered 245 checks in 78.906 seconds: 242 passed and 3 existing
+build-tool checks skipped because PowerShell is unavailable in this runtime.
+Implicit pathlib encoding was forced to cp1252. Runtime checks use Linux/Qt
+offscreen; native Windows execution remains untested here. Windows packaging
+and dependency versions are unchanged.
+
+
+0.10.12 fixes the exchange-point-and-mark keyboard test setup. Directly
+setting source text left the 100-ms parse/render timer pending; a slow test
+sequence could let that refresh replace Read's document and reset both
+selection endpoints to zero. Main/Read fixtures now load through set_buffer,
+so source/parser/preview agree and the refresh is complete before selection
+and keyboard checks. The production exchange command and build script are
+unchanged. Read is exercised using its actual rendered text.
+
+Before the fix, the original test failed with endpoints (0, 0) when Read key
+events were delayed by 35 ms. After the fix, it passes with both 35-ms and
+120-ms delays. A permanent regression waits longer than the app refresh
+interval after each key, asserting active and retained-mark exchanges,
+read-only state, unchanged source and no undo entry. All nine mark tests pass.
+
+The suite discovered 246 checks in 78.860 seconds: 243 passed and 3 existing
+build-tool checks skipped because PowerShell is unavailable in this runtime.
+Implicit pathlib encoding was forced to cp1252. Runtime checks use Linux/Qt
+offscreen, including the delayed-key reproduction; native Windows build
+execution remains untested here. Dependencies and Windows packaging are
+unchanged.
+
+0.10.13 adds indentation guides to Org/Python Write, Python/QSS/TOML
+configuration editors and Live Python input. Six new Qt checks cover actual
+painted colors in both themes; real text-layout alignment with mixed spaces
+and tabs, custom widths, proportional/monospace fonts and gutter toggles;
+empty rows between indented blocks, depth-cache invalidation on edits and
+undo, and no guides at unindented/trailing rows; wrapped continuation text,
+hidden blocks and both scrolling directions; palette toggle persistence,
+restart, TOML/Python reload, new dialogs, safe mode and failed-reload rollback;
+and unchanged Unicode selection, undo state, clean buffers and UTF-8 BOM/CRLF
+file bytes. Tab stops use fractional font metrics so tabs, spaces and empty
+row guides align without accumulating rounding errors.
+
+Paper/Monokai Python Write, nested Org lists/source blocks in Split, and the
+Python configuration dialog were captured and visually inspected. Read stays
+free of guide overlays. All six new checks also pass with QT_SCALE_FACTOR=1.5;
+pixel assertions account for the viewport's device-pixel ratio.
+
+The full suite discovered 252 checks in 87.049 seconds: 249 passed and the
+three existing PowerShell checks skipped because PowerShell is unavailable.
+Implicit pathlib text encoding was forced to cp1252. Runtime checks use
+Linux/Qt offscreen; native Windows packaging has not been run here. Build
+scripts, packaging configuration and dependency versions are unchanged.
+
+0.10.14 adds C-c C-, org-insert-structure-template using a keyboard-first
+footer menu. The ten case-sensitive choices and Tab/Enter/Space custom-name
+workflow were checked against the supplied Emacs screenshot and the Org
+manual (https://orgmode.org/manual/Structure-Templates.html).
+
+Eight new Qt tests exercise real prefix keys and every default choice,
+including Shift-C/Shift-E; body/header caret placement, focus restoration
+and one-step undo; forward/backward Unicode regions and partial selections
+with neighboring text preserved, indentation, beginning-of-row endpoints
+and delayed preview refresh; empty,
+whitespace-only, start/mid/end-of-row and EOF insertions with intact surrounding
+text; unknown keys, C-g/Esc, pending-prefix cancellation and outside clicks;
+Tab/Enter/Space custom-name prompts, shared editing keys, invalid-name repair,
+uppercase custom blocks, C-x C-c with no active Qt window, Find file and
+view switches; a real modal palette, Org-menu action, mouse choices and user shortcut replacement;
+protection of Python, Read, configuration and file-path fields, plus dismissal
+on document changes; and comment-block hiding in Read with UTF-8 BOM/CRLF
+saving and byte-identical restoration after undo. Source blocks are not executed.
+
+Paper/Monokai menu screenshots and custom-name prompts at 940/700-pixel widths
+were captured and visually inspected against the supplied menu reference.
+The menu is themed, uses compact columns and retains the source region.
+
+The full run exposed a pending-refresh race after inserting a block and
+immediately reopening the menu: syntax formatting emits textChanged even
+when the source is unchanged. The prompt now compares actual source text
+and document identity, so highlighting/preview refreshes keep it open.
+Explicit buffer replacement dismisses the prompt, even for identical text.
+The permanent checks wait beyond the 100-ms refresh interval, rebuild
+highlighting/Read explicitly, preserve the prompt, and assert that closing
+it never triggers an unsaved-document confirmation.
+
+The existing no-op-highlighting regression now waits up to two seconds for
+the expected preview text rather than assuming a 160-ms event-loop deadline.
+It still asserts that typing inserted the character and that the preview
+timer is inactive after the render; perpetual restart or a missing update
+still fails. This accommodates slower test/build environments.
+
+The final full regression run discovered 260 checks in 291.174 seconds:
+257 passed and three existing PowerShell build-tool checks skipped because
+PowerShell is unavailable. The standalone editing suite also passed all
+17 checks in 14.386 seconds. Implicit pathlib encoding was forced to cp1252
+for the full run. Runtime verification uses Linux/Qt offscreen; native Windows
+packaging has not been run here. Build scripts, packaging configuration and
+dependency versions are unchanged.
+
+* Multiple file buffers and Ctrl-held switching · 2026-10-10
+
+The Windows/Qt offscreen suite passed all 280 tests in 292.005 seconds.
+Eleven buffer tests cover independent edits/undo/selection/folds/languages,
+scroll and view retention, most-recently-used ordering, Ctrl release,
+reverse cycling, wraparound, Escape and focus-loss cancellation, duplicate
+paths and filenames, custom bindings, configuration-dialog isolation,
+save/discard/cancel, background unsaved buffers on quit, and final-tab closure.
+Save As cannot overwrite a file already open in another buffer.
+
+Existing tests now obtain the active editor after opening a file, retain
+unsaved buffers when opening another, and close a clean buffer before testing
+explicit disk reloads. Their byte-preservation and external-conflict checks
+remain in place. Test teardown clears unsaved state for every buffer.
+
+Offscreen previews of the file tabs and switcher were rendered with Windows
+fonts and visually inspected. Generated previews are in build/tabs-preview.png
+and build/switcher-preview.png. No packaged executable was rebuilt.

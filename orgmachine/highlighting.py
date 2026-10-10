@@ -6,7 +6,7 @@ from pygments.lexers import get_lexer_by_name
 from pygments.token import Token
 
 
-def token_format(token, theme):
+def token_format(token, theme, language=None):
     key, syntax = "colors.foreground", "foreground"
     if token in Token.Keyword:
         key, syntax = "org.code", "keyword"
@@ -20,11 +20,44 @@ def token_format(token, theme):
         key, syntax = "org.link", "name"
     elif token in Token.Error:
         key, syntax = "org.todo", "error"
+    color = theme.get("syntax." + syntax, theme.get(key))
+    python = language == "python"
+    if python:
+        # More specific settings inherit the former broad token colors.
+        # Pygments decides the categories; this layer only styles them.
+        category = None
+        if token in Token.Keyword.Constant or token in Token.Name.Constant:
+            category = "constant"
+        elif token in Token.Name.Function:
+            category = "function"
+        elif token in Token.Name.Class:
+            category = "class"
+        elif token in Token.Name.Decorator:
+            category = "decorator"
+        elif token in Token.Name.Namespace:
+            category = "namespace"
+        elif token in Token.Name.Builtin.Pseudo:
+            category = "self"
+            color = theme.get("syntax.builtin", color)
+        elif token in Token.Name.Builtin or token in Token.Name.Exception:
+            category = "builtin"
+        elif token in Token.Operator:
+            category = "operator"
+        elif token in Token.Punctuation:
+            category = "punctuation"
+        elif token in Token.String.Doc:
+            category = "docstring"
+        elif token in Token.String.Escape:
+            category = "escape"
+        elif token in Token.String.Interpol:
+            category = "interpolation"
+        if category:
+            color = theme.get("syntax." + category, color)
     fmt = QTextCharFormat()
-    fmt.setForeground(QColor(theme.get("syntax." + syntax, theme.get(key))))
+    fmt.setForeground(QColor(color))
     if token in Token.Keyword:
         fmt.setFontWeight(QFont.Weight.Bold)
-    if token in Token.Comment:
+    if token in Token.Comment or python and token in Token.String.Doc:
         fmt.setFontItalic(True)
     return fmt
 
@@ -56,8 +89,11 @@ class CodeHighlighter(QSyntaxHighlighter):
         self.text = self.document().toPlainText()
         self.spans = {}
         row, column = 0, 0
+        formats = {}
         for token, value in lex(self.text, self.lexer):
-            fmt = token_format(token, self.app.theme)
+            if token not in formats:
+                formats[token] = token_format(token, self.app.theme, self.language)
+            fmt = formats[token]
             pieces = value.split("\n")
             for i, piece in enumerate(pieces):
                 length = len(piece.encode("utf-16-le")) // 2

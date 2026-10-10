@@ -30,6 +30,8 @@ class EditorNavigationTests(unittest.TestCase):
             self.qt.processEvents()
 
     def tearDown(self):
+        for buffer in self.app.buffers.items:
+            buffer.document.saved_text = buffer.editor.toPlainText()
         for dialog in self.dialogs:
             dialog.document.saved_text = dialog.editor.toPlainText()
             dialog.reject(); dialog.deleteLater()
@@ -190,13 +192,17 @@ class EditorNavigationTests(unittest.TestCase):
         self.assertEqual(self.app.editor.toPlainText(), '* Opened\n')
         self.assertFalse(f.isVisible()); self.assertTrue(self.app.editor.hasFocus())
 
-    def test_file_errors_and_unsaved_cancel_keep_footer_open(self):
+    def test_open_retains_unsaved_buffer_and_file_errors_keep_footer_open(self):
         path = self.directory / 'next.org'; path.write_text('* Next\n', encoding="utf-8")
         f = self.finder(); f.input.setText(str(path))
         self.app.document.saved_text = 'different'
-        with patch.object(QMessageBox, 'question', return_value=QMessageBox.StandardButton.Cancel):
+        previous = self.app.buffers.current
+        with patch.object(QMessageBox, 'question', return_value=QMessageBox.StandardButton.Cancel) as question:
             f.submit()
-        self.assertTrue(f.isVisible()); self.assertNotEqual(self.app.document.path, path)
+            question.assert_not_called()
+        self.assertFalse(f.isVisible()); self.assertEqual(self.app.document.path, path)
+        self.assertTrue(previous.document.dirty)
+        f.start()
         f.input.setText(str(self.directory / 'unsupported.txt')); f.submit()
         self.assertIn('Choose an Org or Python file', f.feedback.text())
         f.input.setText('/no-such-folder/path'); f.complete()

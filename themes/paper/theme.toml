@@ -10,10 +10,27 @@ codebg = "#eeede5"
 [editor]
 font = "DejaVu Sans Mono"
 size = 12
+indent_guide_color = "#d6d8ce"
 [org]
 heading = "#526943"
+description_term = "#526943"
 link = "#426f87"
 todo = "#b2723e"
 done = "#63805a"
 code = "#8c6084"
 heading_size = 1.18
+[syntax]
+function = "#527430"
+class = "#287989"
+decorator = "#996522"
+namespace = "#426f87"
+builtin = "#365f9c"
+self = "#996522"
+constant = "#7b54a0"
+operator = "#8c6084"
+punctuation = "#5f695c"
+docstring = "#667657"
+escape = "#9d5f3b"
+interpolation = "#7b54a0"
+[reading]
+table_header_background = "#e3e5db"

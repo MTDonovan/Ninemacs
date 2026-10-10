@@ -23,7 +23,7 @@ running it.
 .\run.ps1 "C:\Users\you\Documents\notes.org"
 #+end_src
 
-*Ubuntu / Linux / macOS:* open a terminal in this folder:
+*Linux / macOS:* open a terminal in this folder:
 
 #+begin_src sh
 bash run.sh
@@ -134,6 +134,7 @@ Downloads folder. The archive contains a top-level =orgmachine= folder. Pass
 |---------------------------+--------------------------------------------|
 | C-x C-c                   | Close current dialog or application         |
 | C-z                       | Minimize the app window                     |
+| C-c C-,                   | Select and insert an Org structure template |
 | M-q                       | Fill Org paragraph or align a basic table    |
 | M-Return                  | Insert heading or list item                  |
 | M-Shift-Return            | Insert TODO heading or checkbox item         |
@@ -213,6 +214,39 @@ selection these characters stay literal; configuration editors retain
 their normal replacement behavior.
 
 ** Sidebar and view switching
+
+Open files appear in tabs above the editor. Opening another file or creating
+a new document keeps existing buffers open, including unsaved edits. Opening
+the same resolved file again selects its existing tab. Hover over a tab to see
+its full path; a dot marks unsaved changes. Each buffer retains its own undo
+history, cursor/selection, folds, scroll position, and Write/Split/Read view.
+
+Hold Ctrl and press Tab to open the file switcher in most-recently-used order.
+The first press selects the previous file; further Ctrl+Tab presses move
+forward through the fixed list. Ctrl+Shift+Tab moves backward and wraps around.
+The list stays visible while Ctrl is held. Release Ctrl to switch to the
+highlighted file. Escape or C-g cancels without changing the active tab or
+recent-file order. Arrow keys can also select an entry, and Enter or a click
+accepts it. The list shows full paths to distinguish identical filenames.
+
+Click a tab to activate it. Use its close button, File → Close tab, or
+Ctrl+F4 to close it. Modified tabs prompt to save, discard, or cancel.
+
+For the Emacs-style prompt, press =C-x k= (Ctrl+X, then release Ctrl and
+press K). Press Enter with the input empty to kill the current buffer,
+or choose another open buffer from the editable list. You can also type
+an exact buffer name or full path; duplicate names require selecting the
+full path. Escape or =C-g= cancels. Killing a buffer closes its tab, without
+deleting its file, and modified buffers still prompt to save/discard/cancel.
+The command is available as =kill-buffer= in the palette and Python bindings.
+
+Quitting checks every modified buffer. Closing the last tab leaves an empty
+Org buffer. Save As refuses a path already open in another tab, so one buffer
+cannot silently overwrite another. Open tabs are not restored after restarting.
+
+The palette commands are =buffer-close=, =buffer-next-recent= and
+=buffer-previous-recent=. Their default shortcuts can be changed with =app.bind=.
+=C-w= retains its Emacs meaning (kill selection).
 
 The panel-icon Sidebar toggle, Write/Split/Read buttons, and Save button
 share the top menu bar. The filename is shown in the window title. The editor and reading view start immediately
@@ -324,6 +358,85 @@ headings/list items. Both Return and keypad Enter are supported.
 
 The commands are also available in the Org menu and palette as
 =org-fill-paragraph=, =org-meta-return=, and =org-insert-todo-heading=.
+
+** Org completion
+
+In Org Write or Split, press =M-/= (Alt+/) to complete at the cursor.
+Repeat it to cycle through matches and then the original text. Each replacement
+can be undone with =C-/=. The footer shows the current match and position in
+the cycle. Typing, moving the cursor with a key, or leaving the editor starts
+a fresh completion next time. Tab retains its folding and indentation behavior.
+
+Completion matches prefixes without regard to case and includes:
+- Org keywords such as =#+title:=, =#+options:= and =#+filetags:=.
+- Block markers such as =#+begin_src= and =#+end_quote=.
+- Drawer/property names such as =:PROPERTIES:= and =:CUSTOM_ID:=.
+- Planning keywords and heading TODO states, including custom =#+TODO:= states.
+- Existing words in the current buffer, in order of first appearance.
+
+For example, =#+ti= completes to =#+title:=, =#+BEG= starts with
+=#+BEGIN_SRC=, and =pro= can complete to =project= if that word appears
+elsewhere in the document. Block completion inserts the marker only; use
+=C-c C-,= to insert a complete block template. Completion replaces the whole
+token when invoked inside a word and leaves active selections unchanged.
+Python documents, Read view, and configuration fields are excluded.
+
+The command palette exposes =org-complete=. Customize its shortcut with
+=app.bind("Alt+/", "org-complete")= in Python configuration.
+
+** Structure templates
+
+In Org Write or Split, =C-c C-,= opens a template menu above the footer.
+Press one of its case-sensitive keys to insert immediately:
+
+| Key | Block          |
+|-----+----------------|
+| a   | export ascii   |
+| c   | center         |
+| C   | comment        |
+| e   | example        |
+| E   | export         |
+| h   | export html    |
+| l   | export latex   |
+| q   | quote          |
+| s   | src            |
+| v   | verse          |
+
+Tab, Enter (including keypad Enter), or Space opens a block-name field.
+Type a name such as =src python :results output= or =export html=, then
+press Enter. Uppercase names such as =QUOTE= create uppercase BEGIN/END
+markers. The field supports the app's shared Emacs editing keys. C-g or
+Escape cancels without changing the source selection; clicking elsewhere
+also dismisses the menu. C-x C-c closes an active template prompt.
+
+An active region wraps the selected text, keeping its contents and existing
+indentation. Neighboring words stay outside the block. An endpoint at the
+beginning of a row excludes that next row.
+Without a region, insertion creates an empty block at point, keeping markers
+on separate rows and preserving surrounding text. Whitespace-only rows are
+replaced with the empty block. The caret lands in its body; =s= and =E=
+instead leave it after the opening marker's space to enter a language or
+export format. Insertion is one undoable edit and restores Write focus.
+
+Use *Org -> Insert structure template* or =org-insert-structure-template= in
+the palette for the same menu. The command is restricted to Org Write;
+Python documents, Read, configuration and other input fields are protected.
+Rebind the command or define a ready-made block in =init.py=:
+
+#+begin_src python
+app.bind("Ctrl+C, Ctrl+,", "org-insert-structure-template")
+
+@app.command("insert-python-block", title="Insert Python source block")
+def insert_python_block(app):
+    app.insert_structure_template("src python")
+
+app.bind("Ctrl+Alt+P", "insert-python-block")
+#+end_src
+
+The keys and custom-name workflow follow Org's structure-template command:
+https://orgmode.org/manual/Structure-Templates.html.
+This adds block insertion; existing Read rendering and code execution rules
+are unchanged. Merely inserting a source block does not execute it.
 
 ** Element navigation, sentence killing, and recentering
 
@@ -522,7 +635,12 @@ config reloads, and theme changes; safe mode skips them. Your existing
 
 In Python configuration, Live Python input, TOML, and QSS editors, Tab inserts
 four spaces. Tab indents selected lines; Shift-Tab removes one indentation
-level. Each action is undoable. Configure these policies in =init.py=:
+level. Each action is undoable. In Python files, Python configuration, and
+Live Python input, Enter (including keypad Enter) and C-j copy the leading
+spaces/tabs before point onto the new line, placing the caret after them.
+Existing indentation is preserved regardless of the configured Tab width;
+a colon does not automatically add another level. Replacing a region uses
+the indentation at its start. Configure Tab policies in =init.py=:
 
 #+begin_src python
 app.configure_tabs("python", width=4, insert_spaces=True)
@@ -622,6 +740,38 @@ Safe mode uses the defaults. =org.directive= and =org.table= theme colors
 can override the muted #+TITLE tone used for directives and source tables;
 source-code bodies retain their syntax highlighting.
 
+Indentation guides are enabled by default in Org/Python Write, Python/QSS/TOML
+configuration editors, and Live Python input. Faint vertical lines follow each
+language's configured Tab width, including existing spaces and tabs. Empty rows
+within an indented block continue the shared indentation of their neighbors.
+Guides stop at the final source row and stay off wrapped continuation text.
+Formatted Read, completion fields and console output have no guides.
+
+Use *View -> Toggle indentation guides* or the palette command
+=view-toggle-indent-guides=. The choice is saved with the other view preferences
+and survives restarts. Override it in =init.py=:
+
+#+begin_src python
+app.set_indent_guides(False)
+# Optional color or hotkey:
+app.theme.set("editor.indent_guide_color", "#353535")
+app.bind("Ctrl+Alt+I", "view-toggle-indent-guides")
+# Guides follow this policy in existing and future Python editors:
+app.configure_tabs("python", width=4, insert_spaces=True)
+#+end_src
+
+Or set these options in =~/.orgmachine/theme.toml=:
+
+#+begin_src toml
+[editor]
+indent_guides = true
+indent_guide_color = "#353535"
+#+end_src
+
+Explicit TOML/Python settings take precedence after configuration reload.
+Safe mode uses the defaults. Older themes without a guide color use their
+=colors.border= color.
+
 In multiline editors, placing point on or just after a paired (), [], or {}
 delimiter highlights both characters. Nesting and Unicode offsets are handled;
 Python/QSS/TOML strings and comments are excluded from code-editor matching.
@@ -636,6 +786,7 @@ Scrolling preserves the source caret and region.
 Open =.py= files with Find file, Browse, Python file links, or a file argument
 on launch. Find file lists both =.org= and =.py= files. Python documents open
 in Write mode with Python syntax highlighting, four-space Tab/Shift-Tab,
+Enter/C-j indentation matching,
 code-aware delimiter matching and the shared text editing shortcuts.
 =app.configure_tabs("python", ...)= applies to the main Python editor too.
 
@@ -685,6 +836,46 @@ in the path field. Automatic delimiter pairing is disabled for literal paths.
 
 #+caption: Footer path completion
 [[file:screenshots/find-file.png]]
+
+** Read tables and horizontal rules
+
+In Read, table rows above the first separator row (such as =|---+---|=)
+receive a shaded header background. Multiple header rows are supported.
+Tables without a separator retain their ordinary cell background; later
+separators do not start new headers.
+
+A line consisting of five or more hyphens, such as =-----=, renders as a
+thin horizontal line across the Read editor. Its dash text remains in Write.
+Literal source blocks and Python documents keep their original text.
+
+To customize these colors in =init.py=:
+#+begin_src python
+app.theme.set("reading.table_header_background", "#2a2a2a")
+app.theme.set("reading.rule_color", "#353535")
+#+end_src
+
+The corresponding =theme.toml= keys are =table_header_background= and
+=rule_color= under =[reading]=. Custom themes without these keys fall back
+to =colors.panel= for the header and =colors.border= for the line.
+
+** Description lists
+
+Org uses =- term :: description= for description-list items. Write highlights
+terms in bold and a theme color, with a dimmed =::= separator. Read displays
+recognized description terms inline in bold, followed by their descriptions.
+Nested items, checkboxes and Unicode terms are supported. Inline links/code/
+emphasis retain their styles; comments remain muted and literal source/example
+blocks keep their own highlighting.
+
+To customize the two colors in =init.py=:
+#+begin_src python
+app.theme.set("org.description_term", "#e6db74")
+app.theme.set("org.description_separator", "#929282")
+#+end_src
+
+The same keys are =description_term= and =description_separator= under
+=[org]= in =theme.toml=. Monokai uses yellow terms; Paper uses green terms.
+Themes without these keys fall back to =org.heading= and =colors.muted=.
 
 ** Comment a line or region
 
@@ -769,6 +960,41 @@ The optional =[syntax]= TOML section configures =foreground=, =keyword=,
 semantic Org styles. These values apply to source code and config/console
 highlighting. Without them, the previous semantic-color fallbacks apply.
 
+Python highlighting also supports =function=, =class=, =decorator=,
+=namespace=, =builtin=, =self= (including =cls=), =constant=, =operator=,
+=punctuation=, =docstring=, =escape= and =interpolation= in =[syntax]=.
+Paper and Monokai provide defaults for these categories in Python files,
+Python Read, configuration, Live Python and Python Org source blocks.
+Docstrings are italic. These specific keys apply only to Python; QSS/TOML
+and other source languages retain the broad categories above.
+
+For example, add to your configuration =theme.toml= and reload:
+
+#+begin_src toml
+[syntax]
+function = "#a6e22e"
+class = "#66d9ef"
+decorator = "#fd971f"
+builtin = "#66d9ef"
+escape = "#ae81ff"
+#+end_src
+
+Or set a value in =init.py=:
+
+#+begin_src python
+app.theme.set("syntax.builtin", "#66d9ef")
+#+end_src
+
+Specific colors take precedence. If absent, functions/classes/decorators/
+modules inherit =syntax.name=, docstrings/escapes/interpolation inherit
+=syntax.string=, and keyword constants inherit =syntax.keyword=.
+Built-ins/operators/punctuation inherit =syntax.foreground=; =self= and
+=cls= inherit =syntax.builtin= first. Missing broad settings use the Org/UI
+fallback colors as before. Existing custom themes do not need new keys.
+Pygments recognizes syntax tokens rather than resolving Python types:
+ordinary variable names and arbitrary function calls retain foreground
+color. Highlighting never runs the code.
+
 Choose *Customize → Edit Org theme values*:
 
 #+begin_src toml
@@ -820,9 +1046,9 @@ Prose is edited in the source pane. The formatted pane supports
 reading, folding, and task controls; direct editing of hidden markup
 is future work.
 
-There is one open document at a time. No agenda, capture, image
+There is no agenda, capture, image
 rendering, Babel execution, table formulas, terminal, plugin
-installer, autosave, file watching, or multi-buffer management
+installer, autosave, file watching, or session restoration
 yet. Internal ID links and advanced Org semantics are not
 resolved. Unknown structures appear verbatim in the preview and remain
 intact in the file. Only UTF-8 input is supported.
@@ -848,7 +1074,7 @@ After installing dependencies, run from this folder:
 .venv/bin/python -m unittest discover -s tests -v
 #+end_src
 
-On Windows substitute =.venv\Scripts\python.exe=. The 218 tests cover
+On Windows substitute =.venv\Scripts\python.exe=. The regression tests cover
 byte preservation, CRLF/BOM, Unicode ranges, incremental parsing, disk
 conflicts, preview editing/undo, task/fold controls, command reloads
 and overrides, renderer replacement, themes, the live console, and
@@ -874,6 +1100,10 @@ An offscreen startup screenshot can be generated on Linux with:
 QT_QPA_PLATFORM=offscreen .venv/bin/python -m orgmachine --safe-mode --screenshot preview.png
 #+end_src
 
+=buffers.py= owns independent file views, tab lifecycle and the Ctrl-held
+recent-file switcher. =app.document=, =app.editor= and =app.preview= always
+refer to the active buffer; Python callbacks should look them up when invoked
+rather than retain an editor reference across file switches.
 =core.py= owns registries and file I/O; =parser.py= adapts the Tree-sitter
 tree into source-spanned elements; =render.py= renders Qt rich text;
 =editor.py= handles source highlighting and heading keys; =text_widgets.py=

@@ -289,7 +289,12 @@ class Editing(QObject):
         return QKeySequence(event.keyCombination()).toString()
 
     def eventFilter(self, widget, event):
+        if hasattr(self.app, "buffers") and self.app.buffers.switcher.filter_event(widget, event):
+            return True
         kind = event.type()
+        if kind in (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride, QEvent.Type.MouseButtonPress):
+            if self.owns(widget) and self.app.structure_menu.filter_event(widget, event):
+                return True
         if self.search:
             if kind == QEvent.Type.Resize and widget is self.search.bar.parentWidget():
                 self.search.place()
@@ -302,6 +307,7 @@ class Editing(QObject):
         if not eligible and not self.owns(widget):
             return False
         if kind in (QEvent.Type.MouseButtonPress, QEvent.Type.FocusOut):
+            self.app.editor.org_completion = None
             self.prefix = None
             self.prefix_widget = None
             self.recenter_state = None
@@ -314,6 +320,8 @@ class Editing(QObject):
         if event.key() in (Qt.Key.Key_Control, Qt.Key.Key_Shift, Qt.Key.Key_Alt, Qt.Key.Key_Meta, Qt.Key.Key_AltGr):
             return False
         key = self.binding_key(event)
+        if kind == QEvent.Type.KeyPress and self.app.bindings.get(key) != "org-complete":
+            self.app.editor.org_completion = None
         # Close prefixes must work on dialog buttons and other non-text controls.
         if not eligible and not (self.prefix is not None or key in ("Ctrl+X", "Ctrl+Z")):
             return False
@@ -675,8 +683,8 @@ class Editing(QObject):
 
     def newline(self, widget):
         if not isinstance(widget, QLineEdit):
-            source = Text(widget)
-            source.replace(*source.selection,"\n")
+            from .tabs import newline
+            newline(widget)
             self.marks.pop(widget, None)
 
     def transpose(self, widget):

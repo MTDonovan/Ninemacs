@@ -27,6 +27,7 @@ class BlockTextEdit(QPlainTextEdit):
         super().__init__(*args, **kwargs)
         # Reserve viewport space below the final line in every editor.
         self.setCenterOnScroll(True)
+        self.indent_guides = False
         self.line_numbers = True
         self.gutter = LineNumberArea(self)
         self.blockCountChanged.connect(self.update_gutter_width)
@@ -48,6 +49,12 @@ class BlockTextEdit(QPlainTextEdit):
     def keyPressEvent(self, event):
         if getattr(self, "editor_language", None) in ("python", "qss", "toml") and not self.isReadOnly():
             modifiers = event.modifiers()
+            if (self.editor_language == "python"
+                    and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+                    and modifiers in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.KeypadModifier)):
+                from .tabs import newline
+                newline(self)
+                return
             if event.key() == Qt.Key.Key_Tab and modifiers == Qt.KeyboardModifier.NoModifier:
                 from .tabs import indent
                 indent(self)
@@ -68,6 +75,10 @@ class BlockTextEdit(QPlainTextEdit):
     def set_line_numbers(self, visible):
         self.line_numbers = bool(visible)
         self.update_gutter_width()
+
+    def set_indent_guides(self, visible):
+        self.indent_guides = bool(visible)
+        self.viewport().update()
 
     def update_gutter(self, rect, dy):
         if dy:
@@ -188,6 +199,8 @@ class BlockTextEdit(QPlainTextEdit):
 
     def paintEvent(self, event):
         super().paintEvent(event)
+        from .indent_guides import paint_guides
+        paint_guides(self, event)
         if not self.block_cursor or self.isReadOnly():
             return
         rect = self.block_cursor_rect()

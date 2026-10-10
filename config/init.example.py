@@ -38,6 +38,10 @@ app.bind("Ctrl+Alt+D", "insert-today")
 # app.configure_tabs("org", width=2, insert_spaces=True)
 # Use insert_spaces=False for literal tabs in a code editor.
 
+# Indentation guides follow each language's Tab width.
+# app.set_indent_guides(False)
+# app.theme.set("editor.indent_guide_color", "#353535")
+
 # Split configuration into scripts relative to this configuration directory.
 # The scripts can use app directly; no imports or __init__.py are required.
 # app.load_script("scripts/hotkeys.py")

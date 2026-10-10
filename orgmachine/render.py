@@ -2,6 +2,7 @@
 import html
 import re
 import json
+from dataclasses import replace
 from pygments import highlight
 from pygments.lexers import get_lexer_by_name
 from pygments.formatters import HtmlFormatter
@@ -126,7 +127,7 @@ class Renderer:
                 return "<h1>" + esc(m[1]) + "</h1>"
             m = re.match(r"#\+AUTHOR:\s*(.*)", text, re.I)
             if m:
-                return '<p class="muted">' + esc(m[1]) + " · A plain text workspace</p>"
+                return '<p class="muted">' + esc(m[1]) + "</p>"
             return '<pre class="muted">' + esc(text) + "</pre>"
         if kind == "planning":
             return '<p class="muted">' + esc(e.text.strip()) + "</p>"
@@ -146,13 +147,29 @@ class Renderer:
                 checked = "X" in checkbox.text.upper()
                 tick = f'<a href="orgmachine:check:{e.line}">{"☑" if checked else "☐"}</a> '
             return "<li>" + tick + self.render_children(children, inline_first=True) + "</li>"
+        if kind == "item_tag":
+            separator = e.text.rfind("::")
+            term = replace(e, end=e.start + separator, text=e.text[:separator])
+            color = self.app.theme.get("org.description_term", self.app.theme.get("org.heading"))
+            punctuation = self.app.theme.get("org.description_separator", self.app.theme.get("colors.muted"))
+            return f'<b style="color:{color}">' + self.inline(term).rstrip() + f'</b> <span style="color:{punctuation}">::</span> '
         if kind == "indent":
             return "".join(self.render(c) for c in e.children if c.kind != "whitespace")
         if kind == "org_table":
-            return '<table cellspacing="0" cellpadding="9" border="1">' + self.children(e) + "</table>"
+            first_rule = next((i for i, row in enumerate(e.children)
+                               if any(c.kind == "table_rule" for c in row.children)), -1)
+            rows = [self.render(replace(row, attrs={**row.attrs, "reading_header": i < first_rule}))
+                    if row.kind == "table_row" else self.render(row)
+                    for i, row in enumerate(e.children)]
+            return '<table cellspacing="0" cellpadding="9" border="1">' + "".join(rows) + "</table>"
         if kind == "table_row":
             cells = [c for c in e.children if c.kind == "table_cell"]
-            return "<tr>" + "".join("<td>" + self.inline(c).strip() + "</td>" for c in cells) + "</tr>" if cells else ""
+            background = self.app.theme.get("reading.table_header_background", self.app.theme.get("colors.panel"))
+            attributes = f' bgcolor="{background}"' if e.attrs.get("reading_header") else ""
+            return "<tr>" + "".join(f"<td{attributes}>" + self.inline(c).strip() + "</td>" for c in cells) + "</tr>" if cells else ""
+        if kind == "horizontal_rule":
+            color = self.app.theme.get("reading.rule_color", self.app.theme.get("colors.border"))
+            return self.marker(e.line) + f'<hr width="100%" style="background-color:{color};">'
         if kind == "src_block":
             language = next((c.text for c in e.children if c.kind == "language"), "text")
             body_element = next((c for c in e.children if c.kind == "src_block_body"), e)

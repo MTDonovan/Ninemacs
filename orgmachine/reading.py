@@ -26,17 +26,21 @@ class NumberedBrowser(QTextBrowser):
         mapping, numbers, seen = [], {}, set()
         block = self.document().begin()
         while block.isValid():
+            # Empty horizontal-rule blocks retain anchors in their block char
+            # format rather than a text fragment.
+            anchors = [(name, block.position()) for name in block.charFormat().anchorNames()]
             it = block.begin()
             while not it.atEnd():
                 fragment = it.fragment()
-                for name in fragment.charFormat().anchorNames():
-                    if name.startswith("source-") and name[7:].isdigit():
-                        line = int(name[7:])
-                        if line not in seen:
-                            mapping.append((line, fragment.position()))
-                            numbers.setdefault(block.blockNumber(), line + 1)
-                            seen.add(line)
+                anchors.extend((name, fragment.position()) for name in fragment.charFormat().anchorNames())
                 it += 1
+            for name, position in anchors:
+                if name.startswith("source-") and name[7:].isdigit():
+                    line = int(name[7:])
+                    if line not in seen:
+                        mapping.append((line, position))
+                        numbers.setdefault(block.blockNumber(), line + 1)
+                        seen.add(line)
             block = block.next()
         self.source_map = sorted(mapping)
         self.block_numbers = numbers
@@ -126,9 +130,13 @@ class ScrollSync(QObject):
         return False
 
     def schedule(self, *_):
+        if self is not self.app.scroll_sync:
+            return
         self.timer.start(0)
 
     def refresh(self):
+        if self is not self.app.scroll_sync:
+            return
         editor, reading = self.app.editor, self.app.preview
         source_max, read_max = editor.verticalScrollBar().maximum(), reading.verticalScrollBar().maximum()
         points = [(0, 0)]
@@ -152,7 +160,7 @@ class ScrollSync(QObject):
         self.scrolled(self.last_source, self.last_source.verticalScrollBar().value())
 
     def scrolled(self, widget, value):
-        if self.busy or self.app.mode != "split":
+        if self is not self.app.scroll_sync or self.busy or self.app.mode != "split":
             return
         self.last_source = widget
         if len(self.points) < 2:

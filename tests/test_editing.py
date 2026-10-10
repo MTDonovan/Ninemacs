@@ -31,6 +31,8 @@ class EditingTests(unittest.TestCase):
         self.qt.processEvents()
 
     def tearDown(self):
+        for buffer in self.app.buffers.items:
+            buffer.document.saved_text = buffer.editor.toPlainText()
         if self.app.editing.search:
             self.app.editing.search.finish(cancel=True)
         if hasattr(self.app, "console"):
@@ -138,7 +140,13 @@ class EditingTests(unittest.TestCase):
         self.app.highlighter.rebuild()
         self.assertFalse(self.app.timer.isActive())
         QTest.keyClicks(self.app.editor,"x")
-        QTest.qWait(160)
+        self.assertIn("x", self.app.editor.toPlainText())
+        # Wait for the actual debounced render, allowing slow CI/Windows
+        # event queues without weakening the no-restart assertion below.
+        for _ in range(100):
+            if "x" in self.app.preview.toPlainText():
+                break
+            QTest.qWait(20)
         self.assertIn("x",self.app.preview.toPlainText())
         self.assertFalse(self.app.timer.isActive())
 
@@ -185,10 +193,10 @@ class EditingTests(unittest.TestCase):
         self.assertEqual(w.toPlainText(),"CAFÉ ")
 
     def test_document_save_prefix_and_prefix_cancel(self):
-        w = self.app.editor
         path = Path(self.temp.name)/"saved.org"
         path.write_text("* Old\n", encoding="utf-8")
         self.app.open_document(path,check_unsaved=False)
+        w = self.app.editor
         w.insertPlainText("* New\n")
         self.key(w,Qt.Key.Key_X)
         self.key(w,Qt.Key.Key_G)

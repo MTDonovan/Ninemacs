@@ -25,6 +25,8 @@ class WorkflowTests(unittest.TestCase):
         self.dialogs=[]
 
     def tearDown(self):
+        for buffer in self.app.buffers.items:
+            buffer.document.saved_text = buffer.editor.toPlainText()
         for d in self.dialogs:
             if isinstance(d,ConfigDialog):d.document.saved_text=d.editor.toPlainText()
             d.reject();d.deleteLater()

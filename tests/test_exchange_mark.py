@@ -52,7 +52,12 @@ class ExchangeMarkTests(unittest.TestCase):
 
     def reset(self, widget, text="A🐈 café tail", position=2):
         self.app.editing.clear_mark(widget)
-        if isinstance(widget, QLineEdit):
+        if widget in (self.app.editor, self.app.preview):
+            # Load through the app so its source, parser and preview agree.
+            # Direct setPlainText on the source leaves the 100-ms refresh
+            # pending, which can reset Read's selection during slow keys.
+            self.app.set_buffer(text)
+        elif isinstance(widget, QLineEdit):
             widget.setText(text)
         else:
             widget.setPlainText(text)
@@ -136,6 +141,29 @@ class ExchangeMarkTests(unittest.TestCase):
             self.exchange(widget)
             self.assertEqual((source.anchor, source.position), (6, 1))
             self.assertEqual(source.value, "A🐈 café tail")
+
+    def test_read_only_exchange_with_keys_slower_than_preview_refresh(self):
+        widget = self.app.preview
+        self.app.set_mode("read")
+        self.reset(widget)
+        self.assertFalse(self.app.timer.isActive())
+        self.assertTrue(widget.isReadOnly())
+        source = Text(widget)
+        source.select(7, 1)
+        def slow_key(key):
+            self.key(widget, key)
+            QTest.qWait(self.app.timer.interval() + 20)
+        slow_key(Qt.Key.Key_X)
+        slow_key(Qt.Key.Key_X)
+        self.assertEqual((source.anchor, source.position), (1, 7))
+        slow_key(Qt.Key.Key_G)
+        slow_key(Qt.Key.Key_B)
+        slow_key(Qt.Key.Key_X)
+        slow_key(Qt.Key.Key_X)
+        self.assertEqual((source.anchor, source.position), (6, 1))
+        self.assertEqual(source.value, "A🐈 café tail")
+        self.assertEqual(self.app.document.text, source.value)
+        self.assertFalse(widget.document().isUndoAvailable())
 
     def test_saved_mark_tracks_insert_delete_and_undo_in_multiline_and_line_fields(self):
         for widget in self.fields():

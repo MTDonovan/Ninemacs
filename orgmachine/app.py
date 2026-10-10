@@ -12,12 +12,12 @@ import json
 from shiboken6 import isValid
 
 from PySide6.QtCore import Qt, QTimer, QUrl, QRectF, QSize
-from PySide6.QtGui import QAction, QFont, QKeySequence, QShortcut, QDesktopServices, QTextCursor, QIcon, QPixmap, QPainter, QPen, QColor
+from PySide6.QtGui import QAction, QFont, QFontMetricsF, QKeySequence, QShortcut, QDesktopServices, QTextCursor, QIcon, QPixmap, QPainter, QPen, QColor
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QButtonGroup, QSplitter, QTreeWidget, QTreeWidgetItem,
     QTextBrowser, QFileDialog, QMessageBox, QDialog, QLineEdit, QListWidget,
-    QListWidgetItem, QPlainTextEdit, QDialogButtonBox,
+    QListWidgetItem, QPlainTextEdit, QTextEdit, QDialogButtonBox, QTabBar, QStackedWidget,
 )
 from .core import Commands, Registry, Hooks, Document
 from .parser import OrgParser
@@ -32,6 +32,7 @@ from .highlighting import PythonHighlighter
 from .config_dialog import ConfigDialog
 from .reading import NumberedBrowser, ScrollSync
 from .find_file import FindFile
+from .structure_templates import StructureTemplates
 
 
 class Palette(QDialog):
@@ -149,6 +150,8 @@ class OrgMachine(QMainWindow):
                 if isinstance(preferences, dict):
                     if isinstance(preferences.get("line_numbers"), bool):
                         self.view_preferences["line_numbers"] = preferences["line_numbers"]
+                    if isinstance(preferences.get("indent_guides"), bool):
+                        self.view_preferences["indent_guides"] = preferences["indent_guides"]
                     if isinstance(preferences.get("theme"), str):
                         self.view_preferences["theme"] = preferences["theme"]
             except (OSError, ValueError):
@@ -160,6 +163,7 @@ class OrgMachine(QMainWindow):
         except (OSError, ValueError, TypeError):
             self.theme.load("paper")
         self.line_numbers = self.view_preferences.get("line_numbers", True)
+        self.indent_guides = self.view_preferences.get("indent_guides", True)
         self.appearance = {}
         self.tab_settings = {language: {"width": 2 if language == "org" else 4, "insert_spaces": True}
                              for language in ("org", "python", "qss", "toml")}
@@ -187,6 +191,8 @@ class OrgMachine(QMainWindow):
         self.timer.timeout.connect(self.refresh_document)
         self.editor.textChanged.connect(self.on_text_changed)
         self.editor.cursorPositionChanged.connect(self.update_status)
+        from .buffers import Buffers
+        self.buffers = Buffers(self)
         self.install_builtins()
         self.base_commands = self.commands.items.copy()
         self.base_services = self.services.items.copy()
@@ -323,8 +329,21 @@ class OrgMachine(QMainWindow):
         self.splitter.addWidget(self.editor)
         self.splitter.addWidget(self.preview)
         self.splitter.setSizes([470, 580])
-        right.addWidget(self.splitter, 1)
+        self.tab_bar = QTabBar()
+        self.tab_bar.setObjectName("fileTabs")
+        self.tab_bar.setExpanding(False)
+        # Buffers supplies plain close buttons instead of native boxed icons.
+        self.tab_bar.setTabsClosable(False)
+        self.tab_bar.setUsesScrollButtons(True)
+        self.tab_bar.setElideMode(Qt.TextElideMode.ElideMiddle)
+        self.tab_bar.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        right.addWidget(self.tab_bar)
+        self.buffer_stack = QStackedWidget()
+        self.buffer_stack.addWidget(self.splitter)
+        right.addWidget(self.buffer_stack, 1)
         self.file_finder = FindFile(self)
+        self.structure_menu = StructureTemplates(self)
+        right.addWidget(self.structure_menu)
         right.addWidget(self.file_finder)
         outer.addWidget(main, 1)
         self.setCentralWidget(center)
@@ -332,9 +351,9 @@ class OrgMachine(QMainWindow):
         self.statusBar().setSizeGripEnabled(False)
         self.statusBar().addPermanentWidget(self.cursor_status)
         for title, entries in (
-            ("File", [("New", "file-new"), ("Find file…", "file-open"), ("Browse…", "file-open-dialog"), ("Save", "file-save"), ("Save as…", "file-save-as")]),
-            ("View", [("Toggle sidebar", "view-toggle-sidebar"), ("Toggle line numbers", "view-toggle-line-numbers"), ("Write", "view-source"), ("Split", "view-split"), ("Read", "view-read")]),
-            ("Org", [("Fill paragraph", "org-fill-paragraph"), ("Insert heading or list item", "org-meta-return"), ("Insert TODO heading or checkbox", "org-insert-todo-heading"), ("Next heading", "org-next-heading"), ("Previous heading", "org-previous-heading"), ("Cycle TODO", "org-todo"), ("Toggle checkbox", "org-check"), ("Fold subtree", "org-fold"), ("Expand all", "org-unfold-all")]),
+            ("File", [("New", "file-new"), ("Find file…", "file-open"), ("Browse…", "file-open-dialog"), ("Save", "file-save"), ("Save as…", "file-save-as"), ("Close tab", "buffer-close")]),
+            ("View", [("Toggle sidebar", "view-toggle-sidebar"), ("Toggle line numbers", "view-toggle-line-numbers"), ("Toggle indentation guides", "view-toggle-indent-guides"), ("Write", "view-source"), ("Split", "view-split"), ("Read", "view-read")]),
+            ("Org", [("Insert structure template…", "org-insert-structure-template"), ("Fill paragraph", "org-fill-paragraph"), ("Insert heading or list item", "org-meta-return"), ("Insert TODO heading or checkbox", "org-insert-todo-heading"), ("Next heading", "org-next-heading"), ("Previous heading", "org-previous-heading"), ("Cycle TODO", "org-todo"), ("Toggle checkbox", "org-check"), ("Fold subtree", "org-fold"), ("Expand all", "org-unfold-all")]),
             ("Customize", [("Command palette", "command-palette"), ("Live Python", "python-console"), ("Font && sizes", "appearance-fonts"), ("Edit Python configuration", "config-edit"), ("Edit widget QSS", "qss-edit"), ("Edit Org theme values", "theme-edit"), ("Reload configuration", "config-reload"), ("Switch theme", "theme-toggle")]),
         ):
             menu = self.menuBar().addMenu(title)
@@ -348,6 +367,10 @@ class OrgMachine(QMainWindow):
             ("context-close", "Close dialog or application", lambda a: a.close_context()),
             ("exchange-point-and-mark", "Exchange point and mark", lambda a: a.editing.exchange_point_and_mark()),
             ("file-new", "New Org document", lambda a: a.new_document()),
+            ("buffer-close", "Close current tab", lambda a: a.buffers.close()),
+            ("kill-buffer", "Kill buffer…", lambda a: a.buffers.kill()),
+            ("buffer-next-recent", "Switch to recent tab", lambda a: a.buffers.switcher.start(1)),
+            ("buffer-previous-recent", "Switch backward through recent tabs", lambda a: a.buffers.switcher.start(-1)),
             ("file-open", "Find an Org or Python file", lambda a: a.file_finder.start()),
             ("file-open-dialog", "Browse for an Org file", lambda a: a.open_dialog()),
             ("window-minimize", "Minimize application", lambda a: a.showMinimized()),
@@ -356,13 +379,16 @@ class OrgMachine(QMainWindow):
             ("command-palette", "Open command palette", lambda a: Palette(a).exec()),
             ("python-console", "Open live Python console", lambda a: a.show_console()),
             ("org-fill-paragraph", "Fill Org paragraph", lambda a: a.fill_paragraph()),
+            ("org-complete", "Complete Org syntax or buffer word", lambda a: a.complete_org()),
             ("org-meta-return", "Insert Org heading or list item", lambda a: a.meta_return()),
             ("org-insert-todo-heading", "Insert TODO heading or checkbox", lambda a: a.meta_return(todo=True)),
+            ("org-insert-structure-template", "Insert Org structure template", lambda a: a.insert_structure_template()),
             ("org-move-item-up", "Move list item up", lambda a: a.move_list_item(-1)),
             ("org-move-item-down", "Move list item down", lambda a: a.move_list_item(1)),
             ("org-update-checkbox-counts", "Update checkbox counters", lambda a: a.update_checkbox_counts()),
             ("view-toggle-sidebar", "Toggle sidebar", lambda a: a.toggle_sidebar()),
             ("view-toggle-line-numbers", "Toggle line numbers", lambda a: a.set_line_numbers(not a.line_numbers, persist=True)),
+            ("view-toggle-indent-guides", "Toggle indentation guides", lambda a: a.set_indent_guides(not a.indent_guides, persist=True)),
             ("org-next-heading", "Next heading", lambda a: a.goto_heading(1)),
             ("org-previous-heading", "Previous heading", lambda a: a.goto_heading(-1)),
             ("org-todo", "Cycle TODO state", lambda a: a.cycle_todo()),
@@ -385,6 +411,11 @@ class OrgMachine(QMainWindow):
         for key, name in {
             "Ctrl+X, N":"file-new", "Ctrl+X, Ctrl+F":"file-open", "Ctrl+X, Ctrl+S":"file-save", "Ctrl+X, Ctrl+W":"file-save-as",
             "Ctrl+C, Ctrl+C":"org-check", "Ctrl+X, Ctrl+C":"context-close",
+            "Ctrl+C, Ctrl+,":"org-insert-structure-template",
+            "Alt+/":"org-complete",
+            "Ctrl+Tab":"buffer-next-recent", "Ctrl+Shift+Tab":"buffer-previous-recent",
+            "Ctrl+F4":"buffer-close",
+            "Ctrl+X, K":"kill-buffer",
             "Ctrl+X, Ctrl+X":"exchange-point-and-mark",
             "Alt+X":"command-palette", "Ctrl+Shift+P":"command-palette", "Ctrl+Down":"org-next-heading",
             "Ctrl+Up":"org-previous-heading", "Ctrl+Alt+T":"org-todo", "Ctrl+Alt+X":"org-check",
@@ -465,6 +496,7 @@ class OrgMachine(QMainWindow):
 
     def apply_theme(self):
         self.line_numbers = bool(self.theme.get("editor.line_numbers", self.view_preferences.get("line_numbers", True)))
+        self.indent_guides = bool(self.theme.get("editor.indent_guides", self.view_preferences.get("indent_guides", True)))
         path = self.config_dir / "custom.qss"
         custom = path.read_text(encoding="utf-8") if path.exists() and not self.safe_mode else ""
         ui_font = self.area_font("interface")
@@ -509,6 +541,8 @@ class OrgMachine(QMainWindow):
         widget.setStyleSheet(f"QPlainTextEdit {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; {color} }}")
         if hasattr(widget, "set_line_numbers"):
             widget.set_line_numbers(self.line_numbers)
+        if hasattr(widget, "set_indent_guides"):
+            widget.set_indent_guides(self.indent_guides and getattr(widget, "editor_language", None) in self.tab_settings)
         if hasattr(widget, "match_delimiters"):
             widget.match_delimiters()
             widget.gutter.update()
@@ -542,12 +576,25 @@ class OrgMachine(QMainWindow):
         for widget in self.findChildren(QPlainTextEdit):
             self.style_tabs(widget)
 
+    def set_indent_guides(self, visible, *, persist=False):
+        visible = bool(visible)
+        if persist and not self.safe_mode:
+            preferences = {**self.view_preferences, "indent_guides": visible}
+            save_preferences(self.config_dir / "view.json", preferences)
+            self.view_preferences = preferences
+        self.indent_guides = visible
+        self.theme.set("editor.indent_guides", visible)
+        for widget in self.findChildren(QPlainTextEdit):
+            if hasattr(widget, "set_indent_guides"):
+                widget.set_indent_guides(visible and getattr(widget, "editor_language", None) in self.tab_settings)
+
     def style_tabs(self, widget):
         settings = self.tab_settings.get(getattr(widget, "editor_language", None))
         if settings:
             widget.tab_width = settings["width"]
             widget.insert_spaces = settings["insert_spaces"]
-            widget.setTabStopDistance(widget.fontMetrics().horizontalAdvance(" ") * widget.tab_width)
+            widget.setTabStopDistance(QFontMetricsF(widget.font()).horizontalAdvance(" ") * widget.tab_width)
+            widget.viewport().update()
 
     def select_theme(self, name):
         previous = self.theme.snapshot()
@@ -578,6 +625,10 @@ class OrgMachine(QMainWindow):
         self.console.input.setFocus()
 
     def close_context(self):
+        active = QApplication.activeWindow()
+        if self.structure_menu.active and not (isinstance(active, QDialog) and active.isVisible() and self.editing.owns(active)):
+            self.structure_menu.dismiss()
+            return
         dialog = QApplication.activeModalWidget()
         if not dialog or not self.editing.owns(dialog):
             active = QApplication.activeWindow()
@@ -590,7 +641,7 @@ class OrgMachine(QMainWindow):
     def confirm_unsaved(self):
         if not self.document.dirty:
             return True
-        answer = QMessageBox.question(self, "Unsaved document", "Save your changes before continuing?",
+        answer = QMessageBox.question(self, "Unsaved document", f"Save changes to {self.document.path or 'Untitled.org'} before closing?",
                                       QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel)
         if answer == QMessageBox.StandardButton.Cancel:
             return False
@@ -599,7 +650,7 @@ class OrgMachine(QMainWindow):
         return True
 
     def closeEvent(self, event):
-        event.accept() if self.confirm_unsaved() else event.ignore()
+        event.accept() if self.buffers.confirm_all() else event.ignore()
 
     def open_dialog(self):
         path, _ = QFileDialog.getOpenFileName(self, "Open document", str(self.document.path.resolve().parent if self.document.path else Path.home()), "Supported documents (*.org *.py);;Org documents (*.org);;Python files (*.py);;All files (*)")
@@ -607,8 +658,11 @@ class OrgMachine(QMainWindow):
             self.open_document(path)
 
     def open_document(self, path, check_unsaved=True, *, create=False):
-        if check_unsaved and not self.confirm_unsaved():
-            return False
+        """Open or select a buffer; keep check_unsaved for existing Python callers."""
+        existing = self.buffers.find(path)
+        if existing is not None:
+            self.buffers.activate(existing)
+            return True
         document = Document()
         path = Path(path)
         if create and not path.exists() and not path.is_symlink():
@@ -617,22 +671,21 @@ class OrgMachine(QMainWindow):
             document.path = path.resolve()
         else:
             document.load(path)
-        self.document = document
-        self.set_buffer(document.text)
+        self.buffers.add(document, document.text)
         if document.disk_bytes is None or self.editor.editor_language == "python":
             self.set_mode("source")
         self.hooks.run("document-opened", self)
         return True
 
     def new_document(self):
-        if not self.confirm_unsaved():
-            return
-        self.document = Document()
-        self.set_buffer("#+TITLE: Untitled\n\n* A new beginning\n")
+        self.buffers.add(Document(), "#+TITLE: Untitled\n\n* A new beginning\n")
         self.document.saved_text = ""
         self.update_status()
 
     def set_buffer(self, text):
+        self.editor.org_completion = None
+        if self.structure_menu.active:
+            self.structure_menu.dismiss(focus=False)
         self.timer.stop()
         self.editing.clear_mark(self.editor)
         self.folded.clear()
@@ -652,6 +705,10 @@ class OrgMachine(QMainWindow):
             if not path:
                 return False
         try:
+            existing = self.buffers.find(path)
+            if existing is not None and existing is not self.buffers.current:
+                self.message("That file is already open in another tab. Switch to it or choose a different name.")
+                return False
             self.hooks.run("before-save", self)
             self.document.text = self.editor.toPlainText()
             self.document.save(path)
@@ -664,6 +721,10 @@ class OrgMachine(QMainWindow):
             return False
 
     def on_text_changed(self):
+        sender = self.sender()
+        if isinstance(sender, OrgEditor) and sender is not self.editor:
+            self.buffers.changed(sender)
+            return
         text = self.editor.toPlainText()
         # Qt also emits textChanged for syntax-formatting updates. Do not let
         # rehighlight() continuously schedule another parse and render.
@@ -727,7 +788,7 @@ class OrgMachine(QMainWindow):
             if self.editor.editor_language == "python":
                 font = self.area_font("editor")
                 self.preview.setFont(font)
-                self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; }}")
+                self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; padding-left: 0px; }}")
                 self.preview.setTabStopDistance(self.editor.fontMetrics().horizontalAdvance(" ") * self.editor.tab_width)
                 self.preview.setPlainText(self.document.text)
                 self.read_python_highlighter.rebuild()
@@ -735,7 +796,7 @@ class OrgMachine(QMainWindow):
             else:
                 font = self.area_font("reading")
                 self.preview.setFont(font)
-                self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; }}")
+                self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; padding-left: 16px; }}")
                 self.preview.setHtml(Renderer(self).document(self.root))
                 self.preview.update_source_map(self.editor.blockCount())
             self.preview.update_scroll_padding()
@@ -957,6 +1018,10 @@ class OrgMachine(QMainWindow):
         from .org_actions import fill_paragraph
         fill_paragraph(self)
 
+    def complete_org(self):
+        from .completion import complete
+        complete(self)
+
     def meta_return(self, todo=False):
         if self.editor.editor_language == "python":
             if not todo:
@@ -965,6 +1030,21 @@ class OrgMachine(QMainWindow):
             return
         from .org_actions import meta_return
         meta_return(self, todo)
+
+    def insert_structure_template(self, block_type=None):
+        origin = self.editing.command_widget or QApplication.focusWidget()
+        if origin is not None and not origin.isVisible():
+            origin = None
+        if (self.editor.editor_language != "org" or self.editor.isReadOnly() or self.mode == "read"
+                or (origin is not None and (not self.editing.owns(origin) or isinstance(origin.window(), QDialog)
+                    or isinstance(origin, (QPlainTextEdit, QTextEdit, QLineEdit)) and origin is not self.editor))):
+            self.message("Structure templates are available in Org Write")
+            return
+        if block_type is None:
+            self.structure_menu.start()
+        else:
+            from .structure_templates import insert_template
+            insert_template(self, block_type)
 
     def update_sidebar_icon(self):
         # Draw a theme-colored panel icon without platform font dependencies.
@@ -987,6 +1067,8 @@ class OrgMachine(QMainWindow):
             self.editor.setFocus()
 
     def set_mode(self, mode):
+        if self.structure_menu.active:
+            self.structure_menu.dismiss(focus=False)
         self.mode = mode
         self.editor.setVisible(mode != "read")
         self.preview.setVisible(mode != "source")
@@ -1002,6 +1084,8 @@ class OrgMachine(QMainWindow):
             self.scroll_sync.schedule()
 
     def update_status(self):
+        if hasattr(self, "buffers"):
+            self.buffers.update_labels()
         name = self.document.path.name if self.document.path else "Untitled.org"
         label = name + ("  •" if self.document.dirty else "")
         self.setWindowTitle(label + " — Org Machine")

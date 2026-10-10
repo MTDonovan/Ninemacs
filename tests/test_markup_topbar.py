@@ -103,7 +103,8 @@ class MarkupTopbarTests(unittest.TestCase):
                     self.app.set_mode(mode); self.events()
                     bar = self.app.menuBar()
                     widget = self.app.preview if mode == "read" else self.app.editor
-                    self.assertEqual(widget.mapTo(self.app, QPoint(0, 0)).y(), bar.geometry().bottom() + 1)
+                    self.assertEqual(widget.mapTo(self.app, QPoint(0, 0)).y(),
+                                     self.app.tab_bar.mapTo(self.app, QPoint(0, self.app.tab_bar.height())).y())
                     controls = self.app.top_controls
                     last_menu = bar.actions()[-1]
                     self.assertGreaterEqual(controls.mapTo(bar, QPoint(0, 0)).x(), bar.actionGeometry(last_menu).right())

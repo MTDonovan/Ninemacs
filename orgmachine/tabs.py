@@ -1,7 +1,17 @@
-"""Undoable indentation for code fields with per-language tab policies."""
+"""Undoable indentation and newlines for code fields."""
 import re
 from PySide6.QtGui import QTextCursor
 from .editing import Text, utf16
+
+
+def newline(widget):
+    source = Text(widget)
+    start, end = source.selection
+    prefix = ""
+    if getattr(widget, "editor_language", None) == "python":
+        first = source.value.rfind("\n", 0, start) + 1
+        prefix = re.match(r"[ \t]*", source.value[first:start])[0]
+    source.replace(start, end, "\n" + prefix)
 
 
 def mapped(point, edits):

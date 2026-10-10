@@ -1,10 +1,17 @@
 QWidget { background: @background; color: @foreground; font-size: 13px; }
 QMainWindow, QDialog { background: @background; }
+QDialog#bufferSwitcher { border: 2px solid @accent; }
 QWidget#sidebar { background: @panel; border-right: 1px solid @border; }
 QLabel#brand { background: @panel; color: @accent; font-size: 24px; font-weight: bold; }
 QLabel#eyebrow { background: transparent; color: @muted; font-size: 11px; letter-spacing: 1px; }
 QLabel#subtitle { background: transparent; color: @muted; }
 QWidget#documentControls { background: transparent; }
+QTabBar#fileTabs { background: @panel; }
+QTabBar#fileTabs::tab { background: @panel; color: @muted; padding: 7px 12px; border-right: 1px solid @border; border-bottom: 2px solid transparent; }
+QTabBar#fileTabs::tab:selected { background: @background; color: @foreground; border-bottom-color: @accent; }
+QTabBar#fileTabs::tab:hover { background: @selection; }
+QToolButton#tabClose { background: transparent; border: none; padding: 0px 8px 0px 0px; color: @muted; font-size: 18px; }
+QToolButton#tabClose:hover, QToolButton#tabClose:pressed { background: transparent; color: @foreground; }
 QWidget#documentControls QPushButton { background: transparent; padding: 4px 8px; }
 QWidget#documentControls QPushButton:hover, QWidget#documentControls QPushButton:focus { border-color: @accent; }
 QWidget#documentControls QPushButton:checked { background: transparent; color: @accent; border-color: @accent; }
@@ -16,6 +23,8 @@ QPlainTextEdit#orgEditor, QTextBrowser#readingView { padding-left: 0px; padding-
 QPlainTextEdit#consoleOutput, QPlainTextEdit#consoleInput { background: @panel; }
 QFrame#isearch { background: @panel; border: 1px solid @accent; border-radius: 6px; }
 QFrame#isearch QLabel { background: transparent; }
+QFrame#structureTemplates { background: @panel; border-top: 1px solid @border; }
+QFrame#structureTemplates QLabel, QFrame#structureTemplates QFrame { background: transparent; }
 QPushButton { border: 1px solid @border; border-radius: 5px; padding: 7px 12px; background: @background; }
 QPushButton:hover { background: @selection; }
 QPushButton:checked { color: @background; background: @accent; border-color: @accent; }

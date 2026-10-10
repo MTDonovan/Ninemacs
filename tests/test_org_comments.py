@@ -29,6 +29,8 @@ class OrgCommentTests(unittest.TestCase):
         for _ in range(5): self.qt.processEvents()
 
     def tearDown(self):
+        for buffer in self.app.buffers.items:
+            buffer.document.saved_text = buffer.editor.toPlainText()
         self.app.document.saved_text = self.app.document.text
         self.app.close(); self.app.deleteLater(); self.events(); self.temp.cleanup()
 

@@ -168,6 +168,8 @@ class FindFile(QFrame):
         self.feedback.hide()
 
     def start(self):
+        if self.app.structure_menu.active:
+            self.app.structure_menu.dismiss(focus=False)
         if self.app.editing.search:
             self.app.editing.search.finish(focus=False)
         self.base = self.app.document.path.resolve().parent if self.app.document.path else Path.home()

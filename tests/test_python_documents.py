@@ -29,6 +29,8 @@ class PythonDocumentTests(unittest.TestCase):
         for _ in range(10): self.qt.processEvents()
 
     def tearDown(self):
+        for buffer in self.app.buffers.items:
+            buffer.document.saved_text = buffer.editor.toPlainText()
         self.app.document.saved_text = self.app.document.text
         self.app.close(); self.app.deleteLater(); self.events(); self.temp.cleanup()
 
@@ -113,7 +115,7 @@ class PythonDocumentTests(unittest.TestCase):
         self.assertEqual(self.app.editor.editor_language, "python")
         self.assertEqual(self.app.preview.toPlainText(), python.read_text(encoding="utf-8"))
         self.app.set_mode("read"); self.open(python)
-        self.assertEqual(self.app.mode, "source")
+        self.assertEqual(self.app.mode, "read")
 
     def test_org_list_heading_and_markup_keys_do_not_rewrite_python_literals(self):
         source = 'text = """\n* TODO Literal\n- [ ] [/] List\n  - [ ] Child\n"""\n'
@@ -190,6 +192,7 @@ class PythonDocumentTests(unittest.TestCase):
         self.assertEqual(self.app.document.path, path)
         org = self.file('copy.org', '* Copied\n')
         self.open(org)
+        target = self.directory / 'converted.py'
         with patch.object(QFileDialog, 'getSaveFileName', return_value=(str(target), '')):
             self.assertTrue(self.app.save_document(save_as=True))
         self.assertEqual(self.app.editor.editor_language, 'python')
@@ -225,14 +228,16 @@ class PythonDocumentTests(unittest.TestCase):
             self.app.handle_link(url)
         opened.assert_called_once_with(native)
 
-    def test_python_new_document_returns_to_org_and_unsaved_open_can_cancel(self):
+    def test_python_new_document_returns_to_org_and_preserves_dirty_tabs(self):
         self.open(self.file()); Text(self.app.editor).replace(0, 0, '# changed\n')
-        with patch.object(self.app, 'confirm_unsaved', return_value=False):
-            self.assertFalse(self.app.open_document(self.file('other.py')))
+        original = self.app.buffers.current
+        with patch.object(self.app, 'confirm_unsaved', return_value=False) as confirm:
+            self.assertTrue(self.app.open_document(self.file('other.py')))
             self.app.new_document()
-        self.assertEqual(self.app.document.path.name, 'script.py')
-        self.app.document.saved_text = self.app.document.text
-        self.app.new_document()
+            confirm.assert_not_called()
+        self.assertEqual(original.document.path.name, 'script.py')
+        self.assertTrue(original.document.dirty)
+        self.assertTrue(original.editor.toPlainText().startswith('# changed'))
         self.assertEqual(self.app.editor.editor_language, 'org')
         self.assertTrue(self.app.document.dirty)
 

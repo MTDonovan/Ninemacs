@@ -31,6 +31,8 @@ class CommentAndNewFileTests(unittest.TestCase):
         for _ in range(5): self.qt.processEvents()
 
     def tearDown(self):
+        for buffer in self.app.buffers.items:
+            buffer.document.saved_text = buffer.editor.toPlainText()
         for dialog in self.dialogs:
             dialog.document.saved_text = dialog.editor.toPlainText()
             dialog.reject(); dialog.deleteLater()
@@ -177,17 +179,22 @@ class CommentAndNewFileTests(unittest.TestCase):
         self.assertFalse(self.app.document.path.exists())
         finder.start(); self.assertEqual(finder.base, self.directory)
 
-    def test_find_new_cancel_preserves_dirty_buffer_selection_and_footer(self):
+    def test_find_new_preserves_dirty_buffer_without_a_save_prompt(self):
         text = "* Unsaved\n"
         self.source(text, 2, 6)
         finder = self.app.file_finder; finder.start(); finder.base = self.directory
         finder.input.setText("new.org")
         before = (self.app.document, Text(self.app.editor).anchor, Text(self.app.editor).position)
-        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Cancel):
+        old_buffer = self.app.buffers.current
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Cancel) as question:
             finder.submit()
+            question.assert_not_called()
+        self.assertFalse(finder.isVisible())
+        self.assertEqual(self.app.document.path.name, "new.org")
+        self.app.buffers.activate(old_buffer)
         self.assertEqual((self.app.document, Text(self.app.editor).anchor, Text(self.app.editor).position), before)
         self.assertEqual(self.app.editor.toPlainText(), text)
-        self.assertTrue(finder.isVisible()); self.assertTrue(finder.input.hasFocus())
+        self.assertTrue(self.app.editor.hasFocus())
         self.assertFalse((self.directory / "new.org").exists())
 
     def test_new_buffer_save_detects_external_creation(self):

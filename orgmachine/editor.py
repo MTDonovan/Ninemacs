@@ -1,3 +1,4 @@
+import re
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QFont, QTextCursor
 from PySide6.QtWidgets import QPlainTextEdit
@@ -150,6 +151,8 @@ class OrgHighlighter(QSyntaxHighlighter):
             fmt.setFontItalic(italic)
             return fmt
         theme = self.app.theme
+        term_color = theme.get("org.description_term", theme.get("org.heading"))
+        description_terms = []
         tables = []
         code_bodies = []
         for e in self.app.parser.elements:
@@ -160,28 +163,47 @@ class OrgHighlighter(QSyntaxHighlighter):
                 f.setFontPointSize(self.app.area_font("editor").pointSizeF() * theme.get("org.heading_size", 1.18))
                 add(e.start, e.start + len(e.text.split("\n", 1)[0]), f)
                 if e.attrs["todo"]:
-                    import re
                     prefix = re.match(r"\*+[ \t]+", e.text)
                     if prefix:
                         start = e.start + prefix.end()
                         key = "org.done" if e.attrs["todo"] in self.app.parser.done_states else "org.todo"
                         add(start, start + len(e.attrs["todo"]), format(theme.get(key), True))
+            elif e.kind == "list_item":
+                from .lists import ITEM
+                line = e.text.split("\n", 1)[0]
+                prefix = ITEM.match(line)
+                # The grammar's item_tag scanner misses some mixed-inline
+                # terms. Stay within parsed list items, and use Org's last
+                # whitespace-delimited :: on the item's first line.
+                separators = list(re.finditer(r"[ \t]+::(?=[ \t])", line[prefix.end():])) if prefix else []
+                if separators:
+                    match = separators[-1]
+                    start = e.start + prefix.end()
+                    separator = start + match.end() - 2
+                    end = start + len(line[prefix.end():prefix.end() + match.start()].rstrip())
+                    if end > start:
+                        description_terms.append((start, end))
+                        add(start, end, format(term_color, True))
+                        add(separator, separator + 2, format(theme.get("org.description_separator", theme.get("colors.muted"))))
             elif e.kind in ("bold", "italic", "code", "verbatim", "regular_link", "completion_counter", "todo_keyword", "tags", "timestamp", "special_keyword", "property_drawer"):
                 colors = {"code":"org.code", "verbatim":"org.code", "regular_link":"org.link", "todo_keyword":"org.todo"}
                 color = theme.get(colors.get(e.kind, "colors.muted")) if e.kind not in ("bold", "italic") else None
                 if e.kind == "todo_keyword" and e.text.strip() in self.app.parser.done_states:
                     color = theme.get("org.done")
-                add(e.start, e.end, format(color, e.kind in ("bold", "todo_keyword"), e.kind == "italic"))
+                term_emphasis = e.kind in ("bold", "italic") and any(a <= e.start and e.end <= b for a, b in description_terms)
+                add(e.start, e.end, format(term_color if term_emphasis else color,
+                                          term_emphasis or e.kind in ("bold", "todo_keyword"), e.kind == "italic"))
             elif e.kind == "src_block":
                 body = next((c for c in e.children if c.kind == "src_block_body"), None)
                 language = next((c.text for c in e.children if c.kind == "language"), "text")
                 if body:
                     code_bodies.append((body.start, body.end))
                     try:
-                        tokens = lex(body.text, get_lexer_by_name(language, stripnl=False, ensurenl=False))
+                        lexer = get_lexer_by_name(language, stripnl=False, ensurenl=False)
+                        tokens = lex(body.text, lexer)
                         offset = body.start
                         for token, value in tokens:
-                            add(offset, offset + len(value), token_format(token, theme))
+                            add(offset, offset + len(value), token_format(token, theme, lexer.aliases[0]))
                             offset += len(value)
                     except ClassNotFound:
                         add(body.start, body.end, format(theme.get("org.code")))

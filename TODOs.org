@@ -276,3 +276,61 @@ The supplied package-source.ps1, build.ps1, run.ps1, and run.sh are preserved.
 - [X] Share marks across Org/Python Write, config, Live Python and text fields,
   with independent per-field state and mark positions that follow edits.
 - [X] Expose exchange-point-and-mark as a configurable palette/Python command.
+
+
+* DONE Changes · 0.10.8
+
+- [X] Highlight description-list terms and :: separators in Org Write.
+- [X] Style recognized description terms inline in Read.
+- [X] Add configurable org.description_term and org.description_separator colors,
+  with Paper/Monokai defaults and fallbacks for existing custom themes.
+
+
+* DONE Changes · 0.10.9
+
+- [X] Shade Org Read table headers above the first separator row.
+- [X] Render Org horizontal rules as thin full-width lines rather than dash text.
+- [X] Keep source anchors for empty horizontal-rule blocks and scroll synchronization.
+- [X] Add theme-aware, configurable header shading and rule colors.
+
+
+* DONE Changes · 0.10.10
+
+- [X] Make Enter copy existing indentation in Python files, Python config,
+  and Live Python input; keep C-j consistent.
+- [X] Preserve tabs/spaces, region replacement, caret placement and one-step undo.
+- [X] Keep custom bindings, modified Enter actions and other languages intact.
+
+
+* DONE Changes · 0.10.11
+
+- [X] Expand Pygments Python colors for definitions, decorators, modules,
+  built-ins/self, constants, operators, punctuation and string details.
+- [X] Add Paper/Monokai defaults and configurable syntax colors with fallbacks.
+- [X] Share the styles across Python Write/Read, config, Live Python and Org
+  Python source blocks, preserving other language styles and source text.
+
+
+* DONE Fixes · 0.10.12
+
+- [X] Fix the exchange-point-and-mark test setup so delayed source rendering
+  cannot reset the Read selection during keyboard checks on Windows.
+- [X] Add a regression with key delays longer than the preview refresh interval.
+
+
+* DONE Changes · 0.10.13
+
+- [X] Add faint indentation guides in Org/Python Write, configuration editors,
+  and Live Python input, with Paper/Monokai colors.
+- [X] Align guides with each language's Tab width and continue empty block rows.
+- [X] Support view/palette toggling, persistence and Python/TOML configuration.
+- [X] Preserve source bytes, selection, undo, caret visibility and wrapped text.
+
+
+* DONE Changes · 0.10.14
+
+- [X] Add C-c C-, org-insert-structure-template with a keyboard menu.
+- [X] Match the standard case-sensitive Emacs template choices.
+- [X] Support Tab/Enter/Space for custom block names, language and arguments.
+- [X] Wrap selected Org text with preserved text, indentation and one-step undo.
+- [X] Restore Write focus and support cancellation, menu/palette and Python API.
