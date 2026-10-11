@@ -8,9 +8,9 @@ import unittest
 from PySide6.QtGui import QFont, QTextCharFormat
 from PySide6.QtWidgets import QApplication
 
-from orgmachine.app import OrgMachine
-from orgmachine.editing import Text, utf16
-from orgmachine.render import Renderer
+from ninemacs.app import Ninemacs
+from ninemacs.editing import Text, utf16
+from ninemacs.render import Renderer
 
 
 class DescriptionListTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class DescriptionListTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = OrgMachine(Path(self.temp.name) / "config")
+        self.app = Ninemacs(Path(self.temp.name) / "config")
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.show()
         self.events()
@@ -135,7 +135,7 @@ class DescriptionListTests(unittest.TestCase):
         html = Renderer(self.app).document(self.app.root)
         self.assertNotIn("<pre>", html)
         self.assertIn('href="https://example.com"', html)
-        self.assertIn("orgmachine:check:2", html)
+        self.assertIn("ninemacs:check:2", html)
         self.assertEqual([line for line, _ in self.app.preview.source_map], [0, 1, 2])
 
     def test_live_edits_undo_and_python_documents_preserve_source_and_caret(self):

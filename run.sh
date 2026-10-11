@@ -7,4 +7,4 @@ fi
 if ! .venv/bin/python -c 'import PySide6, tree_sitter, tree_sitter_org, pygments' 2>/dev/null; then
     .venv/bin/python -m pip install -r requirements.txt
 fi
-exec .venv/bin/python -m orgmachine "$@"
+exec .venv/bin/python -m ninemacs "$@"

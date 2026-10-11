@@ -334,3 +334,67 @@ The supplied package-source.ps1, build.ps1, run.ps1, and run.sh are preserved.
 - [X] Support Tab/Enter/Space for custom block names, language and arguments.
 - [X] Wrap selected Org text with preserved text, indentation and one-step undo.
 - [X] Restore Write focus and support cancellation, menu/palette and Python API.
+
+
+* DONE Changes · 0.10.16
+
+- [X] Give Read source blocks 12-pixel padding on every side.
+- [X] Shade source blocks in Org Write using the Read code background.
+- [X] Include delimiters, blank/wrapped rows and EOF without a newline.
+- [X] Preserve selection, delimiter matching, undo, source bytes and buffers.
+- [X] Carry forward the v0.10.15 M-K fix and three regression checks.
+
+* DONE Branding · 0.10.17
+
+- [X] Rename the app to lowercase ninemacs, with Ninemacs Is Not Emacs
+  and Emacs-inspired. Python-powered. in the welcome document and About dialog.
+- [X] Update window titles, Live Python, command-line help/version, launchers,
+  documentation, screenshots, source archives, and Windows build outputs.
+- [X] Update Windows installer shortcuts and product/executable metadata; keep
+  the installer identity and prior installation directory for upgrades.
+- [X] Prefer .ninemacs for fresh configuration while continuing to load an
+  existing .orgmachine directory, legacy environment variable, Python imports,
+  original class name, launch command, and internal reader links.
+
+* DONE Windows launcher test encoding · 0.10.18
+
+- [X] Make captured launcher help/version output use UTF-8 in both the
+  Python subprocess and the test reader, preserving the other environment
+  variables required for Windows startup.
+- [X] Check both ninemacs and the legacy orgmachine launcher with UTF-8
+  and CP1252 inherited settings, including the em dash in the help text.
+
+* DONE App icon and public Python namespace · 0.10.19
+
+- [X] Use the supplied icon in the app and owned dialogs.
+- [X] Regenerate a multi-size Windows ICO from the replaceable PNG during builds.
+- [X] Embed the icon in the executable and use it for the installer and shortcuts.
+- [X] Provide ninemachine imports in source and frozen app configurations.
+- [X] Preserve existing orgmachine module identities and configuration imports.
+- [X] Update configuration examples and document future icon replacement.
+
+* DONE Canonical ninemacs Python package · 0.10.20
+
+- [X] Correct the public import package name to ninemacs.
+- [X] Move every implementation module into ninemacs.
+- [X] Convert configuration examples, regular regression imports, and patches.
+- [X] Bundle every ninemacs submodule for trusted Python configurations.
+- [X] Remove the mistaken ninemachine namespace.
+- [X] Keep old orgmachine imports as optional aliases of the canonical modules.
+
+* DONE Windows taskbar branding · 0.10.21
+
+- [X] Set a stable ninemacs Windows process identity before creating Qt windows.
+- [X] Keep the supplied logo as the application and window icon.
+- [X] Apply the same runtime identity and embedded icon to installer shortcuts.
+- [X] Read the shortcut identity from Python branding in the Windows build script.
+- [X] Add startup-order, platform guard, ABI, HRESULT, and shortcut checks.
+- [X] Add a native identity readback check for builds run on Windows.
+
+* DONE End marking after commenting a region · 0.10.22
+
+- [X] Deselect commented and uncommented regions after M-;.
+- [X] Deactivate mark mode while retaining the saved mark for C-x C-x.
+- [X] Keep the caret at its remapped position and preserve one-step undo.
+- [X] Apply this to Org, Python, TOML, QSS, and Live Python inputs.
+- [X] Keep read-only and unsupported fields inert.

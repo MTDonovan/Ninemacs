@@ -8,10 +8,10 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QLabel
-from orgmachine.app import OrgMachine, Palette
-from orgmachine.config_dialog import ConfigDialog
-from orgmachine.editing import Text
-from orgmachine.theme import Theme
+from ninemacs.app import Ninemacs, Palette
+from ninemacs.config_dialog import ConfigDialog
+from ninemacs.editing import Text
+from ninemacs.theme import Theme
 
 
 class WorkflowTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class WorkflowTests(unittest.TestCase):
     def setUpClass(cls):cls.qt=QApplication.instance() or QApplication([])
 
     def setUp(self):
-        self.temp=tempfile.TemporaryDirectory();self.app=OrgMachine(Path(self.temp.name))
+        self.temp=tempfile.TemporaryDirectory();self.app=Ninemacs(Path(self.temp.name))
         self.app.error=lambda title,detail:self.fail(title+': '+detail)
         self.app.show();self.app.activateWindow();self.app.editor.setFocus();self.qt.processEvents()
         self.dialogs=[]

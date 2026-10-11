@@ -12,10 +12,10 @@ from PySide6.QtWidgets import QApplication
 from tree_sitter import Parser, Language
 import tree_sitter_org
 
-from orgmachine.core import Document
-from orgmachine.parser import OrgParser
-from orgmachine.app import OrgMachine, Palette
-from orgmachine.render import Renderer
+from ninemacs.core import Document
+from ninemacs.parser import OrgParser
+from ninemacs.app import Ninemacs, Palette
+from ninemacs.render import Renderer
 
 
 class FileTests(unittest.TestCase):
@@ -84,7 +84,7 @@ class GuiTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.window = OrgMachine(Path(self.temp.name))
+        self.window = Ninemacs(Path(self.temp.name))
         self.window.show()
         self.qt.processEvents()
 
@@ -193,7 +193,7 @@ class GuiTests(unittest.TestCase):
 
     def test_safe_mode_skips_user_python(self):
         (Path(self.temp.name) / "init.py").write_text('raise RuntimeError("MUST NOT EXECUTE")', encoding="utf-8")
-        safe = OrgMachine(Path(self.temp.name), safe_mode=True)
+        safe = Ninemacs(Path(self.temp.name), safe_mode=True)
         self.assertNotIn("insert-today", safe.commands.items)
         safe.close()
         safe.deleteLater()

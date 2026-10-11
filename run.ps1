@@ -39,7 +39,7 @@ try {
         Invoke-Python -Executable $venvPython -Arguments @('-m', 'pip', 'install', '-r', 'requirements.txt')
     }
 
-    Invoke-Python -Executable $venvPython -Arguments (@('-m', 'orgmachine') + $args)
+    Invoke-Python -Executable $venvPython -Arguments (@('-m', 'ninemacs') + $args)
     exit 0
 }
 catch {

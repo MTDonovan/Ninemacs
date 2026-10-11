@@ -7,9 +7,9 @@ from unittest.mock import patch
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QMessageBox
-from orgmachine.app import OrgMachine
-from orgmachine.config_dialog import ConfigDialog
-from orgmachine.editing import Text
+from ninemacs.app import Ninemacs
+from ninemacs.config_dialog import ConfigDialog
+from ninemacs.editing import Text
 
 
 class EditorNavigationTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class EditorNavigationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.directory = Path(self.temp.name)
-        self.app = OrgMachine(self.directory / 'config')
+        self.app = Ninemacs(self.directory / 'config')
         self.app.show(); self.app.activateWindow(); self.app.editor.setFocus()
         self.dialogs = []
         self.events()
@@ -177,7 +177,7 @@ class EditorNavigationTests(unittest.TestCase):
         f.complete(); self.assertIn('Café.org', f.completions.toPlainText())
         f.input.setText('space folder/Cx'); f.complete()
         self.assertIn('No matching', f.feedback.text())
-        with patch('orgmachine.find_file.os.path.expanduser', side_effect=lambda s: s.replace('~', str(self.directory), 1)):
+        with patch('ninemacs.find_file.os.path.expanduser', side_effect=lambda s: s.replace('~', str(self.directory), 1)):
             f.input.setText('~/spa'); f.complete()
             self.assertEqual(f.input.text(), '~/space folder' + os.sep)
 

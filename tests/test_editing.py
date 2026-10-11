@@ -2,6 +2,8 @@
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import json
+import contextlib
+import io
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,9 +13,9 @@ from PySide6.QtGui import QFont, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QLineEdit, QPlainTextEdit, QVBoxLayout
 
-from orgmachine.app import OrgMachine, Palette
-from orgmachine.editing import Text, utf16
-from orgmachine.appearance import FontsDialog
+from ninemacs.app import Ninemacs, Palette
+from ninemacs.editing import Text, utf16
+from ninemacs.appearance import FontsDialog
 
 
 class EditingTests(unittest.TestCase):
@@ -23,7 +25,7 @@ class EditingTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = OrgMachine(Path(self.temp.name))
+        self.app = Ninemacs(Path(self.temp.name))
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.show()
         self.app.activateWindow()
@@ -177,6 +179,79 @@ class EditingTests(unittest.TestCase):
         self.key(w,Qt.Key.Key_Y)
         self.assertEqual(w.toPlainText(),"first\nsecond")
 
+    def test_kill_sentence_at_empty_buffer_and_eof_is_noop_in_all_fields(self):
+        editing = self.app.editing
+        for w in self.fixtures():
+            for text in ("", "café 🐈 tail", "last line\n"):
+                with self.subTest(widget=type(w).__name__, text=text):
+                    self.reset(w, text, len(text))
+                    self.app.timer.stop()
+                    Text(w).select(0, len(text))
+                    editing.kill_ring[:] = ["previous kill"]
+                    editing.last_kill = w
+                    editing.marks[w] = True
+                    self.qt.clipboard().setText("previous kill")
+                    undo = w.isUndoAvailable() if isinstance(w, QLineEdit) else w.document().isUndoAvailable()
+                    modified = w.isModified() if isinstance(w, QLineEdit) else w.document().isModified()
+                    # Direct invocation exposes exceptions Qt's event filter
+                    # would otherwise print and swallow.
+                    editing.kill_sentence(w)
+                    errors = io.StringIO()
+                    with contextlib.redirect_stderr(errors):
+                        for modifier in (Qt.KeyboardModifier.AltModifier,
+                                         Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ShiftModifier):
+                            self.key(w, Qt.Key.Key_K, modifier)
+                    self.assertEqual(errors.getvalue(), "")
+                    self.assertEqual(Text(w).value, text)
+                    self.assertEqual((Text(w).anchor, Text(w).position), (0, len(text)))
+                    self.assertEqual(editing.kill_ring, ["previous kill"])
+                    self.assertIs(editing.last_kill, w)
+                    self.assertTrue(editing.marks[w])
+                    self.assertEqual(self.qt.clipboard().text(), "previous kill")
+                    self.assertEqual(w.isUndoAvailable() if isinstance(w, QLineEdit) else w.document().isUndoAvailable(), undo)
+                    self.assertEqual(w.isModified() if isinstance(w, QLineEdit) else w.document().isModified(), modified)
+
+    def test_kill_sentence_preserves_endings_paragraphs_kill_ring_yank_and_undo(self):
+        w = self.app.editor
+        original = '🐈 First?!") Next\n \t\nLast'
+        self.reset(w, original)
+        self.app.editing.kill_ring.clear()
+        self.app.editing.last_kill = None
+        killed = ""
+        for chunk in ('🐈 First?!")', " Next", "\n \t\n", "Last"):
+            self.key(w, Qt.Key.Key_K, Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ShiftModifier)
+            killed += chunk
+            self.assertEqual(Text(w).value, original[len(killed):])
+            self.assertEqual(Text(w).position, 0)
+            self.assertEqual(self.app.editing.kill_ring, [killed])
+            self.assertEqual(self.qt.clipboard().text(), killed)
+        self.app.editing.kill_sentence(w)
+        self.key(w, Qt.Key.Key_Y)
+        self.assertEqual(Text(w).value, original)
+        w.undo()
+        self.assertEqual(Text(w).value, "")
+        w.undo()
+        self.assertEqual(Text(w).value, "Last")
+
+    def test_kill_sentence_in_read_only_view_preserves_text_and_selection(self):
+        w = self.app.preview
+        for text, position in (("", 0), ("🐈 First.\n\nLast", 0), ("Tail", 4)):
+            with self.subTest(text=text, position=position):
+                # This fixture replaces Read directly, outside render_preview.
+                w.source_map = []
+                self.reset(w, text, position)
+                self.app.timer.stop()
+                Text(w).select(len(text), position)
+                self.app.editing.kill_ring[:] = ["keep"]
+                self.qt.clipboard().setText("keep")
+                selection = (Text(w).anchor, Text(w).position)
+                self.app.editing.kill_sentence(w)
+                self.key(w, Qt.Key.Key_K, Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ShiftModifier)
+                self.assertEqual(Text(w).value, text)
+                self.assertEqual((Text(w).anchor, Text(w).position), selection)
+                self.assertEqual(self.app.editing.kill_ring, ["keep"])
+                self.assertEqual(self.qt.clipboard().text(), "keep")
+
     def test_open_line_transpose_case_and_unicode_delete(self):
         w = self.app.editor
         self.reset(w,"ab",2)
@@ -320,7 +395,7 @@ class EditingTests(unittest.TestCase):
         self.app.show_console()
         self.assertEqual(self.app.console.input.font().pointSize(),17)
         self.assertEqual(self.app.console.output.font().pointSize(),17)
-        restarted=OrgMachine(Path(self.temp.name))
+        restarted=Ninemacs(Path(self.temp.name))
         self.assertEqual(restarted.area_font("editor").pointSize(),17)
         self.assertEqual(restarted.area_font("reading").pointSize(),15)
         restarted.close()

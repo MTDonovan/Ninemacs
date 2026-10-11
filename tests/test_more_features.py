@@ -8,10 +8,10 @@ from unittest.mock import patch
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialogButtonBox, QLineEdit, QMessageBox
-from orgmachine.app import OrgMachine, Palette
-from orgmachine.config_dialog import ConfigDialog
-from orgmachine.appearance import FontsDialog
-from orgmachine.editing import Text
+from ninemacs.app import Ninemacs, Palette
+from ninemacs.config_dialog import ConfigDialog
+from ninemacs.appearance import FontsDialog
+from ninemacs.editing import Text
 
 
 class MoreFeatureTests(unittest.TestCase):
@@ -21,7 +21,7 @@ class MoreFeatureTests(unittest.TestCase):
 
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
-        self.app=OrgMachine(Path(self.temp.name))
+        self.app=Ninemacs(Path(self.temp.name))
         self.app.error=lambda title, details:self.fail(title+": "+details)
         self.app.show();self.app.activateWindow();self.app.editor.setFocus()
         self.qt.processEvents()

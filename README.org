@@ -1,7 +1,9 @@
 #+title: README
 #+author: mtd
 
-* org Machine · desktop prototype
+* ninemacs · Emacs-inspired. Python-powered.
+
+/Ninemacs Is Not Emacs./
 
 A Python-programmable place to read and edit ordinary =.org= files.
 Python + PySide6 + Tree-sitter + Pygments. No server or account.
@@ -42,8 +44,59 @@ needed for a visible window.
 
 For manual setup, run =python -m venv .venv=, then use that
 environment's Python with =-m pip install -r requirements.txt= followed
-by =-m orgmachine=. Windows uses =.venv\Scripts\python.exe=; Linux/macOS
+by =-m ninemacs=. Windows uses =.venv\Scripts\python.exe=; Linux/macOS
 uses =.venv/bin/python=.
+
+** Existing Org Machine configuration
+
+Fresh installations use =~/.ninemacs=. If that directory does not exist and
+=~/.orgmachine= is present, ninemacs continues using the existing directory,
+including scripts, themes, fonts, and view preferences. No files are moved.
+If both directories exist, =~/.ninemacs= takes precedence.
+
+=--config-dir= overrides the default. =NINEMACS_CONFIG= is the new environment
+variable; =ORGMACHINE_CONFIG= remains supported as a fallback. Existing
+=orgmachine= Python imports, =OrgMachine= class references, and
+=python -m orgmachine= still work. The implementation lives entirely in
+=ninemacs=; =orgmachine= is only an optional compatibility package for older
+scripts.
+
+** Python import API
+
+Use =ninemacs= for all Python configuration imports. Existing imports can
+be converted by replacing the =orgmachine= package name with =ninemacs=;
+submodule paths and exported symbols stay the same:
+
+#+begin_src python
+from ninemacs.editing import Text
+#+end_src
+
+All public submodules are available in source and packaged builds. Legacy
+=orgmachine= imports refer to the same modules and classes, so old and new
+configuration scripts can be used together. No legacy package imports are
+needed by the app or by new configuration scripts. =python -m ninemacs=
+launches the app.
+
+** App icon
+
+=assets/app-icon.png= is the source artwork used by the app and dialogs.
+Replace that file to change the icon. Windows builds automatically regenerate
+=assets/app-icon.ico= at 16, 24, 32, 48, 64, 128, and 256 pixels, embed it in
+=ninemacs.exe=, and use it for the installer and installed shortcuts. Direct
+PyInstaller builds regenerate the icon too. To generate it separately, run
+=python packaging/make_icon.py= with the app dependencies installed.
+
+Windows startup sets the stable taskbar identity =ninemacs.Desktop= before
+Qt creates windows, and applies the logo as the application/window icon.
+The build script passes the same identity to Inno Setup. Both installed
+shortcuts use that identity and the executable's embedded logo, allowing
+Windows to associate the running app with its pinned shortcut. This also
+separates development launches from other Python applications.
+
+After rebuilding and reinstalling, unpin any old taskbar entry and pin the
+updated ninemacs Start Menu shortcut. Replacing the PNG and rebuilding
+continues to update the app, executable, installer, and shortcut artwork.
+
 
 ** Build a Windows app
 
@@ -66,13 +119,13 @@ the interpreter when creating the build environment:
 #+end_src
 
 Outputs:
-- =dist\OrgMachine\OrgMachine.exe=, a desktop app without a console window.
-- =dist\OrgMachine-windows.zip=, the complete app folder for distribution.
-- =dist\OrgMachine-<version>-Setup.exe=, the per-user Windows installer.
+- =dist\ninemacs\ninemacs.exe=, a desktop app without a console window.
+- =dist\ninemacs-windows.zip=, the complete app folder for distribution.
+- =dist\ninemacs-<version>-Setup.exe=, the per-user Windows installer.
 
-Extract the ZIP and run =OrgMachine.exe=. Keep its =_internal= folder
+Extract the ZIP and run =ninemacs.exe=. Keep its =_internal= folder
 beside it; the recipient does not need a separate Python installation.
-Configuration continues to live in =~/.orgmachine=, rather than the app bundle.
+Configuration continues to live in =~/.ninemacs=, rather than the app bundle.
 Custom Python can use the bundled libraries; additional third-party packages
 need to be included in a new build. =run.ps1= still launches from source.
 
@@ -81,10 +134,11 @@ Rebuilding replaces the generated app and ZIP in =dist=. Use =-SkipTests=
 to skip the regression step when needed. The Windows script must be run on
 Windows; the same packaging spec was validated with a Linux bundle here.
 
-The installer copies the full bundle to =%LOCALAPPDATA%\Programs\OrgMachine=,
+The installer copies the full bundle to =%LOCALAPPDATA%\Programs\ninemacs=,
 adds a searchable Start menu shortcut, offers an optional desktop shortcut,
-and registers an uninstaller. Running a newer installer updates the same app.
-Your =~/.orgmachine= configuration is retained during updates and uninstall.
+and registers an uninstaller. Running a newer installer updates the same app. An upgrade retains the previous
+installation directory and replaces the old shortcuts with ninemacs shortcuts.
+Your =~/.ninemacs= configuration is retained during updates and uninstall.
 Close a running app before rebuilding; installation can prompt to close it.
 
 The script locates =ISCC.exe= on PATH, in the Inno Setup 7 installation registry,
@@ -107,8 +161,8 @@ excluded by =.gitignore=, run:
 .\package-source.ps1
 #+end_src
 
-The script writes a timestamped =orgmachine-source-*.zip= archive to your
-Downloads folder. The archive contains a top-level =orgmachine= folder. Pass
+The script writes a timestamped =ninemacs-source-*.zip= archive to your
+Downloads folder. The archive contains a top-level =ninemacs= folder. Pass
 =-DestinationDirectory= to put the archive somewhere else:
 
 #+begin_src powershell
@@ -497,7 +551,7 @@ wrong range. Outline items can be expanded/collapsed independently.
 
 ** Your Python is part of the application
 
-At startup, the app creates =~/.orgmachine/init.py=, =custom.qss=, and
+At startup, the app creates =~/.ninemacs/init.py=, =custom.qss=, and
 =theme.toml=. Choose *Customize → Edit Python configuration*, change the
 file, and click *Save & Reload*. Or edit it externally and press
 Ctrl+Alt+R.
@@ -589,7 +643,7 @@ attributes include =level=, =title=, =todo=, and =tags=.
 The parser is =app.services.get("org.parser")=; replace it with
 =app.services.register("org.parser", your_parser, replace=True)=. The
 current protocol is =parse(text) → Element= plus =elements=, =headings=,
-=todo_states=, and =done_states=. See =orgmachine/parser.py= for the
+=todo_states=, and =done_states=. See =ninemacs/parser.py= for the
 built-in implementation.
 
 #+caption: Python configuration after saving, still open
@@ -623,7 +677,7 @@ Use *Customize → Font & sizes* or the command palette. Choose font family and 
 interface, source/config/console text, and the reading view.
 
 Changes preview immediately. *Save* persists them in
-=~/.orgmachine/appearance.json=; *Cancel* restores the previous choices.
+=~/.ninemacs/appearance.json=; *Cancel* restores the previous choices.
 *Theme defaults* clears saved overrides. Preferences survive startup,
 config reloads, and theme changes; safe mode skips them. Your existing
 =theme.toml= and =init.py= are not rewritten.
@@ -718,9 +772,9 @@ update with fonts, edits, and folding without changing the file.
 The main gutter touches the sidebar edge, or the left window edge when the
 sidebar is hidden. Use *View -> Toggle line numbers* or the palette command
 =view-toggle-line-numbers= to hide/show them in Write and dialog editors.
-The choice is saved in =~/.orgmachine/view.json= and survives restarts.
+The choice is saved in =~/.ninemacs/view.json= and survives restarts.
 
-Configure a default in =~/.orgmachine/theme.toml=:
+Configure a default in =~/.ninemacs/theme.toml=:
 
 #+begin_src toml
 [editor]
@@ -739,6 +793,12 @@ Explicit TOML/Python settings take precedence after configuration reload.
 Safe mode uses the defaults. =org.directive= and =org.table= theme colors
 can override the muted #+TITLE tone used for directives and source tables;
 source-code bodies retain their syntax highlighting.
+
+Source blocks in Read have 12 pixels of padding on all four sides. In Org
+Write, the complete block (including delimiters, blank and wrapped rows) has
+a matching full-width background. Both use =colors.codebg= from the theme.
+Syntax colors, selection, delimiter matching and indentation guides remain
+visible; styling does not change source text or undo history.
 
 Indentation guides are enabled by default in Org/Python Write, Python/QSS/TOML
 configuration editors, and Live Python input. Faint vertical lines follow each
@@ -760,7 +820,7 @@ app.bind("Ctrl+Alt+I", "view-toggle-indent-guides")
 app.configure_tabs("python", width=4, insert_spaces=True)
 #+end_src
 
-Or set these options in =~/.orgmachine/theme.toml=:
+Or set these options in =~/.ninemacs/theme.toml=:
 
 #+begin_src toml
 [editor]
@@ -884,9 +944,12 @@ the active region. A region ending at the start of a line excludes that line.
 Org/Python/TOML use a leading =#= plus a space; QSS uses =/* ... */=. Blank lines inside a region are
 left alone. If all nonblank target lines are commented, the command removes
 one comment layer; otherwise it comments each target line.
-Indentation, caret position relative to the text, selection direction and
-single-step undo are preserved. This also works in configuration and Live Python
-editors. Read views and single-line fields such as Find file stay unchanged.
+Indentation, caret position relative to the text, and single-step undo are
+preserved. After commenting or uncommenting, the region is deselected and
+mark mode stops, so navigation and typing continue normally. Select the region
+again to toggle its comments back. The saved mark remains available for
+=C-x C-x=. This also works in configuration and Live Python editors. Read
+views and single-line fields such as Find file stay unchanged.
 Use =app.bind("Alt+;", "your-command")= to override the default hotkey.
 
 
@@ -929,7 +992,7 @@ Cancel or Escape keeps the existing theme. The choice is saved in
 helper still alternates Paper/Monokai; the chooser lists all installed themes.
 
 Themes are discovered from the app's =themes/<name>/theme.toml= folders and
-=~/.orgmachine/themes/<name>/theme.toml=. To add one, copy an existing theme
+=~/.ninemacs/themes/<name>/theme.toml=. To add one, copy an existing theme
 into a new named folder and edit its colors. An optional =theme.qss= beside
 that TOML file adds theme-specific widget rules. The old midnight alias does
 not duplicate Monokai in the chooser. Custom themes remain available after
@@ -1097,7 +1160,7 @@ layout and focus across view modes and window sizes.
 An offscreen startup screenshot can be generated on Linux with:
 
 #+begin_src sh
-QT_QPA_PLATFORM=offscreen .venv/bin/python -m orgmachine --safe-mode --screenshot preview.png
+QT_QPA_PLATFORM=offscreen .venv/bin/python -m ninemacs --safe-mode --screenshot preview.png
 #+end_src
 
 =buffers.py= owns independent file views, tab lifecycle and the Ctrl-held
@@ -1128,7 +1191,7 @@ Two-stroke bindings use Qt sequence syntax, for example:
 
 #+begin_src python
 app.bind("Ctrl+X, Ctrl+S", "file-save")
-from orgmachine.editing import Text
+from ninemacs.editing import Text
 
 def insert_hello(widget):
     text = Text(widget)
@@ -1142,7 +1205,7 @@ app.editing.keymap["Ctrl+V"] = lambda widget: widget.paste()
 #+end_src
 
 Keymap callbacks receive the focused text widget, not app. For callbacks
-used across fields, see the =Text= adapter in =orgmachine/editing.py=,
+used across fields, see =ninemacs.editing.Text=,
 which handles single-line and multiline fields and UTF-16 conversion.
 Keymap and pair overrides reset to built-in defaults on config reload;
 a failed reload restores the previous editing customization.

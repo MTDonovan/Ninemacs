@@ -6,6 +6,8 @@ app.load_script.
 """
 from datetime import date
 
+# Public helpers for editor commands: from ninemacs.editing import Text
+
 
 @app.command("insert-today", title="Insert today's Org date")
 def insert_today(app):

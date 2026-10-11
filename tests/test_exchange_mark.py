@@ -9,9 +9,9 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QLineEdit, QPushButton, QTextEdit, QVBoxLayout
 
-from orgmachine.app import OrgMachine, Palette
-from orgmachine.config_dialog import ConfigDialog
-from orgmachine.editing import Text
+from ninemacs.app import Ninemacs, Palette
+from ninemacs.config_dialog import ConfigDialog
+from ninemacs.editing import Text
 
 
 class ExchangeMarkTests(unittest.TestCase):
@@ -21,7 +21,7 @@ class ExchangeMarkTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = OrgMachine(Path(self.temp.name))
+        self.app = Ninemacs(Path(self.temp.name))
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.set_mode("source")
         self.app.show()

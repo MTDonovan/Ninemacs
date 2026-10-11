@@ -8,9 +8,9 @@ from unittest.mock import patch
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton, QMessageBox
-from orgmachine.app import OrgMachine, Palette
-from orgmachine.config_dialog import ConfigDialog
-from orgmachine.editing import Text
+from ninemacs.app import Ninemacs, Palette
+from ninemacs.config_dialog import ConfigDialog
+from ninemacs.editing import Text
 
 
 class StructureTemplateTests(unittest.TestCase):
@@ -21,13 +21,13 @@ class StructureTemplateTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.directory = Path(self.temp.name)
-        self.app = OrgMachine(self.directory / "config")
+        self.app = Ninemacs(self.directory / "config")
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.questions = []
         def unexpected_question(*args, **kwargs):
             self.questions.append(args[1:3])
             return QMessageBox.StandardButton.Cancel
-        guard = patch("orgmachine.app.QMessageBox.question", side_effect=unexpected_question)
+        guard = patch("ninemacs.app.QMessageBox.question", side_effect=unexpected_question)
         guard.start()
         self.addCleanup(guard.stop)
         self.app.show()
@@ -203,7 +203,7 @@ class StructureTemplateTests(unittest.TestCase):
         QTest.qWait(self.app.timer.interval() + 50)
         self.assertTrue(self.app.structure_menu.active)
         self.key(self.app.structure_menu.input, Qt.Key.Key_X, Qt.KeyboardModifier.ControlModifier)
-        with patch("orgmachine.app.QApplication.activeWindow", return_value=None):
+        with patch("ninemacs.app.QApplication.activeWindow", return_value=None):
             self.key(self.app.structure_menu.input, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
         self.assertFalse(self.app.structure_menu.active)
         self.assertTrue(self.app.isVisible())

@@ -8,9 +8,9 @@ from unittest.mock import patch
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialogButtonBox, QMessageBox
-from orgmachine.app import OrgMachine
-from orgmachine.config_dialog import ConfigDialog
-from orgmachine.editing import Text, utf16
+from ninemacs.app import Ninemacs
+from ninemacs.config_dialog import ConfigDialog
+from ninemacs.editing import Text, utf16
 
 
 class OrgFeatureTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class OrgFeatureTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = OrgMachine(Path(self.temp.name))
+        self.app = Ninemacs(Path(self.temp.name))
         self.errors = []
         self.app.error = lambda title,details:self.errors.append((title,details))
         self.app.show()

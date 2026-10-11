@@ -1,8 +1,8 @@
-#+title: Org Machine 0.10.14 validation
+#+title: ninemacs 0.10.22 validation
 #+author: mtd
 
 Python 3.12.14, Linux, PySide6 6.10.2, Qt offscreen platform.
-260 regression checks discovered: 257 passed, 3 PowerShell checks skipped.
+313 regression checks discovered: 309 passed, 4 Windows-specific checks skipped.
 (python -m unittest discover -s tests -v).
 Desktop startup and event loop verified with offscreen screenshot capture.
 Inspected the Paper/Monokai themes, incremental search, reading view,
@@ -489,3 +489,238 @@ remain in place. Test teardown clears unsaved state for every buffer.
 Offscreen previews of the file tabs and switcher were rendered with Windows
 fonts and visually inspected. Generated previews are in build/tabs-preview.png
 and build/switcher-preview.png. No packaged executable was rebuilt.
+
+0.10.16 uses the supplied orgmachine-source-20261010-163011.zip as the baseline,
+preserving its buffer and completion changes. Read source blocks now use a
+borderless native Qt text frame with 12-pixel frame padding and the
+existing colors.codebg theme color. Write uses separate full-width row
+selections, covering markers, empty rows, wraps and a final delimiter without
+a newline. Delimiter/user overlays retain priority and source text is unchanged.
+
+Four native Qt checks cover Paper/Monokai real padding geometry and painted
+backgrounds; code whitespace, Unicode, language labels and source anchors;
+custom colors.codebg updates in both views; full-row pixels on blank/marker/
+wrapped lines with no background on adjacent prose; gutter toggles, scrolling,
+fold/unfold and EOF; active regions, matching-parenthesis/user overlays,
+modification and undo state, save/undo with original UTF-8 BOM/CRLF bytes;
+empty/unknown-language/commented blocks and Org/Python/buffer switches.
+These four checks passed in 0.908 seconds. The seven existing table/rule
+checks passed in 1.332 seconds with their assertions unchanged. The twenty shared editing checks
+passed in 6.235 seconds after carrying forward the missing v0.10.15 M-K fix
+and its three checks from the previous source release.
+
+The actual app was captured and visually inspected in Paper and Monokai Split
+against the supplied screenshot. Read code is inset on all sides, and Write
+shows a continuous background through the complete source block.
+
+The first full run caught the distinction between an Org table and a styling
+container. The final renderer uses Qt's -qt-table-type:frame and a source-only
+block state, then sets native frame padding before source mapping. Code does
+not create a QTextTable; real Org tables keep their existing cell/header styles.
+Qt reference: https://doc.qt.io/qt-6/richtext-html-subset.html
+The carried-forward read-only kill test clears its synthetic source map before
+manually replacing preview text, preventing stale fixture positions from
+entering the real scroll synchronizer. Production scrolling is unchanged.
+
+The final full run discovered 292 tests in 191.555 seconds: 289 passed and
+three existing PowerShell build-tool checks skipped because PowerShell is
+unavailable. The final four styling checks also pass at 150% display scale
+in 0.877 seconds. Implicit pathlib encoding was forced to cp1252 for the full
+run. Runtime checks use Linux/Qt offscreen; native Windows packaging has not
+been run here. Build scripts, packaging configuration and dependencies are
+unchanged from the supplied updated ZIP.
+
+* ninemacs branding · 0.10.17
+
+The visible product name is lowercase ninemacs. Its expansion is
+Ninemacs Is Not Emacs, with the tagline Emacs-inspired. Python-powered.
+The window title, Qt application/display names, Live Python console, welcome
+file, About command/dialog, CLI help/version, launchers, documentation,
+Paper/Monokai/Live Python screenshots, source archive naming, and Windows
+packaging use the new identity.
+
+Fresh installs use ~/.ninemacs. When it does not exist, an existing
+~/.orgmachine configuration directory is used in place without moving files.
+Explicit --config-dir takes precedence over NINEMACS_CONFIG, followed by the
+legacy ORGMACHINE_CONFIG variable, new directory, and existing legacy directory.
+The original implementation module paths and OrgMachine class alias remain
+available so existing Python configurations continue importing Text and using
+app.load_script with their existing scripts. Both -m ninemacs and -m orgmachine
+launch the same application and report ninemacs 0.10.17. Newly generated reader
+links use ninemacs:, and legacy orgmachine: links still execute their actions.
+
+Windows outputs are dist/ninemacs/ninemacs.exe, dist/ninemacs-windows.zip,
+and dist/ninemacs-<version>-Setup.exe. The new spec supplies ninemacs Windows
+product/file metadata. The Inno Setup AppId is retained, previous installation
+locations are reused, and obsolete Org Machine shortcuts/executable are removed
+when upgrading that installation. User configuration is outside the installer.
+The old spec/installer filenames forward to the canonical ninemacs files.
+
+Five new regressions verify configuration precedence, legacy scripts/settings
+and unchanged existing files, class compatibility, window/console/About labels,
+new and legacy reader actions with undo, and both CLI launch commands.
+The complete 297-test suite passed under implicit pathlib text encoding forced
+to cp1252: 294 passed and 3 PowerShell checks skipped, in 197.632 seconds.
+No Python override traceback was emitted. GUI screenshots were inspected in
+Paper and Monokai. The actual PyInstaller Linux bundle was built and launched
+successfully with --version and --safe-mode --screenshot. The Windows metadata
+branch was evaluated with PyInstaller's actual resource classes and a mocked
+Windows API import; it constructed the expected version/product information.
+Native Windows PE building and Inno Setup installer execution were not run here.
+
+The supplied buffer/completion modules, editing, editor, reading, highlighting,
+and pinned dependency files remain byte-identical to the 0.10.16 baseline.
+Source ZIP entries were checked against the working tree, with no virtual
+environments, caches, build products, or validation logs included.
+
+* Windows captured launcher output · 0.10.18
+
+The supplied Windows Python 3.14 build log reports a single error in
+BrandingTests.test_both_launchers_report_ninemacs_and_the_same_version.
+The captured --help subprocess writes the branding em dash as CP1252 byte
+0x97, while the test assumes the pipe contains UTF-8. That causes the reader
+thread to fail and leaves stdout unavailable, producing the secondary NoneType
+assertion error. The other 296 checks in the supplied Windows run succeeded.
+
+The launcher test now copies the full environment and sets
+PYTHONIOENCODING=utf-8 for its child processes, matching the strict UTF-8
+reader. This preserves Windows SystemRoot and all other existing settings.
+It does not change the parent environment, application stream settings,
+user configuration, launchers, dependencies, or build script.
+Both -m ninemacs and -m orgmachine are checked with inherited UTF-8 and
+CP1252 settings; help assertions include the original em dash rather than
+ignoring or replacing undecodable characters.
+
+Before the fix, both real help subprocesses were run with CP1252 output.
+Their raw output contained 0x97, and decoding it as UTF-8 reproduced the
+supplied UnicodeDecodeError. After the fix, all five branding regressions
+passed in 1.678 seconds. The full suite then passed with implicit pathlib
+text encoding forced to CP1252: 297 discovered, 294 passed, 3 PowerShell
+checks skipped, in 205.653 seconds. No Python override traceback occurred.
+Native Windows execution and installer building were not available here.
+
+The 0.10.18 archive changes only tests/test_branding.py, the release version,
+TODOs.org, and this validation record relative to the delivered 0.10.17 ZIP.
+All 95 source entries were retained and checked against the working tree.
+
+* Replaceable icon and ninemachine Python API · 0.10.19
+
+The source PNG is byte-identical to the supplied attachment. The generated
+Windows ICO contains seven RGBA PNG frames (16, 24, 32, 48, 64, 128, 256),
+independently decoded with Pillow. Qt regression checks cover transparent
+frames, replacement artwork, centered nonsquare images, invalid-input
+preservation, and window/owned-dialog icon inheritance. The icon can be
+replaced without changing code or adding a Pillow dependency.
+
+All 26 ninemachine submodules are the identical legacy orgmachine module
+objects. New-import configuration commands, Text edits, script loading,
+reload, failed reload rollback, and shared monkeypatch state passed. All
+three source launchers report the same app name/version with inherited
+UTF-8 and CP1252 environments using explicitly UTF-8 captured pipes.
+
+A fresh PyInstaller 6.22.3 Linux bundle launched and ran an init.py that
+imports every public submodule, verifies module identity, edits the active
+buffer through ninemachine.editing.Text, registers a command and binding,
+and checks bundled PNG/ICO resources and dialog icon inheritance. Startup
+screenshot capture and exit completed. The native Windows executable icon,
+Inno Setup compilation, and Start Menu appearance require testing on Windows;
+they were not executed on this Linux host. Optional Linux TIFF/xcb plugin
+libraries are missing on this host; Qt offscreen startup passed.
+
+Full regression suite: 303 tests in 211.803 seconds, OK (3 PowerShell checks
+skipped), with implicit pathlib text decoding forced to CP1252. The final
+six public API/icon checks also passed separately in 0.300 seconds.
+
+* Canonical ninemacs Python implementation · 0.10.20
+
+The public package name is ninemacs. All 26 implementation modules were moved
+into that package, with relative internal imports intact. Text.__module__ is
+ninemacs.editing and Ninemacs.__module__ is ninemacs.app. Every former
+orgmachine submodule import can use the ninemacs prefix while retaining the
+same exported symbols. The obsolete ninemachine package is removed.
+Configuration examples, script namespace names, normal regression imports,
+mock targets, parser documentation, and packaging use ninemacs.
+
+A subprocess with every orgmachine import explicitly blocked imported all
+26 ninemacs submodules, created the app, and edited a buffer through Text.
+Canonical configuration startup, loaded scripts, commands, reload, and failed
+reload rollback passed. Legacy compatibility modules point to the canonical
+module objects, preserving shared state and class identity for older scripts.
+
+A fresh PyInstaller 6.22.3 Linux bundle passed two startup probes. The first
+blocked all legacy imports and used every ninemacs submodule from init.py.
+The second checked identity for every compatibility import. Both edited the
+buffer, registered a command/key binding, verified PNG/ICO resources and
+owned-dialog icons, captured a startup screenshot, and exited successfully.
+Fixture edits were marked saved before automatic shutdown to avoid a save
+prompt. Source launchers ninemacs and orgmachine still pass UTF-8/CP1252
+captured-output checks. The seven public API/icon tests passed separately in
+0.602 seconds. Native Windows/Inno installer execution remains untested on
+this Linux host.
+
+Full regression suite after relocation: 304 tests in 205.055 seconds,
+OK (3 PowerShell checks skipped), with implicit pathlib text decoding
+forced to CP1252. No Python override tracebacks occurred.
+
+* Windows taskbar logo association · 0.10.21
+
+Startup now sets the version-independent process AppUserModelID
+ninemacs.Desktop through shell32.SetCurrentProcessExplicitAppUserModelID
+before constructing QApplication. Qt still receives the supplied PNG as its
+application and main-window icon; the executable retains the embedded ICO.
+Both Inno Setup shortcuts explicitly select that embedded icon and use the
+same AppUserModelID. build.ps1 reads the ID from ninemacs.branding and passes
+it to ISCC rather than maintaining a separate installer value. The installer
+upgrade AppId is unchanged. Existing taskbar pins should be replaced with the
+new Start Menu shortcut after reinstalling.
+
+Five focused checks passed: non-Windows DLL guard, Unicode argument/signed
+HRESULT signature, HRESULT failure reporting, identity-before-QApplication
+startup with logo assignment, and build/shortcut identity integration.
+An additional native Windows check assigns and reads back the process ID,
+then frees the returned shell allocation; it is skipped on this Linux host.
+
+A fresh Linux PyInstaller bundle started, verified the stable branding ID,
+confirmed the non-Windows guard, loaded both PNG and ICO, checked application,
+window, and owned-dialog icons, captured startup, and exited successfully.
+PyInstaller warned that Windows shell32 is absent on this Linux host; the
+Windows-only call is guarded and Linux startup passed. Optional Linux xcb
+and TIFF plugin dependencies are also absent here. Native Windows taskbar
+appearance and Inno Setup compilation have not been executed here.
+
+API references:
+- https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-setcurrentprocessexplicitappusermodelid
+- https://jrsoftware.org/ishelp/topic_iconssection.htm
+
+Full regression suite: 310 tests in 205.497 seconds, OK (4 skipped: three
+PowerShell build checks and one native Windows identity check). Implicit
+pathlib text decoding was forced to CP1252. No Python override tracebacks
+occurred. The focused taskbar checks also passed in isolation.
+
+* End marking after region commenting · 0.10.22
+
+The M-; command now collapses the region at its remapped point and removes
+the active mark flag after commenting or uncommenting in supported editors.
+The remapped anchor remains a saved mark for explicit C-x C-x exchanges.
+Read-only views and unsupported fields remain inert. A supported all-blank
+region also deselects and exits mark mode without introducing text edits.
+
+Nineteen focused comment/file-finder checks passed in 5.496 seconds. The
+updated checks cover reverse native selections, forward/backward regions
+created with C-SPC and C-n/C-p, deselection, mark deactivation, preserved
+C-x C-x exchanges, safe navigation and typing, zero-width marks, blank
+regions, endpoint-line exclusion, and single-step undo/redo. Python, TOML,
+and QSS configuration editor regions also deselect after both operations;
+Live Python comments a region without executing it. Read-only selection and
+mark state remain unchanged by the command.
+
+A fresh PyInstaller Linux bundle passed synthetic key-event checks for C-SPC,
+C-n, M-;, and C-f. Commented Org regions deselect, mark mode stops, and C-f
+moves the caret without expanding a region. Equivalent M-; checks passed in
+Python, TOML, and QSS configuration dialogs. The app captured its startup and
+exited successfully. Existing Windows taskbar identity/icon setup is retained;
+native Windows visual behavior and Inno compilation remain untested here.
+
+Full regression suite: 313 tests in 207.827 seconds, OK (4 skipped: three
+PowerShell checks and one native Windows identity check), with implicit
+pathlib decoding forced to CP1252. No Python override tracebacks occurred.

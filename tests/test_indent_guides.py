@@ -9,10 +9,10 @@ import unittest
 from unittest.mock import patch
 from PySide6.QtGui import QColor, QTextCursor, QFont
 from PySide6.QtWidgets import QApplication, QPlainTextEdit
-from orgmachine.app import OrgMachine
-from orgmachine.config_dialog import ConfigDialog
-from orgmachine.editing import Text
-from orgmachine.indent_guides import guide_lines
+from ninemacs.app import Ninemacs
+from ninemacs.config_dialog import ConfigDialog
+from ninemacs.editing import Text
+from ninemacs.indent_guides import guide_lines
 
 
 class IndentGuideTests(unittest.TestCase):
@@ -23,7 +23,7 @@ class IndentGuideTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.directory = Path(self.temp.name)
-        self.app = OrgMachine(self.directory / "config")
+        self.app = Ninemacs(self.directory / "config")
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.dialogs = []
         self.app.show()
@@ -181,7 +181,7 @@ class IndentGuideTests(unittest.TestCase):
         self.assertFalse(config.indent_guides)
         preferences = self.app.config_dir / "view.json"
         self.assertFalse(json.loads(preferences.read_text(encoding="utf-8"))["indent_guides"])
-        other = OrgMachine(self.app.config_dir)
+        other = Ninemacs(self.app.config_dir)
         self.assertFalse(other.editor.indent_guides)
         other.close()
         other.deleteLater()
@@ -195,7 +195,7 @@ class IndentGuideTests(unittest.TestCase):
         self.app.config_dir.joinpath("init.py").write_text('app.set_indent_guides(False)\n', encoding="utf-8")
         self.assertTrue(self.app.reload_config(show_message=False))
         self.assertFalse(self.dialog("custom.qss").indent_guides)
-        safe = OrgMachine(self.app.config_dir, safe_mode=True)
+        safe = Ninemacs(self.app.config_dir, safe_mode=True)
         self.assertTrue(safe.editor.indent_guides)
         before = preferences.read_bytes()
         safe.set_indent_guides(False, persist=True)

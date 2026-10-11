@@ -5,9 +5,9 @@ import tempfile
 import unittest
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import QApplication
-from orgmachine.app import OrgMachine
-from orgmachine.config_dialog import ConfigDialog
-from orgmachine.editing import Text
+from ninemacs.app import Ninemacs
+from ninemacs.config_dialog import ConfigDialog
+from ninemacs.editing import Text
 
 
 class ScrollTests(unittest.TestCase):
@@ -17,7 +17,7 @@ class ScrollTests(unittest.TestCase):
 
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
-        self.app=OrgMachine(Path(self.temp.name))
+        self.app=Ninemacs(Path(self.temp.name))
         self.app.show();self.qt.processEvents()
         self.dialogs=[]
 

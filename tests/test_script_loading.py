@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from PySide6.QtWidgets import QApplication
-from orgmachine.app import OrgMachine
+from ninemacs.app import Ninemacs
 
 
 class ScriptLoadingTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class ScriptLoadingTests(unittest.TestCase):
         return path
 
     def app(self, safe_mode=False):
-        app = OrgMachine(self.root, safe_mode=safe_mode)
+        app = Ninemacs(self.root, safe_mode=safe_mode)
         self.windows.append(app)
         return app
 

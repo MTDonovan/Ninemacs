@@ -9,10 +9,10 @@ from PySide6.QtCore import Qt, QPoint
 from PySide6.QtGui import QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialogButtonBox
-from orgmachine.app import OrgMachine
-from orgmachine.config_dialog import ConfigDialog
-from orgmachine.editing import Text
-from orgmachine.lists import scan
+from ninemacs.app import Ninemacs
+from ninemacs.config_dialog import ConfigDialog
+from ninemacs.editing import Text
+from ninemacs.lists import scan
 
 
 class ListsUrlsTabsTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class ListsUrlsTabsTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = OrgMachine(Path(self.temp.name))
+        self.app = Ninemacs(Path(self.temp.name))
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.show(); self.app.activateWindow(); self.app.editor.setFocus()
         self.dialogs = []; self.events()
@@ -376,7 +376,7 @@ class ListsUrlsTabsTests(unittest.TestCase):
         cursor = QTextCursor(self.app.editor.document()); cursor.setPosition(6)
         point = self.app.editor.cursorRect(cursor).center()
         before = (source.anchor, source.position, source.value)
-        with patch("orgmachine.app.QDesktopServices.openUrl") as opened:
+        with patch("ninemacs.app.QDesktopServices.openUrl") as opened:
             QTest.mouseClick(self.app.editor.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ControlModifier, point)
             self.assertEqual(opened.call_args[0][0].toString(), "https://example.com/path")
         self.assertEqual((source.anchor, source.position, source.value), before)
@@ -384,7 +384,7 @@ class ListsUrlsTabsTests(unittest.TestCase):
         cursor = self.app.preview.document().find("https://example.com/path")
         cursor.setPosition(cursor.selectionStart() + 3)
         point = self.app.preview.cursorRect(cursor).center()
-        with patch("orgmachine.app.QDesktopServices.openUrl") as opened:
+        with patch("ninemacs.app.QDesktopServices.openUrl") as opened:
             QTest.mouseClick(self.app.preview.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
             self.assertEqual(opened.call_args[0][0].toString(), "https://example.com/path")
 

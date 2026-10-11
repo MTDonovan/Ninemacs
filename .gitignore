@@ -18,6 +18,7 @@ dist/
 htmlcov/
 
 # Local configuration and secrets
+.ninemacs/
 .orgmachine/
 .env
 .env.*

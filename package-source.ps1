@@ -44,7 +44,7 @@ if ($relativePaths.Count -eq 0) {
 
 New-Item -ItemType Directory -Path $DestinationDirectory -Force | Out-Null
 
-$repositoryName = Split-Path -Leaf $repositoryRoot
+$repositoryName = 'ninemacs'
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $archiveStem = "$repositoryName-source-$timestamp"
 $archivePath = Join-Path $DestinationDirectory "$archiveStem.zip"

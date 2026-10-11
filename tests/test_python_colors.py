@@ -9,9 +9,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QTextCharFormat
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
-from orgmachine.app import OrgMachine
-from orgmachine.config_dialog import ConfigDialog
-from orgmachine.editing import Text, utf16
+from ninemacs.app import Ninemacs
+from ninemacs.config_dialog import ConfigDialog
+from ninemacs.editing import Text, utf16
 
 
 SOURCE = '''import pathlib as paths
@@ -67,7 +67,7 @@ class PythonColorTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.directory = Path(self.temp.name)
-        self.app = OrgMachine(self.directory / "config")
+        self.app = Ninemacs(self.directory / "config")
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.dialogs = []
         self.app.show()

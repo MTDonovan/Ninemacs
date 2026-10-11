@@ -1,0 +1,64 @@
+"""Bundle Qt, the native Org grammar, and the app's disk-based resources."""
+from pathlib import Path
+import sys
+import runpy
+from PyInstaller.utils.hooks import collect_all, collect_submodules
+
+project = Path(SPECPATH).parent
+sys.path.insert(0, str(project))
+from ninemacs import __version__
+
+# Keep direct PyInstaller builds in sync with the replaceable source artwork.
+make_icon = runpy.run_path(str(project / "packaging" / "make_icon.py"))["make_icon"]
+icon_path = make_icon()
+
+version_resource = None
+if sys.platform == "win32":
+    from PyInstaller.utils.win32.versioninfo import (
+        VSVersionInfo, FixedFileInfo, StringFileInfo, StringTable, StringStruct,
+        VarFileInfo, VarStruct,
+    )
+    version = tuple(map(int, __version__.split("."))) + (0,)
+    version_resource = VSVersionInfo(
+        ffi=FixedFileInfo(filevers=version, prodvers=version, mask=0x3f,
+                          flags=0, OS=0x40004, fileType=1, subtype=0, date=(0, 0)),
+        kids=[StringFileInfo([StringTable("040904B0", [
+            StringStruct("FileDescription", "ninemacs — Emacs-inspired. Python-powered."),
+            StringStruct("FileVersion", __version__),
+            StringStruct("InternalName", "ninemacs"),
+            StringStruct("OriginalFilename", "ninemacs.exe"),
+            StringStruct("ProductName", "ninemacs"),
+            StringStruct("ProductVersion", __version__),
+        ])]), VarFileInfo([VarStruct("Translation", [0x0409, 1200])])],
+    )
+grammar_data, grammar_binaries, grammar_imports = collect_all("tree_sitter_org")
+
+analysis = Analysis(
+    [str(project / "packaging" / "desktop_entry.py")],
+    pathex=[str(project)],
+    binaries=grammar_binaries,
+    datas=grammar_data + [(str(project / folder), folder)
+                          for folder in ("themes", "config", "examples", "assets")],
+    hiddenimports=grammar_imports + collect_submodules("ninemacs") + collect_submodules("orgmachine"),
+    hookspath=[],
+    runtime_hooks=[],
+    excludes=[],
+    noarchive=False,
+)
+python_archive = PYZ(analysis.pure)
+executable = EXE(
+    python_archive, analysis.scripts, [],
+    exclude_binaries=True,
+    name="ninemacs",
+    version=version_resource,
+    icon=str(icon_path) if sys.platform == "win32" else None,
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=False,
+)
+bundle = COLLECT(
+    executable, analysis.binaries, analysis.datas,
+    strip=False, upx=False, name="ninemacs",
+)

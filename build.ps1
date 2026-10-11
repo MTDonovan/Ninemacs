@@ -1,7 +1,7 @@
 #requires -Version 7.4
 <#
 .SYNOPSIS
-Build OrgMachine.exe, a portable ZIP, and an Inno Setup 7 installer.
+Build ninemacs.exe, a portable ZIP, and an Inno Setup 7 installer.
 .EXAMPLE
 .\build.ps1
 .EXAMPLE
@@ -91,11 +91,11 @@ try {
         $compiler = $compilerInfo.Path
         Write-Host "Inno Setup $($compilerInfo.Version): $compiler"
     }
-    $bundlePath = Join-Path $PSScriptRoot 'dist\OrgMachine'
-    $appExecutable = Join-Path $bundlePath 'OrgMachine.exe'
-    foreach ($process in @(Get-Process -Name OrgMachine -ErrorAction SilentlyContinue)) {
+    $bundlePath = Join-Path $PSScriptRoot 'dist\ninemacs'
+    $appExecutable = Join-Path $bundlePath 'ninemacs.exe'
+    foreach ($process in @(Get-Process -Name ninemacs -ErrorAction SilentlyContinue)) {
         if ($process.Path -and $process.Path -eq $appExecutable) {
-            throw 'Close the OrgMachine app running from dist\OrgMachine before rebuilding; Windows locks its Qt DLLs.'
+            throw 'Close the ninemacs app running from dist\ninemacs before rebuilding; Windows locks its Qt DLLs.'
         }
     }
     $buildPython = Join-Path $PSScriptRoot '.build-venv\Scripts\python.exe'
@@ -121,6 +121,9 @@ try {
     Invoke-BuildPython -Executable $buildPython -Arguments @('-c', 'import struct, sys; assert sys.version_info >= (3, 11) and struct.calcsize("P") == 8, "The build environment requires 64-bit Python 3.11+"')
     Invoke-BuildPython -Executable $buildPython -Arguments @('-m', 'pip', 'install', '-r', 'requirements-build.txt')
 
+    # Replacing assets/app-icon.png updates the executable and installer icons.
+    Invoke-BuildPython -Executable $buildPython -Arguments @('packaging/make_icon.py')
+
     if (-not $SkipTests) {
         Invoke-BuildPython -Executable $buildPython -Arguments @('-m', 'unittest', 'discover', '-s', 'tests', '-v')
     }
@@ -129,7 +132,7 @@ try {
         '-m', 'PyInstaller', '--noconfirm', '--clean',
         '--distpath', (Join-Path $PSScriptRoot 'dist'),
         '--workpath', (Join-Path $PSScriptRoot 'build\pyinstaller'),
-        (Join-Path $PSScriptRoot 'packaging\OrgMachine.spec')
+        (Join-Path $PSScriptRoot 'packaging\ninemacs.spec')
     )
     if (-not (Test-Path -LiteralPath $appExecutable -PathType Leaf)) {
         throw "The build did not produce $appExecutable"
@@ -137,24 +140,30 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.org') -Destination $bundlePath -Force
 
     # Compress-Archive receives the directory itself, preserving its top level.
-    $zipPath = Join-Path $PSScriptRoot 'dist\OrgMachine-windows.zip'
+    $zipPath = Join-Path $PSScriptRoot 'dist\ninemacs-windows.zip'
     Compress-Archive -LiteralPath $bundlePath -DestinationPath $zipPath -Force
     Write-Host "Built: $appExecutable"
     Write-Host "Portable ZIP: $zipPath"
-    Write-Host 'Extract the ZIP and keep OrgMachine.exe together with its _internal folder.'
+    Write-Host 'Extract the ZIP and keep ninemacs.exe together with its _internal folder.'
     if (-not $SkipInstaller) {
-        $version = & $buildPython -c 'from orgmachine import __version__; print(__version__)'
+        $version = & $buildPython -c 'from ninemacs import __version__; print(__version__)'
         if ($LASTEXITCODE -ne 0) { throw 'Unable to read the application version.' }
         $version = ($version | Out-String).Trim()
         if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid application version: $version" }
+        $appUserModelId = & $buildPython -c 'from ninemacs.branding import APP_USER_MODEL_ID; print(APP_USER_MODEL_ID)'
+        if ($LASTEXITCODE -ne 0) { throw 'Unable to read the Windows taskbar identity.' }
+        $appUserModelId = ($appUserModelId | Out-String).Trim()
+        if ($appUserModelId.Length -gt 128 -or $appUserModelId -notmatch '^[A-Za-z0-9.]+$') {
+            throw "Invalid Windows taskbar identity: $appUserModelId"
+        }
         $installerArguments = @(
-            "/DAppVersion=$version", "/DBundleDir=$bundlePath",
+            "/DAppVersion=$version", "/DBundleDir=$bundlePath", "/DAppUserModelID=$appUserModelId",
             "/O$(Join-Path $PSScriptRoot 'dist')",
-            (Join-Path $PSScriptRoot 'packaging\OrgMachine.iss')
+            (Join-Path $PSScriptRoot 'packaging\ninemacs.iss')
         )
         & $compiler @installerArguments
         if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed (exit $LASTEXITCODE). The portable ZIP is still available." }
-        $installerPath = Join-Path $PSScriptRoot "dist\OrgMachine-$version-Setup.exe"
+        $installerPath = Join-Path $PSScriptRoot "dist\ninemacs-$version-Setup.exe"
         if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) { throw "The compiler did not produce $installerPath" }
         Write-Host "Installer: $installerPath"
     }

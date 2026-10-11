@@ -9,8 +9,8 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog
-from orgmachine.app import OrgMachine
-from orgmachine.editing import Text
+from ninemacs.app import Ninemacs
+from ninemacs.editing import Text
 
 
 class PythonDocumentTests(unittest.TestCase):
@@ -21,7 +21,7 @@ class PythonDocumentTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.directory = Path(self.temp.name)
-        self.app = OrgMachine(self.directory / "config")
+        self.app = Ninemacs(self.directory / "config")
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.show(); self.app.activateWindow(); self.app.editor.setFocus(); self.events()
 
@@ -224,7 +224,7 @@ class PythonDocumentTests(unittest.TestCase):
         url = QUrl('file:' + str(native))
         self.assertIn('%5C', url.toString(QUrl.ComponentFormattingOption.FullyEncoded))
         # A Windows pathlib backend lets this regression run on Linux too.
-        with patch('orgmachine.app.Path', PureWindowsPath), patch.object(self.app, 'open_document') as opened:
+        with patch('ninemacs.app.Path', PureWindowsPath), patch.object(self.app, 'open_document') as opened:
             self.app.handle_link(url)
         opened.assert_called_once_with(native)
 

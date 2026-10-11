@@ -7,9 +7,9 @@ import unittest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
-from orgmachine.app import OrgMachine
-from orgmachine.editing import Text
-from orgmachine.completion import candidates
+from ninemacs.app import Ninemacs
+from ninemacs.editing import Text
+from ninemacs.completion import candidates
 
 
 class CompletionTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class CompletionTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = OrgMachine(Path(self.temp.name), safe_mode=True)
+        self.app = Ninemacs(Path(self.temp.name), safe_mode=True)
         self.app.show()
         self.app.set_mode("source")
         self.app.activateWindow()

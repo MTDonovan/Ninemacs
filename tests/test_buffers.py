@@ -9,9 +9,9 @@ from PySide6.QtCore import Qt, QEvent
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox, QFileDialog
-from orgmachine.app import OrgMachine
-from orgmachine.config_dialog import ConfigDialog
-from orgmachine.editing import Text
+from ninemacs.app import Ninemacs
+from ninemacs.config_dialog import ConfigDialog
+from ninemacs.editing import Text
 
 
 class BufferTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class BufferTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
-        self.app = OrgMachine(self.root / "config", safe_mode=True)
+        self.app = Ninemacs(self.root / "config", safe_mode=True)
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.show()
         self.app.activateWindow()
@@ -164,15 +164,15 @@ class BufferTests(unittest.TestCase):
         a = self.open("a.org")
         Text(a.editor).replace(0, 0, "dirty\n")
         b = self.open("b.org")
-        with patch("orgmachine.app.QMessageBox.question", return_value=QMessageBox.StandardButton.Cancel) as question:
+        with patch("ninemacs.app.QMessageBox.question", return_value=QMessageBox.StandardButton.Cancel) as question:
             self.assertFalse(self.app.buffers.close(a))
             question.assert_called_once()
         self.assertIs(self.app.buffers.current, b)
         self.assertIn(a, self.app.buffers.items)
-        with patch("orgmachine.app.QMessageBox.question", return_value=QMessageBox.StandardButton.Cancel):
+        with patch("ninemacs.app.QMessageBox.question", return_value=QMessageBox.StandardButton.Cancel):
             self.assertFalse(self.app.close())
         self.assertTrue(self.app.isVisible())
-        with patch("orgmachine.app.QMessageBox.question", return_value=QMessageBox.StandardButton.Discard):
+        with patch("ninemacs.app.QMessageBox.question", return_value=QMessageBox.StandardButton.Discard):
             self.assertTrue(self.app.buffers.close(a))
         self.assertNotIn(a, self.app.buffers.items)
 

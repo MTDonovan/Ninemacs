@@ -8,9 +8,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextCharFormat
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
-from orgmachine.app import OrgMachine
-from orgmachine.editing import Text, utf16
-from orgmachine.parser import OrgParser
+from ninemacs.app import Ninemacs
+from ninemacs.editing import Text, utf16
+from ninemacs.parser import OrgParser
 
 
 class OrgCommentTests(unittest.TestCase):
@@ -21,7 +21,7 @@ class OrgCommentTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.directory = Path(self.temp.name)
-        self.app = OrgMachine(self.directory / "config")
+        self.app = Ninemacs(self.directory / "config")
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.show(); self.app.activateWindow(); self.events()
 
@@ -52,7 +52,7 @@ class OrgCommentTests(unittest.TestCase):
         for word in ("Hidden", "bold", "italic", "code", "Secret"):
             self.assertNotIn(word, read)
         self.assertNotIn("example.com", self.app.preview.toHtml())
-        self.assertEqual(self.app.preview.toHtml().count("orgmachine:check:"), 1)
+        self.assertEqual(self.app.preview.toHtml().count("ninemacs:check:"), 1)
 
     def test_comment_formats_override_inline_links_and_emphasis_in_both_themes(self):
         text = "# *bold* /italic/ ~code~ https://example.com\n  # Café 🐈\n#+TITLE: Visible\n"

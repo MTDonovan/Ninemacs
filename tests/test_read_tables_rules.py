@@ -9,9 +9,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextFormat, QTextLength, QTextTable
 from PySide6.QtWidgets import QApplication
 
-from orgmachine.app import OrgMachine
-from orgmachine.editing import Text
-from orgmachine.render import Renderer
+from ninemacs.app import Ninemacs
+from ninemacs.editing import Text
+from ninemacs.render import Renderer
 
 
 GIFTS = """| Person          | Gift                    |
@@ -33,7 +33,7 @@ class ReadTableRuleTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = OrgMachine(Path(self.temp.name) / "config")
+        self.app = Ninemacs(Path(self.temp.name) / "config")
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.resize(1200, 800)
         self.app.show()

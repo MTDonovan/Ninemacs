@@ -8,9 +8,9 @@ from unittest.mock import patch
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
-from orgmachine.app import OrgMachine
-from orgmachine.config_dialog import ConfigDialog
-from orgmachine.editing import Text
+from ninemacs.app import Ninemacs
+from ninemacs.config_dialog import ConfigDialog
+from ninemacs.editing import Text
 
 
 class CommentAndNewFileTests(unittest.TestCase):
@@ -21,7 +21,7 @@ class CommentAndNewFileTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.directory = Path(self.temp.name)
-        self.app = OrgMachine(self.directory / "config")
+        self.app = Ninemacs(self.directory / "config")
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.show(); self.app.activateWindow(); self.app.set_mode("source")
         self.dialogs = []
@@ -69,22 +69,25 @@ class CommentAndNewFileTests(unittest.TestCase):
         widget.undo(); self.assertEqual(widget.toPlainText(), text.replace("Café", "# Café"))
         widget.undo(); self.assertEqual(widget.toPlainText(), text)
 
-    def test_comment_region_excludes_endpoint_line_and_preserves_reverse_selection(self):
+    def test_comment_region_excludes_endpoint_line_and_deselects_at_remapped_point(self):
         text = "Before\n  Alpha 🐈\n\tBeta\nAfter"
         first, end = text.index("Alpha"), text.index("After")
         widget = self.source(text, end, first)
         self.comment(widget)
         self.assertEqual(widget.toPlainText(), "Before\n  # Alpha 🐈\n\t# Beta\nAfter")
-        self.assertGreater(Text(widget).anchor, Text(widget).position)
-        self.assertEqual(Text(widget).anchor, end + 4)
+        self.assertEqual((Text(widget).anchor, Text(widget).position), (first + 2, first + 2))
+        self.assertFalse(self.app.editing.marks.get(widget))
+        # To uncomment the same region, select it again explicitly.
+        Text(widget).select(end + 4, first + 2)
         self.comment(widget); self.assertEqual(widget.toPlainText(), text)
-        self.assertEqual((Text(widget).anchor, Text(widget).position), (end, first))
+        self.assertEqual((Text(widget).anchor, Text(widget).position), (first, first))
 
     def test_mixed_region_comments_every_nonblank_line_without_losing_existing_hash(self):
         text = "# Already\n\n  New\n"
         widget = self.source(text, 0, len(text))
         self.comment(widget)
         self.assertEqual(widget.toPlainText(), "# # Already\n\n  # New\n")
+        Text(widget).select(0, len(widget.toPlainText()))
         self.comment(widget); self.assertEqual(widget.toPlainText(), text)
 
     def test_org_keywords_and_source_block_delimiters_can_be_commented_and_restored(self):
@@ -92,6 +95,7 @@ class CommentAndNewFileTests(unittest.TestCase):
         widget = self.source(text, 0, len(text))
         self.comment(widget)
         self.assertEqual(widget.toPlainText(), "\n".join("# " + line for line in text.split("\n")))
+        Text(widget).select(0, len(widget.toPlainText()))
         self.comment(widget); self.assertEqual(widget.toPlainText(), text)
 
     def test_comment_empty_current_line_at_eof_and_undo(self):
@@ -100,6 +104,66 @@ class CommentAndNewFileTests(unittest.TestCase):
         self.assertEqual(Text(widget).position, 9)
         self.comment(widget); self.assertEqual(widget.toPlainText(), "Text\n  ")
         widget.undo(); self.assertEqual(widget.toPlainText(), "Text\n  # ")
+
+    def test_comment_marked_forward_and_backward_regions_stop_marking_and_keep_typing_safe(self):
+        text = "Alpha 🐈\nBeta\nGamma"
+        end = text.index("Gamma")
+        for backwards in (False, True):
+            with self.subTest(backwards=backwards):
+                widget = self.source(text, end if backwards else 0)
+                self.app.editing.clear_mark(widget)
+                QTest.keyClick(widget, Qt.Key.Key_Space, Qt.KeyboardModifier.ControlModifier)
+                key = Qt.Key.Key_P if backwards else Qt.Key.Key_N
+                for _ in range(2):
+                    QTest.keyClick(widget, key, Qt.KeyboardModifier.ControlModifier)
+                self.assertTrue(self.app.editing.marks.get(widget))
+                self.assertEqual(Text(widget).selection, (0, end))
+                self.comment(widget)
+                expected = "# Alpha 🐈\n# Beta\nGamma"
+                point = 2 if backwards else end + 4
+                self.assertEqual(widget.toPlainText(), expected)
+                self.assertEqual((Text(widget).anchor, Text(widget).position), (point, point))
+                self.assertFalse(self.app.editing.marks.get(widget))
+                self.assertIn(widget, self.app.editing.mark_positions)
+                # Deactivation keeps a useful mark for an explicit C-x C-x.
+                for _ in range(2):
+                    QTest.keyClick(widget, Qt.Key.Key_X, Qt.KeyboardModifier.ControlModifier)
+                self.assertEqual((Text(widget).anchor, Text(widget).position),
+                                 (point, end + 4 if backwards else 2))
+                for _ in range(2):
+                    QTest.keyClick(widget, Qt.Key.Key_X, Qt.KeyboardModifier.ControlModifier)
+                QTest.keyClick(widget, Qt.Key.Key_G, Qt.KeyboardModifier.ControlModifier)
+                self.assertEqual((Text(widget).anchor, Text(widget).position), (point, point))
+                self.assertFalse(self.app.editing.marks.get(widget))
+                widget.undo()
+                self.assertEqual(widget.toPlainText(), text)
+                widget.redo()
+                self.assertEqual(widget.toPlainText(), expected)
+                point = Text(widget).position
+                QTest.keyClick(widget, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+                self.assertEqual((Text(widget).anchor, Text(widget).position), (point + 1, point + 1))
+                point = Text(widget).position
+                QTest.keyClicks(widget, "z")
+                self.assertEqual(widget.toPlainText(), expected[:point] + "z" + expected[point:])
+                self.assertFalse(self.app.editing.marks.get(widget))
+
+    def test_blank_region_also_deselects_and_stops_marking_without_text_edits(self):
+        text = "  \n\t\nAfter"
+        widget = self.source(text, 0, text.index("After"))
+        self.app.editing.marks[widget] = True
+        self.comment(widget)
+        self.assertEqual(widget.toPlainText(), text)
+        self.assertEqual((Text(widget).anchor, Text(widget).position), (5, 5))
+        self.assertFalse(self.app.editing.marks.get(widget))
+
+    def test_zero_width_mark_stops_after_commenting_current_line(self):
+        widget = self.source("Alpha", 2)
+        QTest.keyClick(widget, Qt.Key.Key_Space, Qt.KeyboardModifier.ControlModifier)
+        self.assertTrue(self.app.editing.marks.get(widget))
+        self.comment(widget)
+        self.assertEqual(widget.toPlainText(), "# Alpha")
+        self.assertEqual((Text(widget).anchor, Text(widget).position), (4, 4))
+        self.assertFalse(self.app.editing.marks.get(widget))
 
     def test_python_main_editor_comment_uses_code_indentation(self):
         path = self.directory / "code.py"
@@ -120,8 +184,13 @@ class CommentAndNewFileTests(unittest.TestCase):
             dialog.show(); dialog.editor.setFocus(); self.events()
             widget = dialog.editor; text = "  value = 1\n\tother = 2"
             widget.setPlainText(text); Text(widget).select(0, len(text))
+            self.app.editing.marks[widget] = True
             self.comment(widget); self.assertEqual(widget.toPlainText(), expected)
+            self.assertEqual(Text(widget).anchor, Text(widget).position)
+            self.assertFalse(self.app.editing.marks.get(widget))
+            Text(widget).select(0, len(widget.toPlainText()))
             self.comment(widget); self.assertEqual(widget.toPlainText(), text)
+            self.assertEqual(Text(widget).anchor, Text(widget).position)
             widget.undo(); self.assertEqual(widget.toPlainText(), expected)
             widget.undo(); self.assertEqual(widget.toPlainText(), text)
             dialog.hide()
@@ -135,6 +204,16 @@ class CommentAndNewFileTests(unittest.TestCase):
         self.assertEqual(widget.toPlainText(), "# raise RuntimeError('never execute')")
         self.comment(widget)
         self.assertEqual(widget.toPlainText(), "raise RuntimeError('never execute')")
+        text = "raise RuntimeError('never execute')\nprint('also not executed')"
+        widget.setPlainText(text)
+        Text(widget).select(0, len(text))
+        self.app.editing.marks[widget] = True
+        output = self.app.console.output.toPlainText()
+        self.comment(widget)
+        self.assertEqual(widget.toPlainText(), "# raise RuntimeError('never execute')\n# print('also not executed')")
+        self.assertEqual(Text(widget).anchor, Text(widget).position)
+        self.assertFalse(self.app.editing.marks.get(widget))
+        self.assertEqual(self.app.console.output.toPlainText(), output)
         self.app.console.close()
 
     def test_custom_alt_semicolon_binding_overrides_default(self):
@@ -149,7 +228,12 @@ class CommentAndNewFileTests(unittest.TestCase):
     def test_comment_is_inert_in_read_view_and_file_path_input(self):
         self.app.set_mode("read"); self.events()
         before = self.app.preview.toPlainText()
+        Text(self.app.preview).select(0, min(5, len(before)))
+        selection = Text(self.app.preview).selection
+        self.app.editing.marks[self.app.preview] = True
         self.comment(self.app.preview); self.assertEqual(self.app.preview.toPlainText(), before)
+        self.assertEqual(Text(self.app.preview).selection, selection)
+        self.assertTrue(self.app.editing.marks.get(self.app.preview))
         finder = self.finder("notes.org")
         self.comment(finder.input); self.assertEqual(finder.input.text(), "notes.org")
 

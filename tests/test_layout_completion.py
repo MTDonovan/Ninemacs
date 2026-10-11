@@ -9,11 +9,11 @@ from unittest.mock import patch
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton, QTreeWidget, QDialog, QDialogButtonBox
-from orgmachine.app import OrgMachine
-from orgmachine.config_dialog import ConfigDialog
-from orgmachine.editing import Text
-from orgmachine.theme import ROOT
-from orgmachine.theme_dialog import ThemeDialog
+from ninemacs.app import Ninemacs
+from ninemacs.config_dialog import ConfigDialog
+from ninemacs.editing import Text
+from ninemacs.theme import ROOT
+from ninemacs.theme_dialog import ThemeDialog
 
 
 class LayoutCompletionTests(unittest.TestCase):
@@ -24,7 +24,7 @@ class LayoutCompletionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.directory = Path(self.temp.name)
-        self.app = OrgMachine(self.directory / 'config')
+        self.app = Ninemacs(self.directory / 'config')
         self.app.show(); self.app.activateWindow(); self.app.editor.setFocus()
         self.windows = []
         self.events()
@@ -35,7 +35,7 @@ class LayoutCompletionTests(unittest.TestCase):
 
     def tearDown(self):
         for window in self.windows:
-            if isinstance(window, OrgMachine):
+            if isinstance(window, Ninemacs):
                 window.document.saved_text = window.document.text; window.close()
             elif isinstance(window, ConfigDialog):
                 window.document.saved_text = window.editor.toPlainText(); window.reject()
@@ -67,7 +67,7 @@ class LayoutCompletionTests(unittest.TestCase):
         self.app.reload_config(show_message=False)
         self.assertFalse(self.app.line_numbers)
         self.assertEqual((self.app.editor.toPlainText(), Text(self.app.editor).anchor, Text(self.app.editor).position), before)
-        other = OrgMachine(self.app.config_dir); self.windows.append(other)
+        other = Ninemacs(self.app.config_dir); self.windows.append(other)
         self.assertFalse(other.editor.line_numbers); self.assertFalse(other.preview.line_numbers)
         dialog = ConfigDialog(self.app, 'init.py'); self.windows.append(dialog)
         self.assertFalse(dialog.editor.line_numbers)
@@ -80,7 +80,7 @@ class LayoutCompletionTests(unittest.TestCase):
         self.app.reload_config(show_message=False); self.assertFalse(self.app.line_numbers)
         (self.app.config_dir / 'init.py').write_text('app.set_line_numbers(True)\n', encoding="utf-8")
         self.app.reload_config(show_message=False); self.assertTrue(self.app.line_numbers)
-        safe = OrgMachine(self.app.config_dir, safe_mode=True); self.windows.append(safe)
+        safe = Ninemacs(self.app.config_dir, safe_mode=True); self.windows.append(safe)
         self.assertTrue(safe.line_numbers)
 
     def test_meta_return_keeps_each_configured_heading_state_above_below_and_split(self):
@@ -201,7 +201,7 @@ class LayoutCompletionTests(unittest.TestCase):
         self.assertEqual(names, ['cool-paper', 'monokai', 'paper', 'warm-paper'])
         dialog.themes.setCurrentRow(names.index('warm-paper')); dialog.accept()
         self.assertEqual(self.app.theme.name, 'warm-paper'); self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
-        other = OrgMachine(self.app.config_dir); self.windows.append(other)
+        other = Ninemacs(self.app.config_dir); self.windows.append(other)
         self.assertEqual(other.theme.name, 'warm-paper')
         cancel = ThemeDialog(self.app); self.windows.append(cancel)
         cancel.themes.setCurrentRow(0); cancel.reject()
