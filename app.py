@@ -19,9 +19,9 @@ from PySide6.QtWidgets import (
     QTextBrowser, QFileDialog, QMessageBox, QDialog, QLineEdit, QListWidget,
     QListWidgetItem, QPlainTextEdit, QTextEdit, QDialogButtonBox, QTabBar, QStackedWidget,
 )
-from .core import Commands, Registry, Hooks, Document
+from .core import Commands, ConsoleCommands, Registry, Hooks, Document
 from . import __version__
-from .branding import APP_NAME, APP_MEANING, APP_TAGLINE, APP_ICON, configuration_directory
+from .branding import APP_NAME, APP_MEANING, APP_TAGLINE, APP_ICON, configuration_directory, configure_windows_taskbar
 from .parser import OrgParser
 from .render import Renderer
 from .theme import Theme, ROOT
@@ -104,7 +104,7 @@ class PythonConsole(QDialog):
         layout.addWidget(QLabel("Write Python, then Ctrl+Enter to run. This is trusted code with access to your computer."))
         self.output = QPlainTextEdit(readOnly=True)
         self.output.setObjectName("consoleOutput")
-        self.output.setPlainText(f"{APP_NAME} Python console\nTry: app.theme.set('org.heading', '#ac7045'); app.apply_theme()\n")
+        self.output.setPlainText(f"{APP_NAME} Python console\nUse clear() to clear output; variables are preserved.\nTry: app.theme.set('org.heading', '#ac7045'); app.apply_theme()\n")
         self.input = BlockTextEdit()
         self.input.editor_language = "python"
         self.input.setObjectName("consoleInput")
@@ -119,17 +119,51 @@ class PythonConsole(QDialog):
         layout.addWidget(splitter)
         run = QPushButton("Run Python  ·  Ctrl+Enter")
         run.clicked.connect(self.run)
-        layout.addWidget(run)
+        buttons = QHBoxLayout()
+        buttons.addWidget(run)
+        clear = QPushButton("Clear output")
+        clear.clicked.connect(self.clear)
+        buttons.addWidget(clear)
+        layout.addLayout(buttons)
         self.interpreter = code.InteractiveInterpreter({"app": app, "__name__": "__console__"})
+        self._registered_commands = {}
+        self._output_capture = None
+        self._clear_requested = False
+        self.sync_commands()
         self.shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
         self.shortcut.activated.connect(self.run)
+
+    def sync_commands(self):
+        namespace = self.interpreter.locals
+        for name, callback in self._registered_commands.items():
+            if namespace.get(name) is callback:
+                namespace.pop(name, None)
+        self._registered_commands = self.app.console_commands.items.copy()
+        namespace.update(self._registered_commands)
+
+    def clear(self):
+        """Clear output, including the current command echo, retaining locals/input."""
+        self.output.clear()
+        if self._output_capture is not None:
+            self._output_capture.seek(0)
+            self._output_capture.truncate()
+            self._clear_requested = True
 
     def run(self):
         source = self.input.toPlainText()
         output = io.StringIO()
-        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
-            more = self.interpreter.runsource(source, symbol="exec")
-        self.output.appendPlainText(">>> " + source + "\n" + output.getvalue() + ("Incomplete Python block." if more else ""))
+        self._output_capture = output
+        self._clear_requested = False
+        try:
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                more = self.interpreter.runsource(source, symbol="exec")
+        finally:
+            self._output_capture = None
+        result = output.getvalue() + ("Incomplete Python block." if more else "")
+        if not self._clear_requested:
+            result = ">>> " + source + "\n" + result
+        if result:
+            self.output.appendPlainText(result)
         self.app.apply_theme()
 
 
@@ -143,6 +177,9 @@ class Ninemacs(QMainWindow):
         self.safe_mode = safe_mode
         self.document = Document()
         self.commands = Commands(self)
+        self.console_commands = ConsoleCommands(self._sync_console_commands)
+        self.console_commands.register("clear", self.clear_console)
+        self.base_console_commands = self.console_commands.items.copy()
         self.services = Registry()
         self.renderers = Registry()
         self.hooks = Hooks()
@@ -213,6 +250,19 @@ class Ninemacs(QMainWindow):
 
     def command(self, name, **kwargs):
         return self.commands.command(name, **kwargs)
+
+    def console_command(self, name, *, replace=False):
+        """Export a config function into Live Python; call it with normal arguments."""
+        return self.console_commands.command(name, replace=replace)
+
+    def _sync_console_commands(self):
+        if hasattr(self, "console") and not getattr(self, "_reloading_config", False):
+            self.console.sync_commands()
+
+    def clear_console(self):
+        """Clear an existing Live Python console without opening it."""
+        if hasattr(self, "console"):
+            self.console.clear()
 
     def load_script(self, path):
         """Run a trusted Python script, relative to config_dir, with app available.
@@ -409,6 +459,7 @@ class Ninemacs(QMainWindow):
             ("view-read", "Reading mode", lambda a: a.set_mode("read")),
             ("view-split", "Split writing and reading", lambda a: a.set_mode("split")),
             ("find", "Find text in source", lambda a: a.find_text()),
+            ("replace-string", "Replace string in region", lambda a: a.replace_string()),
             ("appearance-fonts", "Choose fonts and sizes", lambda a: FontsDialog(a).exec()),
         ]
         for name, title, callback in entries:
@@ -443,11 +494,14 @@ class Ninemacs(QMainWindow):
                 path.write_text(contents, encoding="utf-8")
 
     def reload_config(self, show_message=True):
+        previous_console_commands = self.console_commands.items.copy()
+        self._reloading_config = True
         previous = (self.commands.items.copy(), self.services.items.copy(), self.renderers.items.copy(),
                     {k:v[:] for k,v in self.hooks.items.items()}, self.bindings.copy(), self.theme.snapshot(),
                     (self.editing.keymap.copy(), self.editing.pairs.copy()),
                     {language: values.copy() for language, values in self.tab_settings.items()})
         try:
+            self.console_commands.items = self.base_console_commands.copy()
             self.commands.items = self.base_commands.copy()
             self.services.items = self.base_services.copy()
             self.renderers.items = self.base_renderers.copy()
@@ -487,9 +541,13 @@ class Ninemacs(QMainWindow):
             self.theme.restore(theme)
             self.editing.keymap, self.editing.pairs = editing
             self.tab_settings = tabs
+            self.console_commands.items = previous_console_commands
             self.apply_theme()
             self.error("Configuration failed; previous registrations restored", details)
             return False
+        finally:
+            self._reloading_config = False
+            self._sync_console_commands()
 
     def reset_bindings(self, bindings):
         for shortcut in self.shortcuts.values():
@@ -628,6 +686,10 @@ class Ninemacs(QMainWindow):
         self.console.show()
         self.console.raise_()
         self.console.input.setFocus()
+
+    def replace_string(self):
+        from .dialog_actions import replace_string
+        return replace_string(self)
 
     def close_context(self):
         active = QApplication.activeWindow()
@@ -1121,6 +1183,7 @@ def main():
     parser.add_argument("--config-dir", type=Path)
     parser.add_argument("--screenshot", type=Path, help="Save a startup screenshot and exit (also works with QT_QPA_PLATFORM=offscreen)")
     args = parser.parse_args()
+    configure_windows_taskbar()
     qt_app = QApplication(sys.argv[:1])
     qt_app.setWindowIcon(QIcon(str(APP_ICON)))
     qt_app.setApplicationName(APP_NAME)

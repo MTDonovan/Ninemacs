@@ -442,7 +442,12 @@ class Editing(QObject):
         if not self.eligible(widget):
             return
         from .dialog_actions import toggle_comment
-        toggle_comment(widget)
+        if toggle_comment(widget):
+            source = Text(widget)
+            if source.anchor != source.position or self.marks.get(widget):
+                self.remember_mark(widget, source.anchor)
+            source.select(source.position, source.position)
+            self.marks.pop(widget, None)
 
     def org_command(self, widget, command):
         callback = getattr(widget, "orgmachine_meta_return", None)

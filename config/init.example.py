@@ -2,7 +2,7 @@
 
 Available: app, app.editor, app.document, app.commands, app.hooks,
 app.services, app.renderers, app.theme, app.command, app.bind, app.message,
-app.load_script.
+app.load_script, app.console_command, app.console_commands, app.clear_console.
 """
 from datetime import date
 
@@ -48,3 +48,15 @@ app.bind("Ctrl+Alt+D", "insert-today")
 # The scripts can use app directly; no imports or __init__.py are required.
 # app.load_script("scripts/hotkeys.py")
 # app.load_script("scripts/commands.py")
+
+# Functions registered here are callable directly in Live Python.
+# Arguments and return values work like ordinary Python functions; app is
+# available from this config's namespace, rather than injected as an argument.
+# @app.console_command("current_file")
+# def current_file():
+#     return app.document.path
+# Then run: print(current_file())
+# Live Python also includes clear() to clear output without losing variables.
+
+# Optional shortcut for the built-in region replacement command:
+# app.bind("Ctrl+Alt+H", "replace-string")

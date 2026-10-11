@@ -161,23 +161,26 @@ class OrgHighlighter(QSyntaxHighlighter):
         self.app = app
         self.editor = editor
         self.spans = {}
+        self.decorations = {}
 
     def rebuild(self):
         self.spans = {}
+        self.decorations = {}
         text = self.app.document.text
         lines = text.split("\n")
         starts, pos = [], 0
         for line in lines:
             starts.append(pos)
             pos += len(line) + 1
-        def add(start, end, fmt):
+        def add(start, end, fmt, destination=None):
+            destination = self.spans if destination is None else destination
             import bisect
             row = max(0, bisect.bisect_right(starts, start) - 1)
             while row < len(lines) and starts[row] < end:
                 a, b = max(start - starts[row], 0), min(end - starts[row], len(lines[row]))
                 if b > a:
                     qa, qb = qt_offset(lines[row], a), qt_offset(lines[row], b)
-                    self.spans.setdefault(row, []).append((qa, qb - qa, fmt))
+                    destination.setdefault(row, []).append((qa, qb - qa, fmt))
                 row += 1
         def format(color=None, bold=False, italic=False):
             fmt = QTextCharFormat()
@@ -223,6 +226,11 @@ class OrgHighlighter(QSyntaxHighlighter):
                         description_terms.append((start, end))
                         add(start, end, format(term_color, True))
                         add(separator, separator + 2, format(theme.get("org.description_separator", theme.get("colors.muted"))))
+            elif e.kind in ("strike_through", "strikethrough"):
+                if not any(a < e.end and e.start < b for a, b in self.app.parser.comment_ranges):
+                    decoration = QTextCharFormat()
+                    decoration.setFontStrikeOut(True)
+                    add(e.start, e.end, decoration, self.decorations)
             elif e.kind in ("bold", "italic", "code", "verbatim", "regular_link", "completion_counter", "todo_keyword", "tags", "timestamp", "special_keyword", "property_drawer"):
                 colors = {"code":"org.code", "verbatim":"org.code", "regular_link":"org.link", "todo_keyword":"org.todo"}
                 color = theme.get(colors.get(e.kind, "colors.muted")) if e.kind not in ("bold", "italic") else None
@@ -271,3 +279,16 @@ class OrgHighlighter(QSyntaxHighlighter):
     def highlightBlock(self, text):
         for start, length, fmt in self.spans.get(self.currentBlock().blockNumber(), []):
             self.setFormat(start, length, fmt)
+        # Add emphasis decorations without replacing the underlying heading,
+        # nested emphasis, table, or hyperlink styles.
+        for start, length, decoration in self.decorations.get(self.currentBlock().blockNumber(), []):
+            run_start = start
+            previous = self.format(start)
+            previous.merge(decoration)
+            for position in range(start + 1, start + length):
+                current = self.format(position)
+                current.merge(decoration)
+                if current != previous:
+                    self.setFormat(run_start, position - run_start, previous)
+                    run_start, previous = position, current
+            self.setFormat(run_start, start + length - run_start, previous)

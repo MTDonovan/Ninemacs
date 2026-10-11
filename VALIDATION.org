@@ -724,3 +724,103 @@ native Windows visual behavior and Inno compilation remain untested here.
 Full regression suite: 313 tests in 207.827 seconds, OK (4 skipped: three
 PowerShell checks and one native Windows identity check), with implicit
 pathlib decoding forced to CP1252. No Python override tracebacks occurred.
+
+* Live Python commands and built-in clear · 0.10.23
+
+Live Python includes clear(), app.clear_console(), and a Clear output button.
+Clearing retains variables, functions and input. When invoked during execution,
+it discards the pending command echo and captured output preceding the clear;
+subsequent output and errors are still displayed. No event-loop timer is needed.
+
+Config scripts can export ordinary Python functions using
+@app.console_command("name") or app.console_commands.register("name", callback).
+Arguments and return values are unchanged; app is captured from config globals.
+Names are validated Python identifiers, and duplicates require replace=True.
+Registrations update existing/future consoles. Reload resets config commands
+and removes old exports, preserves unrelated console variables, and restores
+previous registrations on failure. Safe mode retains built-in clear().
+
+Six focused checks passed in 1.804 seconds: clearing/echo/output order and
+retained variables/functions/input; Clear output button and non-opening app
+API; startup and loaded-script registration with arguments and return values;
+live registrations, name/callable validation and explicit replacement;
+changed/deleted registrations and failed reload rollback; and safe mode.
+
+A fresh Linux PyInstaller bundle passed actual Ctrl+Enter shortcut dispatch
+in an active Live Python dialog, custom-command invocation with Unicode,
+built-in clear, subsequent printed output, the clear button, retained variables
+across closing/reopening, and registration updates/removals in an open console
+after config reload. The packaged app exited successfully. Native Windows
+visual checks and Inno Setup compilation have not been executed on this host.
+
+Full regression suite: 319 tests in 231.354 seconds, OK (4 skipped: three
+PowerShell checks and one native Windows identity check). No Python override
+tracebacks occurred. README and default Python config document the new API.
+
+* Built-in replace-string · 0.10.24
+
+The command palette now includes Replace string in region, registered as
+replace-string before user configuration. Ninemacs.replace_string delegates
+to the shared editing action. The built-in survives config reload and is
+available in safe mode. No default shortcut is added; existing user bindings
+for replace-string work without the previous config script.
+
+The command prompts for literal, case-sensitive search and replacement
+strings and modifies only the selected region. Empty replacements delete
+matches. Unicode positions use the Text helper, replacements form one undo
+step, and success deselects the region and stops active marking. The saved
+mark is placed at the region start for C-x C-x. The original editor window
+is activated and typing focus restored after the prompts close. Automatic
+pairing is disabled in both prompts. Read-only views, empty selections,
+empty search strings, no matches, identical replacements and cancellation
+leave the text unchanged. A buffer changed during prompting is not overwritten.
+
+Nine focused tests passed in 1.053 seconds: built-in registration/safe mode/
+reload/custom binding; reverse Unicode selection and saved mark; literal,
+case-sensitive, non-overlapping/multiline matches and deletion; cancellation
+and no-op selection preservation; read-only/read-mode/empty selection guards;
+actual modal palette origin targeting and focus restoration; shared config/
+Live Python editors; concurrent text-change protection; and literal brackets
+in a real Qt prompt.
+
+A fresh Linux PyInstaller bundle passed the actual command palette and both
+QInputDialog prompts without mocking. Region scope, Unicode, mark deactivation,
+saved-mark exchange, typing focus and single undo/redo passed. Built-in command
+registration remained after reload. The earlier Live Python clear() and retained
+variables were also checked. The packaged app exited successfully. Native
+Windows visual checks and Inno Setup compilation were not run on this host.
+
+Full regression suite: 328 tests in 222.793 seconds, OK (4 skipped: three
+PowerShell checks and one native Windows identity check), with implicit
+pathlib text decoding forced to CP1252. No Python override tracebacks
+occurred. README and the default config document the built-in and migration.
+
+* Org Write strikethrough · 0.10.25
+
+The Org write highlighter now applies Qt font strikeout to parsed
+strike_through/strikethrough elements. Decoration formats are merged after
+ordinary syntax formats, preserving nested bold/italic, hyperlink colors/
+underline, heading sizes/weights, description-term styles and muted tables.
+Adjacent identical formats are grouped into runs. Comments are excluded;
+literal code/example blocks and non-emphasis plus signs retain grammar-based
+interpretation. Plus delimiters stay visible, matching other Write markup.
+The Read renderer already supports these element kinds and is unchanged.
+
+Five focused tests passed in 0.646 seconds: basic markup/Unicode/delimiters
+in both themes; nested bold/italic and Org/plain links; heading/description/
+table styles; list markers, invalid boundaries, code/example blocks and
+comments; and theme reload/edit/undo/redo without stale formats or changes
+to cursor, selection, source text or undo history.
+
+A fresh Linux PyInstaller bundle passed both-theme checks for strikeout,
+nested emphasis/link styling, Unicode, description terms, tables, literal
+code, comments and ordinary plus signs. Source text, caret/selection and undo
+history stayed unchanged. The packaged app exited successfully. Paper and
+Monokai window captures were visually inspected: strike lines are visible
+and the existing colors/styles are retained. Native Windows visual checks
+and Inno Setup compilation were not run on this host.
+
+Full regression suite: 333 tests in 227.408 seconds, OK (4 skipped: three
+PowerShell checks and one native Windows identity check), with implicit
+pathlib text decoding forced to CP1252. No Python override tracebacks
+occurred. README documents +text+ styling in Write.

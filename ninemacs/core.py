@@ -4,6 +4,7 @@ from collections import defaultdict
 from pathlib import Path
 import os
 import tempfile
+import keyword
 
 
 @dataclass
@@ -43,6 +44,29 @@ class Commands(Registry):
 
     def execute(self, name):
         return self.get(name).callback(self.app)
+
+
+class ConsoleCommands(Registry):
+    """Python callables exported into Live Python, with their original arguments."""
+    def __init__(self, changed):
+        super().__init__()
+        self.changed = changed
+
+    def register(self, name, callback, *, replace=False):
+        if (not isinstance(name, str) or not name.isidentifier()
+                or keyword.iskeyword(name) or name in {"app", "__name__", "__builtins__"}):
+            raise ValueError("Console command names must be non-reserved Python identifiers")
+        if not callable(callback):
+            raise TypeError("Console commands must be callable")
+        result = super().register(name, callback, replace=replace)
+        self.changed()
+        return result
+
+    def command(self, name, *, replace=False):
+        def decorate(fn):
+            self.register(name, fn, replace=replace)
+            return fn
+        return decorate
 
 
 class Hooks:

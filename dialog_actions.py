@@ -1,17 +1,78 @@
 """Text navigation and comment editing that preserve configuration code."""
 import re
-from PySide6.QtWidgets import QLineEdit
+from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QLineEdit
+from shiboken6 import isValid
 from .editing import Text
 from .org_actions import filled, wrap, remap
 
 
-def toggle_comment(widget):
-    """Toggle full lines, preserving indentation, selection direction and undo."""
-    if isinstance(widget, QLineEdit) or widget.isReadOnly():
+def replacement_prompt(parent, label):
+    dialog = QInputDialog(parent)
+    dialog.setWindowTitle("Replace string in region")
+    dialog.setLabelText(label)
+    dialog.setTextValue("")
+    field = dialog.findChild(QLineEdit)
+    if field is not None:
+        field.setProperty("orgmachine_no_pairs", True)
+    try:
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        return dialog.textValue(), accepted
+    finally:
+        dialog.deleteLater()
+
+
+def replace_string(app):
+    """Prompt for a literal replacement restricted to the original selection."""
+    widget = app.editing.command_widget or QApplication.focusWidget()
+    if not app.editing.eligible(widget):
+        widget = app.editor
+    if widget.isReadOnly() or (widget is app.editor and app.mode == "read"):
+        app.message("Select a region in an editable view")
         return
+    source = Text(widget)
+    start, end = source.selection
+    if start == end:
+        app.message("Select a region first")
+        return
+    original = source.value
+    try:
+        old, accepted = replacement_prompt(widget.window(), "Replace:")
+        if not accepted:
+            return
+        if not old:
+            app.message("The search string cannot be empty")
+            return
+        new, accepted = replacement_prompt(widget.window(), "Replace with:")
+        if not accepted or not isValid(widget):
+            return
+        if widget.isReadOnly() or source.value != original:
+            app.message("The editor changed while prompting; select the region again")
+            return
+        region = original[start:end]
+        count = region.count(old)
+        if not count:
+            app.message("No matches in the selected region")
+            return
+        if old == new:
+            app.message("Replacement is identical; no changes made")
+            return
+        source.replace(start, end, region.replace(old, new))
+        app.editing.remember_mark(widget, start)
+        app.editing.marks.pop(widget, None)
+        app.message(f"Replaced {count} occurrence{'s' if count != 1 else ''}")
+    finally:
+        if isValid(widget):
+            widget.window().activateWindow()
+            widget.setFocus()
+
+
+def toggle_comment(widget):
+    """Toggle full lines and remap the cursor; return whether the field accepts comments."""
+    if isinstance(widget, QLineEdit) or widget.isReadOnly():
+        return False
     language = getattr(widget, "editor_language", None)
     if language not in ("org", "python", "toml", "qss"):
-        return
+        return False
     from .tabs import replace_edits
     source = Text(widget)
     text = source.value
@@ -51,6 +112,7 @@ def toggle_comment(widget):
         else:
             edits.append((point, point, "# "))
     replace_edits(widget, edits)
+    return True
 
 
 def paragraph_target(text, point, direction):

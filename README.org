@@ -658,6 +658,39 @@ app.theme.set("org.heading", "#ac7045")
 app.apply_theme()
 #+end_src
 
+Live Python includes =clear()= and a *Clear output* button. They clear
+output and command history while retaining your input, variables, and
+functions. =app.clear_console()= does the same from config or an app command
+without opening a console. Output printed after =clear()= is still shown.
+
+Register console functions in =init.py= or a script loaded with
+=app.load_script=:
+
+#+begin_src python
+@app.console_command("current_file")
+def current_file():
+    return app.document.path
+
+@app.console_command("greet")
+def greet(name="world"):
+    print(f"Hello, {name}!")
+#+end_src
+
+Save & Reload, then run =print(current_file())= or =greet("mtd")= in Live
+Python. Functions use ordinary Python arguments and return values; =app=
+is captured from the config namespace, rather than passed automatically.
+For an existing callable, use
+=app.console_commands.register("name", callback)=. Names must be Python
+identifiers, excluding keywords and =app=, =__name__=, =__builtins__=. Use
+=replace=True= with the decorator or register method to replace an existing
+console command deliberately. These are separate from palette commands
+registered with =@app.command=.
+
+Registrations apply to both future and already-open consoles. Reload
+replaces config registrations, removes deleted commands, and retains
+unrelated console variables. Failed reloads restore the previous command
+registrations. Safe mode provides only built-in console commands.
+
 #+caption: Live Python syntax highlighting
 [[file:screenshots/python-console.png]]
 
@@ -936,6 +969,39 @@ app.theme.set("org.description_separator", "#929282")
 The same keys are =description_term= and =description_separator= under
 =[org]= in =theme.toml=. Monokai uses yellow terms; Paper uses green terms.
 Themes without these keys fall back to =org.heading= and =colors.muted=.
+
+** Strikethrough in Write
+
+Org's =+crossed out+= markup displays with a strike line in Write as well as
+Read. The plus markers remain visible in Write. Nested bold/italic text,
+links, headings, description terms and table colors retain their existing
+styles. List bullets, arithmetic plus signs, malformed emphasis, literal
+code/example blocks and comments are not treated as strikethrough. Styling
+changes do not alter source text, cursor/selection positions or undo history.
+
+** Replace a string in a region
+
+Select text in an editable view and run =replace-string= (*Replace string in
+region*) from the command palette. Enter the literal, case-sensitive search
+string, then the replacement. An empty replacement deletes matching text.
+Only the selected region changes; all replacements form one undo step. The
+region deselects and mark mode stops afterward, with the caret at the end and
+a saved mark at the region's start for =C-x C-x=. Typing focus returns to the
+original editor. Configuration and Live Python input editors are supported.
+
+Canceling either prompt preserves the region and text. Empty search strings,
+no matches, identical replacements, read-only views, and missing selections
+leave the text unchanged. Automatic pairing is disabled in the prompts.
+
+No default hotkey is assigned. Bind one in =init.py= if desired:
+#+begin_src python
+app.bind("Ctrl+Alt+H", "replace-string")
+#+end_src
+
+The command is built in, including in safe mode. Remove the earlier
+=app.load_script("scripts/replace_region.py")= line if you installed the config
+script, since that script registers the same command name. Custom replacements
+can use =@app.command("replace-string", replace=True)=.
 
 ** Comment a line or region
 
