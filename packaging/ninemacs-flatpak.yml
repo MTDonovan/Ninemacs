@@ -1,0 +1,38 @@
+app-id: io.github.MTDonovan.Ninemacs
+default-branch: stable
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: ninemacs
+appstream-compose: false
+build-options:
+  no-debuginfo: true
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --filesystem=home
+  - --talk-name=org.freedesktop.portal.Desktop
+modules:
+  - name: ninemacs-app
+    buildsystem: simple
+    build-commands:
+      - install -d /app/lib/ninemacs
+      - cp -a . /app/lib/ninemacs/
+    sources:
+      - type: dir
+        path: ../dist/ninemacs
+  - name: ninemacs-metadata
+    buildsystem: simple
+    build-commands:
+      - install -D -m 0755 launcher.sh /app/bin/ninemacs
+      - install -D -m 0644 ninemacs.desktop /app/share/applications/io.github.MTDonovan.Ninemacs.desktop
+      - install -D -m 0644 appdata.xml /app/share/metainfo/io.github.MTDonovan.Ninemacs.metainfo.xml
+      - install -D -m 0644 app-icon.png /app/share/icons/hicolor/256x256/apps/io.github.MTDonovan.Ninemacs.png
+    sources:
+      - type: dir
+        path: flatpak
+      - type: file
+        path: ../dist/ninemacs-flatpak-icon.png
+        dest-filename: app-icon.png

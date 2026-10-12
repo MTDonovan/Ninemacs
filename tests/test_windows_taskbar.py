@@ -73,7 +73,7 @@ class WindowsTaskbarTests(unittest.TestCase):
         window.show.assert_called_once_with()
 
     def test_installer_uses_runtime_identity_and_embedded_logo_for_both_shortcuts(self):
-        build = (ROOT / "build.ps1").read_text(encoding="utf-8")
+        build = (ROOT / "build-windows.ps1").read_text(encoding="utf-8")
         installer = (ROOT / "packaging/ninemacs.iss").read_text(encoding="utf-8")
         self.assertIn("from ninemacs.branding import APP_USER_MODEL_ID", build)
         self.assertIn('"/DAppUserModelID=$appUserModelId"', build)

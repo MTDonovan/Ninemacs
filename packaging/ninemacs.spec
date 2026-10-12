@@ -11,7 +11,7 @@ from ninemacs.branding import APP_NAME
 
 # Keep direct PyInstaller builds in sync with the replaceable source artwork.
 make_icon = runpy.run_path(str(project / "packaging" / "make_icon.py"))["make_icon"]
-icon_path = make_icon()
+icon_path = make_icon() if sys.platform == "win32" else None
 
 version_resource = None
 if sys.platform == "win32":

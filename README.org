@@ -21,15 +21,15 @@ running it.
 *Windows:* use PowerShell:
 
 #+begin_src powershell
-.\run.ps1
-.\run.ps1 "C:\Users\you\Documents\notes.org"
+.\run-windows.ps1
+.\run-windows.ps1 "C:\Users\you\Documents\notes.org"
 #+end_src
 
-*Linux / macOS:* open a terminal in this folder:
+*Linux:* use PowerShell 7.4 or newer from this folder:
 
-#+begin_src sh
-bash run.sh
-bash run.sh ~/Documents/notes.org
+#+begin_src powershell
+./run-linux.ps1
+./run-linux.ps1 ~/Documents/notes.org
 #+end_src
 
 The first launch creates a project-local =.venv= and downloads the
@@ -153,7 +153,7 @@ Install Inno Setup 7 (64-bit), then run the build script on Windows,
 from PowerShell 7.4 or newer:
 
 #+begin_src powershell
-.\build.ps1
+.\build-windows.ps1
 #+end_src
 
 It creates a separate =.build-venv=, installs pinned build/runtime dependencies,
@@ -164,7 +164,7 @@ uses the =py= launcher, then falls back to =python= on PATH. You can choose
 the interpreter when creating the build environment:
 
 #+begin_src powershell
-.\build.ps1 -Python "C:\Python312\python.exe"
+.\build-windows.ps1 -Python "C:\Python312\python.exe"
 #+end_src
 
 Outputs:
@@ -176,9 +176,10 @@ Extract the ZIP and run =ninemacs.exe=. Keep its =_internal= folder
 beside it; the recipient does not need a separate Python installation.
 Configuration continues to live in =~/.ninemacs=, rather than the app bundle.
 Custom Python can use the bundled libraries; additional third-party packages
-need to be included in a new build. =run.ps1= still launches from source.
+need to be included in a new build. =run-windows.ps1= and =run-linux.ps1=
+still launch from source.
 
-The build script requires PowerShell 7.4 or newer.
+The Windows build script requires PowerShell 7.4 or newer.
 Rebuilding replaces the generated app and ZIP in =dist=. Use =-SkipTests=
 to skip the regression step when needed. The Windows script must be run on
 Windows; the same packaging spec was validated with a Linux bundle here.
@@ -195,11 +196,37 @@ or in standard installation folders. Versions are queried with =ISCC --version=;
 an older compiler on PATH is skipped when a suitable installation is available.
 The detected compiler path/version are printed at startup. For a custom location:
 #+begin_src powershell
-.\build.ps1 -InnoCompiler "D:\Tools\Inno Setup 7\ISCC.exe"
+.\build-windows.ps1 -InnoCompiler "D:\Tools\Inno Setup 7\ISCC.exe"
 #+end_src
 Use =-SkipInstaller= to produce just the app folder and portable ZIP.
 
 Packaging reference: https://pyinstaller.org/en/stable/runtime-information.html
+
+** Build a Linux app on Ubuntu
+
+Install PowerShell 7.4 or newer and 64-bit Python 3.11 or newer. On Ubuntu,
+install =python3-venv=, =flatpak=, and =flatpak-builder=, and add Flathub if it
+is not already configured. Then run from the project folder:
+
+#+begin_src powershell
+./build-linux.ps1
+#+end_src
+
+=sudo apt install python3-venv flatpak flatpak-builder= installs the Ubuntu
+prerequisites. The script creates a separate =.build-venv=, installs the
+pinned build/runtime dependencies, runs the regression suite, builds the
+PyInstaller app, and packages it with the Flathub runtime. Use
+=-Python /path/to/python3= to select Python or
+=-SkipTests= to skip regression tests. The output is
+=dist/ninemacs-<version>.flatpak=; install it with:
+
+#+begin_src sh
+flatpak install --bundle ./dist/ninemacs-<version>.flatpak
+#+end_src
+
+The app requests access to files in your home directory and uses the desktop
+display sockets. Runtime and SDK version are set in
+=packaging/ninemacs-flatpak.yml=.
 
 ** Package the source
 
@@ -1204,8 +1231,8 @@ their respective areas. Reading fonts can also be specified through
 built-in widget QSS; Org text and editor fonts have separate styles.
 
 Use =--config-dir ./my-config= for a separate config folder. If config
-breaks startup, run =.\run.ps1 --safe-mode= or =bash run.sh --safe-mode=
-to skip it.
+breaks startup, run =.\run-windows.ps1 --safe-mode= or
+=./run-linux.ps1 --safe-mode= to skip it.
 
 #+caption: QSS configuration highlighting
 [[file:screenshots/qss-config.png]]

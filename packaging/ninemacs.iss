@@ -1,12 +1,12 @@
-; Compile through build.ps1, which supplies the tested bundle and app version.
+; Compile through build-windows.ps1, which supplies the tested bundle and app version.
 #ifndef AppVersion
-  #error AppVersion must be provided by build.ps1
+  #error AppVersion must be provided by build-windows.ps1
 #endif
 #ifndef BundleDir
-  #error BundleDir must be provided by build.ps1
+  #error BundleDir must be provided by build-windows.ps1
 #endif
 #ifndef AppUserModelID
-  #error AppUserModelID must be provided by build.ps1
+  #error AppUserModelID must be provided by build-windows.ps1
 #endif
 
 [Setup]

@@ -175,7 +175,7 @@ M-Up/M-Down select completions; M-Return or a click opens the selected name.
 - [X] Transparent top-right controls in light and dark themes.
 - [X] Accent outline/text for the active view without a filled background.
 - [X] Extend Write/Read line-number strips to the app footer.
-- [X] Windows build.ps1, isolated build environment, bundled resources, and portable ZIP.
+- [X] Windows build-windows.ps1, isolated build environment, bundled resources, and portable ZIP.
 
 * DONE Changes · 0.9.0
 
@@ -190,7 +190,7 @@ M-Up/M-Down select completions; M-Return or a click opens the selected name.
 - [X] Render list progress cookies and their text inline on the same row.
 
 Implemented from the uploaded orgmachine-source-20261008-202002.zip.
-The supplied package-source.ps1, build.ps1, run.ps1, and run.sh are preserved.
+The Windows and Linux builders are build-windows.ps1 and build-linux.ps1; their source launchers are run-windows.ps1 and run-linux.ps1.
 
 * DONE Changes · 0.9.1
 

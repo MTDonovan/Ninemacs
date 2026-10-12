@@ -7,14 +7,39 @@ import unittest
 
 
 @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 is required for build-tool checks")
+class BuildScriptTests(unittest.TestCase):
+    def test_build_scripts_parse_and_linux_help_is_available(self):
+        root = Path(__file__).resolve().parent.parent
+        pwsh = shutil.which("pwsh")
+        for filename in ("build-windows.ps1", "build-linux.ps1", "run-windows.ps1", "run-linux.ps1"):
+            build = root / filename
+            quoted_path = "'" + str(build).replace("'", "''") + "'"
+            script = "$tokens=$null; $errors=$null; [System.Management.Automation.Language.Parser]::ParseFile(PATH,[ref]$tokens,[ref]$errors) > $null; if ($errors.Count) { throw ($errors | Out-String) }".replace("PATH", quoted_path)
+            subprocess.run([pwsh, "-NoProfile", "-NonInteractive", "-Command", script],
+                           check=True, timeout=20)
+        result = subprocess.run([pwsh, "-NoProfile", "-NonInteractive", "-File",
+                                 str(root / "build-linux.ps1"), "-Help"],
+                                capture_output=True, text=True, encoding="utf-8",
+                                timeout=20, check=True)
+        self.assertIn("flatpak-builder", result.stdout)
+        manifest = (root / "packaging/ninemacs-flatpak.yml").read_text(encoding="utf-8")
+        self.assertIn("app-id: io.github.MTDonovan.Ninemacs", manifest)
+        self.assertIn("runtime-version: '26.08'", manifest)
+        self.assertIn("path: ../dist/ninemacs", manifest)
+        desktop = (root / "packaging/flatpak/ninemacs.desktop").read_text(encoding="utf-8")
+        self.assertIn("Exec=ninemacs %f", desktop)
+        self.assertIn("Icon=io.github.MTDonovan.Ninemacs", desktop)
+
+
+@unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 is required for build-tool checks")
 class CompilerVersionTests(unittest.TestCase):
     def query(self, output, exit_code=0):
         quote = lambda value: "'" + str(value).replace("'", "''") + "'"
-        build = Path(__file__).resolve().parent.parent / "build.ps1"
+        build = Path(__file__).resolve().parent.parent / "build-windows.ps1"
         script = """
 $tokens=$null; $errors=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseFile(BUILD,[ref]$tokens,[ref]$errors)
-if ($errors.Count) { throw 'build.ps1 has syntax errors' }
+if ($errors.Count) { throw 'build-windows.ps1 has syntax errors' }
 $function=$ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-InnoCompilerInfo'},$true)
 . ([scriptblock]::Create($function.Extent.Text))
 function Test-Compiler {

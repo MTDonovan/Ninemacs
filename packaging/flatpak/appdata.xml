@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.MTDonovan.Ninemacs</id>
+  <name>Ninemacs</name>
+  <summary>A Python-programmable editor for Org files</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <description>
+    <p>Ninemacs is a desktop place to read and edit Org files, with a programmable Python configuration.</p>
+  </description>
+  <launchable type="desktop-id">io.github.MTDonovan.Ninemacs.desktop</launchable>
+  <url type="homepage">https://github.com/MTDonovan/Ninemacs</url>
+  <content_rating type="oars-1.1"/>
+</component>

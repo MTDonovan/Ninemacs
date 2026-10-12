@@ -3,9 +3,9 @@
 .SYNOPSIS
 Build ninemacs.exe, a portable ZIP, and an Inno Setup 7 installer.
 .EXAMPLE
-.\build.ps1
+.\build-windows.ps1
 .EXAMPLE
-.\build.ps1 -Python 'C:\Python312\python.exe'
+.\build-windows.ps1 -Python 'C:\Python312\python.exe'
 #>
 [CmdletBinding()]
 param(
@@ -30,7 +30,7 @@ function Invoke-BuildPython {
 }
 
 if (-not $IsWindows) {
-    throw 'Run build.ps1 on Windows to produce a Windows executable.'
+    throw 'Run build-windows.ps1 on Windows to produce a Windows executable.'
 }
 
 function Get-InnoCompilerInfo {
