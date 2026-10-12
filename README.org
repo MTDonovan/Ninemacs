@@ -54,12 +54,12 @@ Fresh installations use =~/.ninemacs=. If that directory does not exist and
 including scripts, themes, fonts, and view preferences. No files are moved.
 If both directories exist, =~/.ninemacs= takes precedence.
 
-=--config-dir= overrides the default. =NINEMACS_CONFIG= is the new environment
-variable; =ORGMACHINE_CONFIG= remains supported as a fallback. Existing
-=orgmachine= Python imports, =OrgMachine= class references, and
-=python -m orgmachine= still work. The implementation lives entirely in
-=ninemacs=; =orgmachine= is only an optional compatibility package for older
-scripts.
+=--config-dir= overrides the default. =NINEMACS_CONFIG= is the environment
+variable; =ORGMACHINE_CONFIG= remains supported as a configuration-location
+fallback. The legacy Python package and =OrgMachine= class alias were removed
+in 0.10.31. Use =ninemacs= imports and the =Ninemacs= class, and launch with
+=python -m ninemacs=. Configuration files are kept in place, but scripts using
+old import paths must be updated.
 
 ** Start page
 
@@ -114,17 +114,17 @@ this setting; no custom command or imports are needed.
 
 Use =ninemacs= for all Python configuration imports. Existing imports can
 be converted by replacing the =orgmachine= package name with =ninemacs=;
-submodule paths and exported symbols stay the same:
+common editor helpers keep their existing submodule paths:
 
 #+begin_src python
 from ninemacs.editing import Text
 #+end_src
 
-All public submodules are available in source and packaged builds. Legacy
-=orgmachine= imports refer to the same modules and classes, so old and new
-configuration scripts can be used together. No legacy package imports are
-needed by the app or by new configuration scripts. =python -m ninemacs=
-launches the app.
+All public submodules are available in source and packaged builds. Only
+=ninemacs= imports are supported. For the application class, use
+=from ninemacs.app import Ninemacs=. =python -m ninemacs= launches the app.
+Windows builds use =packaging/ninemacs.spec= and =packaging/ninemacs.iss=;
+the old packaging entry points have also been removed.
 
 ** App icon
 

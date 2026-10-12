@@ -40,7 +40,7 @@ analysis = Analysis(
     binaries=grammar_binaries,
     datas=grammar_data + [(str(project / folder), folder)
                           for folder in ("themes", "config", "examples", "assets")],
-    hiddenimports=grammar_imports + collect_submodules("ninemacs") + collect_submodules("orgmachine"),
+    hiddenimports=grammar_imports + collect_submodules("ninemacs"),
     hookspath=[],
     runtime_hooks=[],
     excludes=[],

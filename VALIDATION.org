@@ -962,3 +962,42 @@ and versions/filename remained correct. Installer names, existing AppId and
 installation path were checked. A repository-wide text scan found no remaining
 instances of the removed tagline or its former constant. Native Windows app
 picker behavior, executable building and Inno compilation were not run here.
+
+* Uploaded source archive cleanup · 2026-10-12
+
+Adopted ninemacs-source-20261012-103200.zip as the current source baseline.
+It contained the complete 0.10.30 project plus 28 older Python modules at
+the project root, including a 0.10.25 package initializer with the removed
+tagline. Removed only those root copies, keeping the canonical ninemacs/
+package and all other uploaded files. The product version remains 0.10.30;
+application behavior was not changed. The cleaned archive has 131 entries.
+
+Confirmed imports resolve to the canonical 0.10.30 package. All 27 focused
+branding, start-page, default-directory and Org selection-wrapping checks
+passed in 10.419 seconds. A text scan found no remaining tagline references.
+Extract into a fresh directory so obsolete files from an older extraction
+are not left behind. No native Windows executable or installer build was run.
+
+* Remove legacy Python package · 0.10.31
+
+Removed all 28 orgmachine compatibility modules and the OrgMachine class
+alias from ninemacs.app. Removed packaging/OrgMachine.spec and
+packaging/OrgMachine.iss, and stopped collecting legacy modules in the
+canonical PyInstaller specification. Public helpers and app configurations
+use ninemacs imports; the application class is Ninemacs. README and existing
+API/branding tests describe and verify this change. Existing configuration
+directory fallback and legacy document action links are separate from the
+Python package and are retained.
+
+Focused verification: 26 tests in 3.387 seconds, OK (one native Windows
+taskbar check skipped). A fresh Linux PyInstaller bundle confirmed every
+canonical public submodule can be imported, user configuration can register
+and execute a command, and the start page, icon, plus wrapping and undo work.
+orgmachine could not be found or imported; neither it nor the removed class
+alias was present. Both analysis and Python archive tables contained no
+legacy modules. Native Windows UI and Inno compilation were not run here.
+
+Full regression: 348 tests in 243.135 seconds, OK (four skipped: three
+PowerShell checks and one native Windows taskbar check). Implicit pathlib
+text decoding was forced to CP1252 to retain Windows encoding coverage.
+No Python override tracebacks occurred.

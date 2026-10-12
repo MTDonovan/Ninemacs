@@ -1,4 +1,4 @@
-"""Public import compatibility and replaceable desktop icon regression checks."""
+"""Canonical public imports and replaceable desktop icon regression checks."""
 import importlib
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -43,24 +43,19 @@ class PublicApiIconTests(unittest.TestCase):
         self.qt.processEvents()
         self.temp.cleanup()
 
-    def test_every_public_submodule_is_the_same_legacy_module(self):
+    def test_every_public_submodule_belongs_to_the_canonical_package(self):
         import ninemacs
-        import orgmachine
-        self.assertEqual(ninemacs.__version__, orgmachine.__version__)
+        self.assertFalse((ROOT / "orgmachine").exists())
         for path in sorted((ROOT / "ninemacs").glob("*.py")):
             if path.stem.startswith("__"):
                 continue
             with self.subTest(module=path.stem):
                 public = importlib.import_module("ninemacs." + path.stem)
-                legacy = importlib.import_module("orgmachine." + path.stem)
-                self.assertIs(public, legacy)
                 self.assertEqual(public.__name__, "ninemacs." + path.stem)
-                self.assertIs(getattr(ninemacs, path.stem), legacy)
+                self.assertIs(getattr(ninemacs, path.stem), public)
         self.assertEqual(Text.__module__, "ninemacs.editing")
         self.assertEqual(Ninemacs.__module__, "ninemacs.app")
-        self.assertIs(Text, importlib.import_module("orgmachine.editing").Text)
-        with patch("ninemacs.branding.APP_NAME", "patched"):
-            self.assertEqual(orgmachine.branding.APP_NAME, "patched")
+        self.assertFalse(hasattr(importlib.import_module("ninemacs.app"), "OrgMachine"))
 
     def test_canonical_package_runs_with_legacy_imports_blocked(self):
         modules = sorted(path.stem for path in (ROOT / "ninemacs").glob("*.py")
@@ -79,14 +74,14 @@ for name in {modules!r}:
     module = importlib.import_module("ninemacs." + name)
     assert module.__name__ == "ninemacs." + name
 from PySide6.QtWidgets import QApplication
-from ninemacs.app import Ninemacs, OrgMachine
+from ninemacs.app import Ninemacs
 from ninemacs.editing import Text
 from pathlib import Path
 qt = QApplication([])
 app = Ninemacs(Path({str(self.root / "isolated-config")!r}), safe_mode=True)
 Text(app.editor).replace(0, len(Text(app.editor).value), "* Canonical API")
 assert app.editor.toPlainText() == "* Canonical API"
-assert OrgMachine is Ninemacs
+assert not hasattr(importlib.import_module("ninemacs.app"), "OrgMachine")
 assert not any(name == "orgmachine" or name.startswith("orgmachine.") for name in sys.modules)
 for buffer in app.buffers.items:
     buffer.document.saved_text = buffer.editor.toPlainText()

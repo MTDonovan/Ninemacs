@@ -1285,10 +1285,6 @@ class Ninemacs(QMainWindow):
         self.editing.start_search(self.editor, 1)
 
 
-# Keep Python configurations and plugins importing the original class working.
-OrgMachine = Ninemacs
-
-
 def main():
     import argparse
     parser = argparse.ArgumentParser(prog="ninemacs", description=APP_NAME)

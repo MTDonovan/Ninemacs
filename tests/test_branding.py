@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QApplication
-from ninemacs.app import Ninemacs, OrgMachine, PythonConsole
+from ninemacs.app import Ninemacs, PythonConsole
 from ninemacs.branding import configuration_directory
 
 
@@ -52,7 +52,7 @@ class BrandingTests(unittest.TestCase):
     def test_existing_configuration_scripts_and_settings_load_without_moving_files(self):
         legacy = self.home / ".orgmachine"
         (legacy / "scripts").mkdir(parents=True)
-        (legacy / "init.py").write_text('from orgmachine.editing import Text\napp.load_script("scripts/hotkeys.py")\n', encoding="utf-8")
+        (legacy / "init.py").write_text('from ninemacs.editing import Text\napp.load_script("scripts/hotkeys.py")\n', encoding="utf-8")
         script = legacy / "scripts" / "hotkeys.py"
         script.write_text('app.branding_probe = "loaded"\napp.set_mode("source")\napp.sidebar.setVisible(False)\n', encoding="utf-8")
         (legacy / "view.json").write_text('{"line_numbers":false,"theme":"monokai"}', encoding="utf-8")
@@ -69,7 +69,6 @@ class BrandingTests(unittest.TestCase):
         self.assertFalse((self.home / ".ninemacs").exists())
         for path, data in before.items():
             self.assertEqual(path.read_bytes(), data)
-        self.assertIs(OrgMachine, Ninemacs)
 
     def test_window_console_and_about_use_the_new_name(self):
         app = Ninemacs(self.home / "config", safe_mode=True)
@@ -113,7 +112,7 @@ class BrandingTests(unittest.TestCase):
                 # Preserve the environment (including Windows SystemRoot), but
                 # require both ends of these captured pipes to use UTF-8.
                 child_env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-                for module in ("ninemacs", "orgmachine"):
+                for module in ("ninemacs",):
                     with self.subTest(module=module, inherited_encoding=inherited_encoding):
                         version = subprocess.run([sys.executable, "-m", module, "--version"],
                                                  env=child_env, text=True, encoding="utf-8",
