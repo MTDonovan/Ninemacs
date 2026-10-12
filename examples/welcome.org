@@ -1,10 +1,9 @@
-#+title: Welcome to ninemacs
+#+title: Welcome to Ninemacs
 #+author: mtd
 
-* Welcome to ninemacs
+* Welcome to Ninemacs
 
 /Ninemacs Is Not Emacs./
-Emacs-inspired. Python-powered.
 
 * Make yourself at home
 

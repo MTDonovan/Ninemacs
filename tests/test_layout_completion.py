@@ -46,6 +46,7 @@ class LayoutCompletionTests(unittest.TestCase):
         self.app.close(); self.app.deleteLater(); self.events(); self.temp.cleanup()
 
     def test_sidebar_contains_only_outline_and_gutter_is_flush_in_each_mode(self):
+        self.app.set_buffer("* Heading\n")
         self.assertEqual(self.app.sidebar.findChildren(QPushButton), [])
         self.assertEqual(self.app.sidebar.findChildren(QTreeWidget), [self.app.outline])
         for visible in (True, False):

@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 from .core import Commands, ConsoleCommands, Registry, Hooks, Document
 from . import __version__
-from .branding import APP_NAME, APP_MEANING, APP_TAGLINE, APP_ICON, configuration_directory, configure_windows_taskbar
+from .branding import APP_NAME, APP_MEANING, APP_ICON, configuration_directory, configure_windows_taskbar
 from .parser import OrgParser
 from .render import Renderer
 from .theme import Theme, ROOT
@@ -173,6 +173,7 @@ class Ninemacs(QMainWindow):
         self.setWindowIcon(QIcon(str(APP_ICON)))
         self.resize(1320, 870)
         self.config_dir = configuration_directory(config_dir)
+        self._default_directory = Path.home()
         self._script_stack = []
         self.safe_mode = safe_mode
         self.document = Document()
@@ -222,6 +223,7 @@ class Ninemacs(QMainWindow):
         self.folded = set()
         self.root = None
         self.mode = "split"
+        self.start_page_active = False
         self.build_ui()
         self.scroll_sync = ScrollSync(self)
         self.editing = Editing(self)
@@ -242,11 +244,35 @@ class Ninemacs(QMainWindow):
         self.base_tabs = {language: values.copy() for language, values in self.tab_settings.items()}
         self.prepare_config()
         self.reload_config(show_message=False)
-        self.open_document(ROOT / "examples" / "welcome.org", check_unsaved=False)
+        if self.root is None and self.document.path is None and not self.editor.toPlainText():
+            self.refresh_document()
+            self.buffers.store()
+            self.show_start_page()
 
     @property
     def parser(self):
         return self.services.get("org.parser")
+
+    @property
+    def default_directory(self):
+        """Fallback for Find file, Browse and new-document Save As prompts."""
+        return self._default_directory
+
+    @default_directory.setter
+    def default_directory(self, value):
+        if value is None:
+            self._default_directory = Path.home()
+            return
+        if value == "":
+            raise ValueError("Default directory cannot be empty")
+        path = Path(os.path.expandvars(os.fspath(value))).expanduser()
+        if not path.is_absolute():
+            path = self.config_dir.resolve() / path
+        self._default_directory = path.resolve()
+
+    def file_start_directory(self):
+        """Prefer the current buffer's directory, otherwise the configured default."""
+        return self.document.path.resolve().parent if self.document.path else self.default_directory
 
     def command(self, name, **kwargs):
         return self.commands.command(name, **kwargs)
@@ -341,6 +367,7 @@ class Ninemacs(QMainWindow):
         outer.addWidget(sidebar)
         main = QWidget()
         right = QVBoxLayout(main)
+        self.document_layout = right
         right.setContentsMargins(0, 0, 0, 0)
         right.setSpacing(0)
         self.top_controls = QWidget()
@@ -364,7 +391,7 @@ class Ninemacs(QMainWindow):
             self.view_buttons[name] = button
             top.addWidget(button)
         top.addSpacing(4)
-        save_button = self.button("Save", "file-save")
+        self.save_button = save_button = self.button("Save", "file-save")
         save_button.setToolTip("Save (C-x C-s)")
         top.addWidget(save_button)
         self.menuBar().setNativeMenuBar(False)
@@ -393,6 +420,34 @@ class Ninemacs(QMainWindow):
         right.addWidget(self.tab_bar)
         self.buffer_stack = QStackedWidget()
         self.buffer_stack.addWidget(self.splitter)
+        self.start_page = QWidget()
+        self.start_page.setObjectName("startPage")
+        welcome_layout = QVBoxLayout(self.start_page)
+        welcome_layout.setContentsMargins(36, 32, 36, 32)
+        welcome_layout.addStretch(1)
+        welcome_content = QWidget()
+        welcome_content.setMaximumWidth(560)
+        welcome = QVBoxLayout(welcome_content)
+        welcome.setContentsMargins(0, 0, 0, 0)
+        welcome.setSpacing(8)
+        self.start_heading = QLabel(APP_NAME)
+        self.start_heading.setObjectName("startHeading")
+        welcome.addWidget(self.start_heading)
+        welcome.addSpacing(16)
+        self.start_actions = {}
+        for name, label in (("file-new", "New File..."),
+                            ("file-open", "Open File..."),
+                            ("config-open", "Open ~/.ninemacs/init.py")):
+            button = self.button(label, name)
+            button.setObjectName("startAction")
+            button.setAccessibleName(label)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.start_actions[name] = button
+            welcome.addWidget(button)
+        self.start_actions["config-open"].setToolTip(str(self.config_dir / "init.py"))
+        welcome_layout.addWidget(welcome_content, 0, Qt.AlignmentFlag.AlignHCenter)
+        welcome_layout.addStretch(2)
+        self.buffer_stack.addWidget(self.start_page)
         right.addWidget(self.buffer_stack, 1)
         self.file_finder = FindFile(self)
         self.structure_menu = StructureTemplates(self)
@@ -407,7 +462,7 @@ class Ninemacs(QMainWindow):
             ("File", [("New", "file-new"), ("Find file…", "file-open"), ("Browse…", "file-open-dialog"), ("Save", "file-save"), ("Save as…", "file-save-as"), ("Close tab", "buffer-close")]),
             ("View", [("Toggle sidebar", "view-toggle-sidebar"), ("Toggle line numbers", "view-toggle-line-numbers"), ("Toggle indentation guides", "view-toggle-indent-guides"), ("Write", "view-source"), ("Split", "view-split"), ("Read", "view-read")]),
             ("Org", [("Insert structure template…", "org-insert-structure-template"), ("Fill paragraph", "org-fill-paragraph"), ("Insert heading or list item", "org-meta-return"), ("Insert TODO heading or checkbox", "org-insert-todo-heading"), ("Next heading", "org-next-heading"), ("Previous heading", "org-previous-heading"), ("Cycle TODO", "org-todo"), ("Toggle checkbox", "org-check"), ("Fold subtree", "org-fold"), ("Expand all", "org-unfold-all")]),
-            ("Help", [("About ninemacs", "about")]),
+            ("Help", [("About " + APP_NAME, "about")]),
             ("Customize", [("Command palette", "command-palette"), ("Live Python", "python-console"), ("Font && sizes", "appearance-fonts"), ("Edit Python configuration", "config-edit"), ("Edit widget QSS", "qss-edit"), ("Edit Org theme values", "theme-edit"), ("Reload configuration", "config-reload"), ("Switch theme", "theme-toggle")]),
         ):
             menu = self.menuBar().addMenu(title)
@@ -418,7 +473,7 @@ class Ninemacs(QMainWindow):
 
     def install_builtins(self):
         entries = [
-            ("about", "About ninemacs", lambda a: a.about()),
+            ("about", "About " + APP_NAME, lambda a: a.about()),
             ("context-close", "Close dialog or application", lambda a: a.close_context()),
             ("exchange-point-and-mark", "Exchange point and mark", lambda a: a.editing.exchange_point_and_mark()),
             ("file-new", "New Org document", lambda a: a.new_document()),
@@ -453,6 +508,7 @@ class Ninemacs(QMainWindow):
             ("theme-toggle", "Select an installed theme", lambda a: ThemeDialog(a).exec()),
             ("config-reload", "Reload Python and theme configuration", lambda a: a.reload_config()),
             ("config-edit", "Edit Python configuration", lambda a: a.edit_config("init.py")),
+            ("config-open", "Open Python configuration in main editor", lambda a: a.open_config_buffer()),
             ("qss-edit", "Edit widget QSS", lambda a: a.edit_config("custom.qss")),
             ("theme-edit", "Edit Org theme values", lambda a: a.edit_config("theme.toml")),
             ("view-source", "Write mode", lambda a: a.set_mode("source")),
@@ -494,6 +550,7 @@ class Ninemacs(QMainWindow):
                 path.write_text(contents, encoding="utf-8")
 
     def reload_config(self, show_message=True):
+        previous_directory = self.default_directory
         previous_console_commands = self.console_commands.items.copy()
         self._reloading_config = True
         previous = (self.commands.items.copy(), self.services.items.copy(), self.renderers.items.copy(),
@@ -501,6 +558,7 @@ class Ninemacs(QMainWindow):
                     (self.editing.keymap.copy(), self.editing.pairs.copy()),
                     {language: values.copy() for language, values in self.tab_settings.items()})
         try:
+            self._default_directory = Path.home()
             self.console_commands.items = self.base_console_commands.copy()
             self.commands.items = self.base_commands.copy()
             self.services.items = self.base_services.copy()
@@ -542,6 +600,7 @@ class Ninemacs(QMainWindow):
             self.editing.keymap, self.editing.pairs = editing
             self.tab_settings = tabs
             self.console_commands.items = previous_console_commands
+            self._default_directory = previous_directory
             self.apply_theme()
             self.error("Configuration failed; previous registrations restored", details)
             return False
@@ -581,6 +640,7 @@ class Ninemacs(QMainWindow):
         self.highlighter.rebuild()
         if self.root:
             self.render_preview()
+        self.update_status()
 
     def area_font(self, area):
         defaults = {"interface": (QApplication.font().family(), 10),
@@ -680,6 +740,41 @@ class Ninemacs(QMainWindow):
         dialog.exec()
         dialog.deleteLater()
 
+    def open_config_buffer(self):
+        self.prepare_config()
+        return self.open_document(self.config_dir / "init.py", create=True)
+
+    def show_start_page(self):
+        self.start_page_active = True
+        self.buffer_stack.setCurrentWidget(self.start_page)
+        self.tab_bar.hide()
+        for button in self.view_buttons.values():
+            button.hide()
+        self.save_button.hide()
+        self.outline.clear()
+        self.update_status()
+        self.focus_content()
+
+    def show_document_view(self):
+        was_start_page = self.start_page_active
+        self.start_page_active = False
+        self.buffer_stack.setCurrentWidget(self.splitter)
+        self.tab_bar.show()
+        for button in self.view_buttons.values():
+            button.show()
+        self.save_button.show()
+        if was_start_page:
+            # Lay out the revealed editor before loading text, so wrapping
+            # and scroll ranges use the visible document viewport's size.
+            self.document_layout.activate()
+            self.buffer_stack.layout().activate()
+
+    def focus_content(self):
+        if self.start_page_active:
+            self.start_actions["file-new"].setFocus()
+        else:
+            (self.preview if self.mode == "read" else self.editor).setFocus()
+
     def show_console(self):
         if not hasattr(self, "console"):
             self.console = PythonConsole(self)
@@ -720,7 +815,7 @@ class Ninemacs(QMainWindow):
         event.accept() if self.buffers.confirm_all() else event.ignore()
 
     def open_dialog(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Open document", str(self.document.path.resolve().parent if self.document.path else Path.home()), "Supported documents (*.org *.py);;Org documents (*.org);;Python files (*.py);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(self, "Open document", str(self.file_start_directory()), "Supported documents (*.org *.py);;Org documents (*.org);;Python files (*.py);;All files (*)")
         if path:
             self.open_document(path)
 
@@ -747,9 +842,11 @@ class Ninemacs(QMainWindow):
     def new_document(self):
         self.buffers.add(Document(), "#+TITLE: Untitled\n\n* A new beginning\n")
         self.document.saved_text = ""
+        self.set_mode("source")
         self.update_status()
 
     def set_buffer(self, text):
+        self.show_document_view()
         self.editor.org_completion = None
         if self.structure_menu.active:
             self.structure_menu.dismiss(focus=False)
@@ -764,11 +861,17 @@ class Ninemacs(QMainWindow):
         self.editor.reset_cursor_blink()
         self.document.text = text
         self.refresh_document()
+        # QPlainTextEdit lays out offscreen blocks lazily. Measure the final
+        # block so the first document has its full scroll-past-bottom range.
+        self.editor.document().documentLayout().blockBoundingRect(self.editor.document().lastBlock())
 
     def save_document(self, save_as=False):
+        if self.start_page_active:
+            self.message("Create or open a file before saving")
+            return False
         path = self.document.path
         if save_as or path is None:
-            path, _ = QFileDialog.getSaveFileName(self, "Save document", str(path or Path.home() / "untitled.org"), "Python files (*.py);;Org documents (*.org);;All files (*)" if self.editor.editor_language == "python" else "Org documents (*.org);;Python files (*.py);;All files (*)")
+            path, _ = QFileDialog.getSaveFileName(self, "Save document", str(path or self.default_directory / "untitled.org"), "Python files (*.py);;Org documents (*.org);;All files (*)" if self.editor.editor_language == "python" else "Org documents (*.org);;Python files (*.py);;All files (*)")
             if not path:
                 return False
         try:
@@ -797,6 +900,9 @@ class Ninemacs(QMainWindow):
         # rehighlight() continuously schedule another parse and render.
         if text == self.document.text:
             return
+        if self.start_page_active:
+            self.show_document_view()
+            self.set_mode("source")
         self.document.text = text
         self.folded.clear()
         self.apply_folds()
@@ -1132,7 +1238,9 @@ class Ninemacs(QMainWindow):
         visible = self.sidebar.isHidden()
         self.sidebar.setVisible(visible)
         self.sidebar_button.setToolTip("Hide sidebar" if visible else "Show sidebar")
-        if self.mode != "read":
+        if self.start_page_active:
+            self.focus_content()
+        elif self.mode != "read":
             self.editor.setFocus()
 
     def set_mode(self, mode):
@@ -1142,6 +1250,9 @@ class Ninemacs(QMainWindow):
         self.editor.setVisible(mode != "read")
         self.preview.setVisible(mode != "source")
         self.view_buttons[mode].setChecked(True)
+        if self.start_page_active:
+            self.focus_content()
+            return
         if mode != "read":
             self.activateWindow()
             self.editor.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -1155,6 +1266,10 @@ class Ninemacs(QMainWindow):
     def update_status(self):
         if hasattr(self, "buffers"):
             self.buffers.update_labels()
+        if self.start_page_active:
+            self.setWindowTitle("Welcome — " + APP_NAME)
+            self.cursor_status.setText(self.theme.name.title())
+            return
         name = self.document.path.name if self.document.path else "Untitled.org"
         label = name + ("  •" if self.document.dirty else "")
         self.setWindowTitle(label + " — " + APP_NAME)
@@ -1163,7 +1278,7 @@ class Ninemacs(QMainWindow):
 
     def about(self):
         QMessageBox.about(self, "About " + APP_NAME,
-                          f"<b>{APP_NAME} {__version__}</b><br>{APP_MEANING}<br><br>{APP_TAGLINE}")
+                          f"<b>{APP_NAME} {__version__}</b><br>{APP_MEANING}")
 
     def find_text(self):
         self.set_mode("source" if self.mode == "read" else self.mode)
@@ -1176,22 +1291,26 @@ OrgMachine = Ninemacs
 
 def main():
     import argparse
-    parser = argparse.ArgumentParser(prog=APP_NAME, description=f"{APP_NAME} — {APP_TAGLINE}")
+    parser = argparse.ArgumentParser(prog="ninemacs", description=APP_NAME)
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     parser.add_argument("file", nargs="?", type=Path)
+    parser.add_argument("--file", dest="file_option", type=Path, help="Open this file instead of the start page")
     parser.add_argument("--safe-mode", action="store_true", help="Skip all user Python, QSS, and theme overrides")
     parser.add_argument("--config-dir", type=Path)
     parser.add_argument("--screenshot", type=Path, help="Save a startup screenshot and exit (also works with QT_QPA_PLATFORM=offscreen)")
     args = parser.parse_args()
+    if args.file is not None and args.file_option is not None:
+        parser.error("Specify a file either positionally or with --file")
+    startup_file = args.file_option or args.file
     configure_windows_taskbar()
     qt_app = QApplication(sys.argv[:1])
     qt_app.setWindowIcon(QIcon(str(APP_ICON)))
     qt_app.setApplicationName(APP_NAME)
     qt_app.setApplicationDisplayName(APP_NAME)
     window = Ninemacs(args.config_dir, safe_mode=args.safe_mode)
-    if args.file:
+    if startup_file:
         try:
-            window.open_document(args.file)
+            window.open_document(startup_file)
         except Exception:
             window.error("Unable to open file", traceback.format_exc())
     window.show()

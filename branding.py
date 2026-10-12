@@ -5,7 +5,6 @@ from pathlib import Path
 
 APP_NAME = "ninemacs"
 APP_MEANING = "Ninemacs Is Not Emacs"
-APP_TAGLINE = "Emacs-inspired. Python-powered."
 APP_ICON = Path(__file__).resolve().parent.parent / "assets" / "app-icon.png"
 # Keep this independent of release numbers so pinned shortcuts survive upgrades.
 APP_USER_MODEL_ID = "ninemacs.Desktop"

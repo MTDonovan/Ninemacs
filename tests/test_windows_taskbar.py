@@ -67,6 +67,8 @@ class WindowsTaskbarTests(unittest.TestCase):
                 patch.object(application, "QIcon", return_value=icon) as icon_factory:
             self.assertEqual(application.main(), 0)
         self.assertEqual(events, ["identity", "qt", "window"])
+        qt.setApplicationName.assert_called_once_with("Ninemacs")
+        qt.setApplicationDisplayName.assert_called_once_with("Ninemacs")
         icon_factory.assert_called_once_with(str(branding.APP_ICON))
         window.show.assert_called_once_with()
 

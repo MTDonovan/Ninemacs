@@ -124,6 +124,7 @@ class BufferTests(unittest.TestCase):
         self.key(self.app.editor, Qt.Key.Key_Tab, Qt.KeyboardModifier.ControlModifier)
         self.assertFalse(picker.active)
         self.open("a.org")
+        self.open("b.org")
         current = self.app.buffers.current
         self.key(self.app.editor, Qt.Key.Key_Tab, Qt.KeyboardModifier.ControlModifier)
         self.assertTrue(picker.active)

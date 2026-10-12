@@ -726,7 +726,7 @@ class Editing(QObject):
             return False
         # Org emphasis is selection-only: ordinary stars, paths and operators
         # must remain literal, including in the configuration editors.
-        if widget is self.app.editor and widget.editor_language == "org" and a != b and key in "~=/\u002a":
+        if widget is self.app.editor and widget.editor_language == "org" and a != b and key in "~=/*+":
             anchor, position = source.anchor + 1, pos + 1
             source.replace(a, b, key + text[a:b] + key,
                            position=position, anchor=anchor)

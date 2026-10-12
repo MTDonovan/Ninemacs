@@ -137,7 +137,7 @@ class FindFile(QFrame):
         super().__init__(app)
         self.app = app
         self.setObjectName("findFile")
-        self.base = Path.home()
+        self.base = app.default_directory
         self.tab_count = 0
         self.completing = False
         layout = QVBoxLayout(self)
@@ -172,7 +172,7 @@ class FindFile(QFrame):
             self.app.structure_menu.dismiss(focus=False)
         if self.app.editing.search:
             self.app.editing.search.finish(focus=False)
-        self.base = self.app.document.path.resolve().parent if self.app.document.path else Path.home()
+        self.base = self.app.file_start_directory()
         self.tab_count = 0
         self.completions.hide()
         self.count.hide()
@@ -191,7 +191,7 @@ class FindFile(QFrame):
 
     def dismiss(self):
         self.hide()
-        (self.app.preview if self.app.mode == "read" else self.app.editor).setFocus()
+        self.app.focus_content()
 
     def path(self):
         path = Path(os.path.expandvars(os.path.expanduser(self.input.text())))

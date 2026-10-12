@@ -8,6 +8,11 @@ from datetime import date
 
 # Public helpers for editor commands: from ninemacs.editing import Text
 
+# Shared fallback directory for Find file, Browse and unsaved-document Save As.
+# An open file's directory still takes precedence.
+# app.default_directory = r"C:\Users\YourName\Documents\Notes"
+# app.default_directory = "~/Notes"
+
 
 @app.command("insert-today", title="Insert today's Org date")
 def insert_today(app):

@@ -138,6 +138,7 @@ class Buffers:
         if buffer not in self.items:
             return
         app = self.app
+        app.show_document_view()
         if buffer is not self.current:
             self.prepare_switch()
             self.current = buffer
@@ -180,8 +181,9 @@ class Buffers:
 
     def add(self, document, text):
         app = self.app
-        # Startup's empty view can be used for the welcome document.
-        if len(self.items) == 1 and not app.document.path and not app.editor.toPlainText():
+        # Reuse startup's empty view for the first actual document.
+        if (len(self.items) == 1 and not app.document.path and not app.editor.toPlainText()
+                and not app.document.dirty and not app.editor.document().isUndoAvailable()):
             app.document = document
             app.set_buffer(text)
             self.store()

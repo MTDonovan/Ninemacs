@@ -36,7 +36,7 @@ class MarkupTopbarTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_each_markup_wraps_region_retains_selection_and_undo_redo(self):
-        for marker in "~=/\u002a":
+        for marker in "~=/*+":
             with self.subTest(marker=marker):
                 self.app.set_buffer("before selected after")
                 source = Text(self.app.editor); source.select(7, 15)
@@ -50,7 +50,7 @@ class MarkupTopbarTests(unittest.TestCase):
 
     def test_backward_unicode_multiline_region_preserves_direction(self):
         selected = "Café 🐈\nnext"
-        for marker in "~=/\u002a":
+        for marker in "~=/*+":
             self.app.set_buffer("xx " + selected + " tail")
             source = Text(self.app.editor); source.select(3 + len(selected), 3)
             QTest.keyClicks(self.app.editor, marker)
@@ -61,28 +61,30 @@ class MarkupTopbarTests(unittest.TestCase):
 
     def test_markup_without_region_stays_literal(self):
         self.app.set_buffer("")
-        QTest.keyClicks(self.app.editor, "* TODO path/a = ~code~")
-        self.assertEqual(self.app.editor.toPlainText(), "* TODO path/a = ~code~")
+        QTest.keyClicks(self.app.editor, "* TODO path/a = ~code~ + item a+b")
+        self.assertEqual(self.app.editor.toPlainText(), "* TODO path/a = ~code~ + item a+b")
 
     def test_emacs_marked_region_and_nested_wrapping(self):
-        self.app.set_buffer("region")
-        source = Text(self.app.editor); source.select(0, 0)
-        QTest.keyClick(self.app.editor, Qt.Key.Key_Space, Qt.KeyboardModifier.ControlModifier)
-        QTest.keyClick(self.app.editor, Qt.Key.Key_E, Qt.KeyboardModifier.ControlModifier)
-        QTest.keyClicks(self.app.editor, "*")
-        self.assertEqual(source.value, "*region*")
-        self.assertEqual(source.selection, (1, 7))
-        self.assertNotIn(self.app.editor, self.app.editing.marks)
-        QTest.keyClicks(self.app.editor, "/")
-        self.assertEqual(source.value, "*/region/*")
-        self.app.editor.undo(); self.assertEqual(source.value, "*region*")
-        self.app.editor.undo(); self.assertEqual(source.value, "region")
+        for marker in "*+":
+            with self.subTest(marker=marker):
+                self.app.set_buffer("region")
+                source = Text(self.app.editor); source.select(0, 0)
+                QTest.keyClick(self.app.editor, Qt.Key.Key_Space, Qt.KeyboardModifier.ControlModifier)
+                QTest.keyClick(self.app.editor, Qt.Key.Key_E, Qt.KeyboardModifier.ControlModifier)
+                QTest.keyClicks(self.app.editor, marker)
+                self.assertEqual(source.value, f"{marker}region{marker}")
+                self.assertEqual(source.selection, (1, 7))
+                self.assertNotIn(self.app.editor, self.app.editing.marks)
+                QTest.keyClicks(self.app.editor, "/")
+                self.assertEqual(source.value, f"{marker}/region/{marker}")
+                self.app.editor.undo(); self.assertEqual(source.value, f"{marker}region{marker}")
+                self.app.editor.undo(); self.assertEqual(source.value, "region")
 
     def test_configuration_regions_are_replaced_normally(self):
         dialog = ConfigDialog(self.app, "init.py")
         dialog.show(); dialog.activateWindow(); dialog.editor.setFocus(); self.events()
         try:
-            for marker in "~=/\u002a":
+            for marker in "~=/*+":
                 dialog.editor.setPlainText("value")
                 Text(dialog.editor).select(0, 5)
                 QTest.keyClicks(dialog.editor, marker)
@@ -91,7 +93,16 @@ class MarkupTopbarTests(unittest.TestCase):
             dialog.document.saved_text = dialog.editor.toPlainText()
             dialog.reject(); dialog.deleteLater(); self.events()
 
+    def test_python_buffer_plus_replaces_region_normally(self):
+        path = Path(self.temp.name) / "script.py"
+        path.write_text("value", encoding="utf-8")
+        self.app.open_document(path)
+        Text(self.app.editor).select(0, 5)
+        QTest.keyClicks(self.app.editor, "+")
+        self.assertEqual(self.app.editor.toPlainText(), "+")
+
     def test_controls_share_menu_row_and_editor_reaches_it_in_all_modes(self):
+        self.app.set_buffer("* Heading\n")
         self.assertIs(self.app.menuBar().cornerWidget(Qt.Corner.TopRightCorner), self.app.top_controls)
         self.assertNotIn("ORG SOURCE", [label.text() for label in self.app.findChildren(QLabel)])
         self.assertNotIn("READING VIEW", [label.text() for label in self.app.findChildren(QLabel)])

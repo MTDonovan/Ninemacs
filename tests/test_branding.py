@@ -74,19 +74,21 @@ class BrandingTests(unittest.TestCase):
     def test_window_console_and_about_use_the_new_name(self):
         app = Ninemacs(self.home / "config", safe_mode=True)
         self.windows.append(app)
-        self.assertTrue(app.windowTitle().endswith(" — ninemacs"))
+        self.assertTrue(app.windowTitle().endswith(" — Ninemacs"))
         app.new_document()
         app.editor.insertPlainText("changed")
         app.update_status()
-        self.assertTrue(app.windowTitle().endswith(" — ninemacs"))
+        self.assertTrue(app.windowTitle().endswith(" — Ninemacs"))
         self.assertIn("•", app.windowTitle())
         console = PythonConsole(app)
         self.windows.append(console)
-        self.assertTrue(console.output.toPlainText().startswith("ninemacs Python console"))
+        self.assertTrue(console.output.toPlainText().startswith("Ninemacs Python console"))
         with patch("ninemacs.app.QMessageBox.about") as about:
             app.execute("about")
-        self.assertEqual(about.call_args.args[1], "About ninemacs")
-        self.assertIn("Ninemacs Is Not Emacs", about.call_args.args[2])
+        self.assertEqual(about.call_args.args[1], "About Ninemacs")
+        from ninemacs import __version__
+        self.assertEqual(about.call_args.args[2],
+                         f"<b>Ninemacs {__version__}</b><br>Ninemacs Is Not Emacs")
 
     def test_new_and_legacy_reader_links_both_edit_the_active_buffer(self):
         app = Ninemacs(self.home / "config", safe_mode=True)
@@ -116,12 +118,12 @@ class BrandingTests(unittest.TestCase):
                         version = subprocess.run([sys.executable, "-m", module, "--version"],
                                                  env=child_env, text=True, encoding="utf-8",
                                                  capture_output=True, check=True, timeout=20)
-                        self.assertEqual(version.stdout.strip(), "ninemacs " + __version__)
+                        self.assertEqual(version.stdout.strip(), "Ninemacs " + __version__)
                         help_result = subprocess.run([sys.executable, "-m", module, "--help"],
                                                      env=child_env, text=True, encoding="utf-8",
                                                      capture_output=True, check=True, timeout=20)
                         self.assertIn("usage: ninemacs", help_result.stdout)
-                        self.assertIn("ninemacs — Emacs-inspired. Python-powered.", help_result.stdout)
+                        self.assertIn("\nNinemacs\n", help_result.stdout)
                 self.assertEqual(os.environ["PYTHONIOENCODING"], inherited_encoding)
 
 

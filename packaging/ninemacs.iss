@@ -11,8 +11,8 @@
 
 [Setup]
 AppId={{B86D5685-FA5E-4B0F-8B53-76C40C7B961B}
-AppName=ninemacs
-AppComments=Ninemacs Is Not Emacs. Emacs-inspired. Python-powered.
+AppName=Ninemacs
+AppComments=Ninemacs
 AppVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\ninemacs
 UsePreviousAppDir=yes
@@ -43,8 +43,8 @@ Type: files; Name: "{autodesktop}\Org Machine.lnk"
 Type: files; Name: "{app}\OrgMachine.exe"
 
 [Icons]
-Name: "{autoprograms}\ninemacs"; Filename: "{app}\ninemacs.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ninemacs.exe"; IconIndex: 0; AppUserModelID: "{#AppUserModelID}"
-Name: "{autodesktop}\ninemacs"; Filename: "{app}\ninemacs.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ninemacs.exe"; IconIndex: 0; AppUserModelID: "{#AppUserModelID}"; Tasks: desktopicon
+Name: "{autoprograms}\Ninemacs"; Filename: "{app}\ninemacs.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ninemacs.exe"; IconIndex: 0; AppUserModelID: "{#AppUserModelID}"
+Name: "{autodesktop}\Ninemacs"; Filename: "{app}\ninemacs.exe"; WorkingDir: "{app}"; IconFilename: "{app}\ninemacs.exe"; IconIndex: 0; AppUserModelID: "{#AppUserModelID}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\ninemacs.exe"; Description: "Launch ninemacs"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\ninemacs.exe"; Description: "Launch Ninemacs"; Flags: nowait postinstall skipifsilent

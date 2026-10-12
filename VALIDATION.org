@@ -533,7 +533,7 @@ unchanged from the supplied updated ZIP.
 * ninemacs branding · 0.10.17
 
 The visible product name is lowercase ninemacs. Its expansion is
-Ninemacs Is Not Emacs, with the tagline Emacs-inspired. Python-powered.
+Ninemacs Is Not Emacs; its original tagline was removed in 0.10.30.
 The window title, Qt application/display names, Live Python console, welcome
 file, About command/dialog, CLI help/version, launchers, documentation,
 Paper/Monokai/Live Python screenshots, source archive naming, and Windows
@@ -824,3 +824,141 @@ Full regression suite: 333 tests in 227.408 seconds, OK (4 skipped: three
 PowerShell checks and one native Windows identity check), with implicit
 pathlib text decoding forced to CP1252. No Python override tracebacks
 occurred. README documents +text+ styling in Write.
+
+* Basic start page · 0.10.26
+
+Launching without a document now shows a themed ninemacs heading and three
+keyboard-accessible actions: New File..., Open File..., and
+Open ~/.ninemacs/init.py. New creates an unsaved Org document in Write and
+focuses it; Open uses the footer Find file prompt; config opens the active
+config directory's init.py in the main Python editor without executing it.
+The config path tooltip reports overrides. Safe mode keeps missing config
+as an unsaved Python buffer without writing files. Existing positional
+file arguments and the new --file option bypass the start page. Files opened
+by init.py are respected.
+
+The page is separate from document tabs; line gutters and document controls
+are hidden until a file is opened or created. Sidebar/view preferences are
+retained, C-x C-f works on its buttons, and canceling Find file restores action
+focus. The empty editor is initialized with an empty parser root for existing
+search/folding commands. First-buffer reuse is restricted to a clean empty
+editor with no undo history. Document view geometry and the final text block
+are measured before/after loading so wrapped scroll-past-bottom behavior is
+retained. Format-only Qt textChanged events do not dismiss the page. Theme
+changes update the footer without opening a document.
+
+Eight start-page tests passed in 1.041 seconds: clean startup/actions/title/
+controls/theme changes/save guard; new-file Write/focus; Find file cancel and
+first-document reuse; active-config targeting and no execution on open; safe
+mode missing config; config-opened startup files and view/sidebar preferences;
+keyboard prefix/sidebar focus; and both CLI path syntaxes. Eighty-eight focused
+start-page/buffer/editing/scroll/navigation/layout/markup checks also passed
+in 59.692 seconds after the transition fixes. Existing geometry tests now
+explicitly load a document, and the two-buffer switcher case explicitly opens
+two files instead of relying on the previous automatic welcome.org buffer.
+
+Five fresh Linux PyInstaller process probes passed: startup with both themes;
+New File action; Find file cancellation and opening; the config action; and
+a real --file launch. First-file launches use exactly one document buffer.
+Both-theme start-page captures were visually inspected, including matching
+footer theme labels. Native Windows appearance and Inno compilation were not
+executed on this Linux host.
+
+Final full regression suite: 341 tests in 217.438 seconds, OK (4 skipped:
+three PowerShell checks and one native Windows identity check), with implicit
+pathlib text decoding forced to CP1252. No Python override tracebacks occurred.
+README documents the start page, active init.py path, and both CLI syntaxes.
+
+* Updated app icon · 0.10.27
+
+Replaced assets/app-icon.png with the supplied ninemacs-logo(1).png unchanged:
+2048 × 2048 RGBA with transparent corners, SHA256
+f4c1b34a773a1ac87885ef645054a7c9940e171ceb8f03b8f45c265e043e1fab.
+Regenerated assets/app-icon.ico using the existing Qt generator with seven
+PNG/32-bit alpha frames at 16, 24, 32, 48, 64, 128 and 256 pixels. The existing
+application/window/dialog, Windows EXE, installer and shortcut icon paths
+continue to use these assets. The stable taskbar AppUserModelID is retained.
+
+Eighteen focused public API/icon/taskbar/branding checks ran in 2.316 seconds,
+OK (one native Windows identity check skipped). A fresh Linux PyInstaller
+bundle verified the exact uploaded PNG bytes, dimensions, all seven readable
+alpha ICO frames, successful application/window/owned-dialog icon loading,
+the stable ninemacs.Desktop identity, and the retained start page. The bundled
+app exited successfully. Native Windows icon/taskbar appearance and Inno
+Setup compilation have not been executed on this Linux host. No unrelated
+application code was changed; the prior full regression results remain above.
+
+* Shared default directory setting · 0.10.28
+
+app.default_directory is a config property accepting a string or Path, with
+home as the built-in fallback. Tilde/environment variables expand; relative
+paths resolve from config_dir. Assignment does not create directories. None
+resets to home. Find file (including the start-page action) and native Browse
+use file_start_directory(), preferring the current buffer's directory. New
+untitled Save/Save As uses the configured fallback; a current or intended file
+keeps its full filename as the Save As suggestion. Active finder input is not
+overwritten by changing the setting. Successful reload resets the built-in
+fallback then evaluates config; failure restores the previous directory.
+Safe mode skips user configuration.
+
+Six focused tests passed in 0.968 seconds: one-line startup setting across
+finder/Browse/Save As; existing/intended file precedence; Path/string/home/
+environment/relative paths and resets; reload changes/removal/failure rollback;
+live changes without overwriting finder input; and safe mode.
+
+A fresh Linux PyInstaller bundle confirmed the setting from init.py, actual
+Find file starting directory, native Browse/Save As arguments via intercepted
+Qt methods, current-file precedence, reload retention and the exact updated
+icon. The packaged app exited successfully. Native Windows dialog appearance
+and Inno compilation were not run on this Linux host. README and default
+config examples describe the one-line API and replacing the older override.
+
+Full regression suite: 347 tests in 233.555 seconds, OK (4 skipped: three
+PowerShell checks and one native Windows identity check), with implicit
+pathlib text decoding forced to CP1252. No Python override tracebacks occurred.
+
+* Strikethrough region wrapping · 0.10.29
+
+Added + to the existing Org-only selection markup handler. Typing + around
+a native selection or an Emacs-marked region inserts matching delimiters,
+retains the selected contents and selection direction, and ends active mark
+extension. One undo removes both delimiters; redo restores the wrapper.
+Without a selection, + remains literal. Python buffers and configuration
+editors retain ordinary replacement behavior; global delimiter pairs are
+unchanged. README documents + alongside the other wrapping characters.
+
+All 33 focused tests passed: eight markup/top-bar checks in 1.178 seconds,
+five Org strikethrough rendering checks in 0.582 seconds, and twenty editing
+checks in 5.897 seconds. Coverage includes forward/backward Unicode and
+multiline selections, Emacs marking, nested markup, undo/redo, literal plus
+characters, configuration editors, and a main Python file buffer. Existing
+strikethrough rendering checks cover both themes. No native Windows build or
+UI checks were run for this change; the prior full regression results remain
+above.
+
+* Plain product display name · 0.10.30
+
+The product display name is now Ninemacs, including window titles, start-page
+heading, Qt application/display names, Live Python console, About menu/palette
+entry/dialog and CLI description/version. The original promotional tagline
+was removed from application code, installer comments, Windows executable
+description, welcome example, README and historical project notes. The CLI
+invocation, Python import package, executable filename, configuration directory,
+installer identity, installation directory and taskbar identity remain stable.
+
+The Windows executable FileDescription and ProductName are exactly Ninemacs,
+without a tagline. Installer AppName/AppComments and both shortcut display
+names use Ninemacs; the post-install action says Launch Ninemacs. A rebuild
+and installation of the new executable are needed to change the Windows
+default-app picker label seen with an older installed release.
+
+Focused checks: 34 tests in 8.019 seconds, OK (one native Windows taskbar
+identity check skipped). Coverage includes branding, CLI launchers, the start
+page, Qt display names, public imports/icons, installer taskbar integration
+and retained Org markup wrapping. The actual Windows version-resource branch
+was evaluated and its serialized bytes round-tripped with Windows integer
+sizes emulated on Linux; FileDescription and ProductName both read Ninemacs,
+and versions/filename remained correct. Installer names, existing AppId and
+installation path were checked. A repository-wide text scan found no remaining
+instances of the removed tagline or its former constant. Native Windows app
+picker behavior, executable building and Inno compilation were not run here.

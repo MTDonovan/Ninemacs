@@ -347,7 +347,7 @@ The supplied package-source.ps1, build.ps1, run.ps1, and run.sh are preserved.
 * DONE Branding · 0.10.17
 
 - [X] Rename the app to lowercase ninemacs, with Ninemacs Is Not Emacs
-  and Emacs-inspired. Python-powered. in the welcome document and About dialog.
+  in the welcome document and About dialog (display casing updated in 0.10.30).
 - [X] Update window titles, Live Python, command-line help/version, launchers,
   documentation, screenshots, source archives, and Windows build outputs.
 - [X] Update Windows installer shortcuts and product/executable metadata; keep

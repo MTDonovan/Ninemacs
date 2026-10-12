@@ -1,8 +1,8 @@
-"""ninemacs — Emacs-inspired, Python-powered.
+"""Ninemacs editor and configuration API.
 
 Import configuration helpers directly from this package and its submodules.
 """
-__version__ = "0.10.25"
+__version__ = "0.10.30"
 
 
 def main():

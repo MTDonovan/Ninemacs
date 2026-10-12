@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 from .core import Commands, ConsoleCommands, Registry, Hooks, Document
 from . import __version__
-from .branding import APP_NAME, APP_MEANING, APP_TAGLINE, APP_ICON, configuration_directory, configure_windows_taskbar
+from .branding import APP_NAME, APP_MEANING, APP_ICON, configuration_directory, configure_windows_taskbar
 from .parser import OrgParser
 from .render import Renderer
 from .theme import Theme, ROOT
@@ -1163,7 +1163,7 @@ class Ninemacs(QMainWindow):
 
     def about(self):
         QMessageBox.about(self, "About " + APP_NAME,
-                          f"<b>{APP_NAME} {__version__}</b><br>{APP_MEANING}<br><br>{APP_TAGLINE}")
+                          f"<b>{APP_NAME} {__version__}</b><br>{APP_MEANING}")
 
     def find_text(self):
         self.set_mode("source" if self.mode == "read" else self.mode)
@@ -1176,7 +1176,7 @@ OrgMachine = Ninemacs
 
 def main():
     import argparse
-    parser = argparse.ArgumentParser(prog=APP_NAME, description=f"{APP_NAME} — {APP_TAGLINE}")
+    parser = argparse.ArgumentParser(prog=APP_NAME, description=f"{APP_NAME}")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     parser.add_argument("file", nargs="?", type=Path)
     parser.add_argument("--safe-mode", action="store_true", help="Skip all user Python, QSS, and theme overrides")

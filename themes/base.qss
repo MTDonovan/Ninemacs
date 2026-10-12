@@ -5,6 +5,11 @@ QWidget#sidebar { background: @panel; border-right: 1px solid @border; }
 QLabel#brand { background: @panel; color: @accent; font-size: 24px; font-weight: bold; }
 QLabel#eyebrow { background: transparent; color: @muted; font-size: 11px; letter-spacing: 1px; }
 QLabel#subtitle { background: transparent; color: @muted; }
+QWidget#startPage { background: @background; }
+QLabel#startHeading { background: transparent; color: @foreground; font-size: 30px; font-weight: bold; }
+QPushButton#startAction { background: transparent; color: @accent; border: 1px solid transparent; border-radius: 0px; padding: 6px 8px; font-size: 16px; text-align: left; }
+QPushButton#startAction:hover { color: @foreground; background: transparent; }
+QPushButton#startAction:focus { border-color: @accent; }
 QWidget#documentControls { background: transparent; }
 QTabBar#fileTabs { background: @panel; }
 QTabBar#fileTabs::tab { background: @panel; color: @muted; padding: 7px 12px; border-right: 1px solid @border; border-bottom: 2px solid transparent; }

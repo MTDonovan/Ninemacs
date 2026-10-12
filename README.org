@@ -1,7 +1,7 @@
 #+title: README
 #+author: mtd
 
-* ninemacs · Emacs-inspired. Python-powered.
+* Ninemacs
 
 /Ninemacs Is Not Emacs./
 
@@ -60,6 +60,55 @@ variable; =ORGMACHINE_CONFIG= remains supported as a fallback. Existing
 =python -m orgmachine= still work. The implementation lives entirely in
 =ninemacs=; =orgmachine= is only an optional compatibility package for older
 scripts.
+
+** Start page
+
+Launch without a file path to see a simple ninemacs start page.
+- *New File...* opens an unsaved Org document in Write, ready for typing.
+- *Open File...* opens the footer Find file prompt (also =C-x C-f=).
+- *Open ~/.ninemacs/init.py* opens the active Python configuration file in
+  the main editor. =--config-dir= and =NINEMACS_CONFIG= are respected; hover
+  over the link to see its actual path. Saving this buffer uses =C-x C-s=;
+  apply your changes with =Ctrl+Alt+R= to reload configuration.
+
+The page uses the selected theme and your sidebar preference. It is not
+a document tab and does not cause a save prompt on exit. The first new or
+opened file reuses the initial empty editor. Canceling Find file leaves
+the start page open and returns keyboard focus to its actions.
+
+A file passed on launch bypasses the page, using either supported syntax:
+#+begin_src powershell
+python -m ninemacs "C:\Notes\notes.org"
+python -m ninemacs --file "C:\Notes\script.py"
+#+end_src
+
+These options also work with =ninemacs.exe=. A file deliberately opened by
+=init.py= on startup is respected. The sample =examples/welcome.org= remains
+available to open manually. In safe mode, opening a missing config file
+creates an unsaved Python buffer without writing or executing config.
+
+** Default file directory
+
+Set the fallback directory with one line in =init.py=:
+#+begin_src python
+app.default_directory = r"C:\Users\YourName\Documents\Notes"
+#+end_src
+
+Save & Reload. This controls Find file (=C-x C-f= and the start page's Open
+File action), Browse, and Save/Save As for a new untitled buffer. An existing
+or intended buffer path takes precedence: Find/Browse start in its directory,
+and Save As suggests that buffer's full path. The initial default is your
+home directory.
+
+Strings and =Path= objects are accepted. =~= and environment variables expand;
+relative paths resolve from the configuration directory. The setter does not
+create a directory. Assign =None= to reset to home. Removing the setting on a
+successful reload resets it to home; a failed reload restores its previous
+value. Safe mode skips the config setting. An already-open finder keeps the
+path you are typing; the new default applies when the finder is next opened.
+
+Replace the earlier =@app.command("file-open", replace=True)= override with
+this setting; no custom command or imports are needed.
 
 ** Python import API
 
@@ -261,7 +310,7 @@ brackets, braces, single/double quotes, and backticks. Apostrophes
 inside words and escaped quotes are left literal. Paste and input
 method composition are handled by Qt.
 
-In the Org Write editor, typing =~=, ===, =/=, or =*= with a selected
+In the Org Write editor, typing =~=, ===, =/=, =*=, or =+= with a selected
 region wraps it in matching Org markup. The selected text and selection
 direction are preserved, and one undo removes the wrapper. Without a
 selection these characters stay literal; configuration editors retain

@@ -7,6 +7,7 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 project = Path(SPECPATH).parent
 sys.path.insert(0, str(project))
 from ninemacs import __version__
+from ninemacs.branding import APP_NAME
 
 # Keep direct PyInstaller builds in sync with the replaceable source artwork.
 make_icon = runpy.run_path(str(project / "packaging" / "make_icon.py"))["make_icon"]
@@ -23,11 +24,11 @@ if sys.platform == "win32":
         ffi=FixedFileInfo(filevers=version, prodvers=version, mask=0x3f,
                           flags=0, OS=0x40004, fileType=1, subtype=0, date=(0, 0)),
         kids=[StringFileInfo([StringTable("040904B0", [
-            StringStruct("FileDescription", "ninemacs — Emacs-inspired. Python-powered."),
+            StringStruct("FileDescription", APP_NAME),
             StringStruct("FileVersion", __version__),
             StringStruct("InternalName", "ninemacs"),
             StringStruct("OriginalFilename", "ninemacs.exe"),
-            StringStruct("ProductName", "ninemacs"),
+            StringStruct("ProductName", APP_NAME),
             StringStruct("ProductVersion", __version__),
         ])]), VarFileInfo([VarStruct("Translation", [0x0409, 1200])])],
     )
