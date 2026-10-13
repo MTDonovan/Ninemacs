@@ -117,9 +117,39 @@ class MarkupTopbarTests(unittest.TestCase):
                     self.assertEqual(widget.mapTo(self.app, QPoint(0, 0)).y(),
                                      self.app.tab_bar.mapTo(self.app, QPoint(0, self.app.tab_bar.height())).y())
                     controls = self.app.top_controls
+                    for button in [self.app.sidebar_button, *self.app.view_buttons.values(), self.app.save_button]:
+                        self.assertGreaterEqual(button.width(), button.sizeHint().width(), button.text())
                     last_menu = bar.actions()[-1]
                     self.assertGreaterEqual(controls.mapTo(bar, QPoint(0, 0)).x(), bar.actionGeometry(last_menu).right())
                     self.assertLessEqual(controls.mapTo(bar, QPoint(controls.width(), 0)).x(), bar.width())
+
+    def test_start_page_transition_and_font_changes_leave_room_for_all_button_labels(self):
+        self.assertTrue(self.app.start_page_active)
+        self.assertFalse(self.app.save_button.isVisible())
+        self.app.open_config_buffer()
+        self.events()
+        for theme in ("paper", "monokai"):
+            self.app.theme.load(theme)
+            for size in (10, 16):
+                self.app.appearance["interface"] = {"font": self.app.font().family(), "size": size}
+                self.app.apply_theme()
+                self.events()
+                controls = self.app.top_controls
+                for button in [self.app.sidebar_button, *self.app.view_buttons.values(), self.app.save_button]:
+                    self.assertTrue(button.isVisible())
+                    self.assertGreaterEqual(button.width(), button.sizeHint().width(), button.text())
+                    self.assertGreaterEqual(button.height(), button.sizeHint().height(), button.text())
+                last_menu = self.app.menuBar().actions()[-1]
+                self.assertGreaterEqual(controls.x(), self.app.menuBar().actionGeometry(last_menu).right())
+                self.assertLessEqual(controls.x() + controls.width(), self.app.menuBar().width())
+        self.app.show_start_page()
+        self.events()
+        self.assertGreaterEqual(self.app.sidebar_button.width(), self.app.sidebar_button.sizeHint().width())
+        self.assertFalse(self.app.save_button.isVisible())
+        self.app.show_document_view()
+        self.events()
+        for button in [self.app.sidebar_button, *self.app.view_buttons.values(), self.app.save_button]:
+            self.assertGreaterEqual(button.width(), button.sizeHint().width(), button.text())
 
     def test_topbar_buttons_preserve_region_focus_and_sidebar_toggle(self):
         self.app.set_buffer("some text")

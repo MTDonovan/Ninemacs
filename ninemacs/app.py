@@ -640,6 +640,7 @@ class Ninemacs(QMainWindow):
         self.highlighter.rebuild()
         if self.root:
             self.render_preview()
+        self.refresh_document_controls()
         self.update_status()
 
     def area_font(self, area):
@@ -744,6 +745,12 @@ class Ninemacs(QMainWindow):
         self.prepare_config()
         return self.open_document(self.config_dir / "init.py", create=True)
 
+    def refresh_document_controls(self):
+        # QMenuBar caches its corner widget's size. Invalidate that cache when
+        # the start page hides/shows buttons or a new font changes their sizes.
+        self.top_controls.layout().activate()
+        self.menuBar().setCornerWidget(self.top_controls, Qt.Corner.TopRightCorner)
+
     def show_start_page(self):
         self.start_page_active = True
         self.buffer_stack.setCurrentWidget(self.start_page)
@@ -751,6 +758,7 @@ class Ninemacs(QMainWindow):
         for button in self.view_buttons.values():
             button.hide()
         self.save_button.hide()
+        self.refresh_document_controls()
         self.outline.clear()
         self.update_status()
         self.focus_content()
@@ -763,6 +771,7 @@ class Ninemacs(QMainWindow):
         for button in self.view_buttons.values():
             button.show()
         self.save_button.show()
+        self.refresh_document_controls()
         if was_start_page:
             # Lay out the revealed editor before loading text, so wrapping
             # and scroll ranges use the visible document viewport's size.

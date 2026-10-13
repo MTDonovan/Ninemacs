@@ -1001,3 +1001,24 @@ Full regression: 348 tests in 243.135 seconds, OK (four skipped: three
 PowerShell checks and one native Windows taskbar check). Implicit pathlib
 text decoding was forced to CP1252 to retain Windows encoding coverage.
 No Python override tracebacks occurred.
+
+* Top-bar button labels after the start page · 0.10.32
+
+Adopted the uploaded ninemacs-source-20261012-180610.zip, preserving its files
+and user changes. Reproduced the reported missing labels after opening init.py
+from the start page: QMenuBar retained the 105-pixel sidebar-only corner width
+even though the full controls requested 330 pixels, squeezing each button to
+13 pixels. Re-registering the existing corner widget invalidates that cached
+size. refresh_document_controls() activates the control layout and updates
+the menu-bar corner after hiding/showing document buttons and applying fonts
+or themes. Labels, commands and transparent button styling are unchanged.
+
+Added a regression for start-page/config/document transitions and interface
+font/theme changes. Existing geometry checks now require each button's actual
+width to fit its size hint. All 51 focused top-bar, start-page, layout/completion
+and additional-feature tests passed in 25.013 seconds. Source renders were
+visually inspected in Paper and Monokai; Sidebar, Write, Split, Read and Save
+labels are readable. A fresh Linux PyInstaller bundle passed the same sizing
+checks in both themes, at 10/16-point interface sizes, 900/1320-pixel windows,
+all document views, and repeated start-page transitions. No Python override
+tracebacks occurred. Native Windows UI and Inno compilation were not run here.
