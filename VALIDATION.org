@@ -1022,3 +1022,20 @@ labels are readable. A fresh Linux PyInstaller bundle passed the same sizing
 checks in both themes, at 10/16-point interface sizes, 900/1320-pixel windows,
 all document views, and repeated start-page transitions. No Python override
 tracebacks occurred. Native Windows UI and Inno compilation were not run here.
+
+* Hostname configuration in packaged builds · 0.10.33
+
+Added platform to the canonical PyInstaller spec's explicit hidden imports.
+User init.py is loaded dynamically after the build, so platform was absent
+when it was not referenced by application code. Reproduced the exact
+ModuleNotFoundError by running a hostname-based init.py in the previous
+0.10.32 Linux bundle. A fresh 0.10.33 bundle imported platform successfully,
+called platform.node(), evaluated both match branches through temporary
+hostname overrides, and reloaded configuration successfully. The existing
+top-bar label fix was retained. The Windows-specific path branch was evaluated
+on Linux using that host's Path semantics; native Windows execution was not run.
+
+All 18 focused script-loading, default-directory and branding tests passed in
+4.341 seconds. README documents explicit platform/Path imports and the hostname
+example. No additional runtime dependencies or application behavior changed.
+Native Windows executable/installer compilation was not run here.

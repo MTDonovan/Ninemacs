@@ -107,6 +107,19 @@ successful reload resets it to home; a failed reload restores its previous
 value. Safe mode skips the config setting. An already-open finder keeps the
 path you are typing; the new default applies when the finder is next opened.
 
+For a directory selected by hostname, =platform= is included in packaged
+builds starting with 0.10.33. Import =Path= explicitly when using it:
+#+begin_src python
+import platform
+from pathlib import Path
+
+match platform.node().casefold():
+    case "mtd-lenovo-go-s":
+        app.default_directory = r"C:\Users\MTDon\Documents\Projects"
+    case _:
+        app.default_directory = Path.home() / "Projects"
+#+end_src
+
 Replace the earlier =@app.command("file-open", replace=True)= override with
 this setting; no custom command or imports are needed.
 

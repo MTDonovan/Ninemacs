@@ -40,7 +40,8 @@ analysis = Analysis(
     binaries=grammar_binaries,
     datas=grammar_data + [(str(project / folder), folder)
                           for folder in ("themes", "config", "examples", "assets")],
-    hiddenimports=grammar_imports + collect_submodules("ninemacs"),
+    # User init.py imports are evaluated at runtime, outside build analysis.
+    hiddenimports=grammar_imports + collect_submodules("ninemacs") + ["platform"],
     hookspath=[],
     runtime_hooks=[],
     excludes=[],
