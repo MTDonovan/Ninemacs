@@ -1115,3 +1115,27 @@ PyInstaller app passed native/Emacs movement,
 word, mark/selection and final-fold end/page checks in both themes, with unchanged
 source and undo. No Python override tracebacks occurred. Native Windows UI and
 Inno compilation were not run here.
+
+* Linux Flatpak prerequisite guidance · 0.10.37
+
+build-linux.ps1 now reads the runtime, SDK and runtime-version scalars from
+packaging/ninemacs-flatpak.yml and checks the exact x86_64 references in the
+system installation. This happens before Python selection, venv creation,
+dependency downloads, tests or PyInstaller work. Missing prerequisites print
+their references and copyable Flathub remote/install commands as plain output,
+then stop with a short exception. Requirements are displayed even when present.
+The version is derived from the manifest rather than duplicated in the script;
+missing/unsupported manifest fields fail explicitly. Help and README explain
+the prerequisite check and installation scope. Nothing is installed implicitly.
+
+All 10 build-tool checks passed in 53.211 seconds under real PowerShell 7.4.6:
+six new SDK/runtime tests and four existing script-parser/help/compiler tests.
+Coverage includes SDK-only/runtime-only/both missing, both installed, changed
+SDK/runtime names and versions with different quote styles, incomplete manifest
+fields, and a real Linux script invocation with native command stubs proving
+that missing prerequisites stop before Python or flatpak-builder runs. The
+native invocation also verifies that the install command is printed intact,
+outside PowerShell's wrapped exception formatting. Existing scripts still
+parse and Linux help remains available without installed Flatpak tools.
+The SDK download and full Flatpak packaging were not performed in this check.
+App editor code and the previous cursor-navigation fix are unchanged.

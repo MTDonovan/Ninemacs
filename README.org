@@ -239,7 +239,15 @@ flatpak install --bundle ./dist/ninemacs-<version>.flatpak
 
 The app requests access to files in your home directory and uses the desktop
 display sockets. Runtime and SDK version are set in
-=packaging/ninemacs-flatpak.yml=.
+=packaging/ninemacs-flatpak.yml=. Before doing any Python build work, the
+script checks that the matching x86_64 SDK and runtime are installed system-wide.
+If either is missing, it stops and prints the exact Flathub installation commands.
+For the current manifest, the prerequisites are:
+
+#+begin_src sh
+flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --system flathub org.freedesktop.Sdk/x86_64/26.08 org.freedesktop.Platform/x86_64/26.08
+#+end_src
 
 ** Package the source
 

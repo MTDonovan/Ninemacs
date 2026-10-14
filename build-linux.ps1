@@ -20,6 +20,50 @@ Set-StrictMode -Version Latest
 function Show-Usage {
     Write-Host 'Usage: ./build-linux.ps1 [-Python PATH] [-SkipTests]'
     Write-Host 'Builds dist/ninemacs-<version>.flatpak using flatpak-builder and Flathub.'
+    Write-Host 'Checks the system-installed runtime and SDK from packaging/ninemacs-flatpak.yml before building.'
+}
+
+function Assert-FlatpakDependencies {
+    param(
+        [Parameter(Mandatory)][string]$Executable,
+        [Parameter(Mandatory)][string]$Manifest
+    )
+
+    # These are simple top-level scalars in our manifest; no YAML module is
+    # needed just to report the prerequisites before creating a build venv.
+    $requirements = @{}
+    foreach ($line in Get-Content -LiteralPath $Manifest) {
+        if ($line -match '^(runtime|runtime-version|sdk):\s*[''"]?([A-Za-z0-9_.-]+)[''"]?\s*(?:#.*)?$') {
+            $requirements[$Matches[1]] = $Matches[2]
+        }
+    }
+    foreach ($key in @('sdk', 'runtime', 'runtime-version')) {
+        if (-not $requirements.ContainsKey($key)) {
+            throw "Unable to read '$key' from Flatpak manifest: $Manifest"
+        }
+    }
+
+    $sdkRef = "$($requirements['sdk'])/x86_64/$($requirements['runtime-version'])"
+    $runtimeRef = "$($requirements['runtime'])/x86_64/$($requirements['runtime-version'])"
+    Write-Host "Flatpak requirements (system installation): SDK $sdkRef; runtime $runtimeRef"
+    $missing = @()
+    foreach ($reference in @($sdkRef, $runtimeRef)) {
+        & $Executable --system info $reference *> $null
+        if ($LASTEXITCODE -ne 0) {
+            $missing += $reference
+        }
+    }
+    if ($missing.Count) {
+        Write-Host @"
+Missing Flatpak build prerequisites in the system installation:
+  $($missing -join "`n  ")
+
+Install them, then rerun build-linux.ps1:
+  flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+  flatpak install --system flathub $($missing -join ' ')
+"@
+        throw "Missing Flatpak build prerequisites: $($missing -join ', ')."
+    }
 }
 
 function Invoke-BuildPython {
@@ -53,6 +97,9 @@ if ($null -eq $flatpak -or $null -eq $flatpakBuilder) {
 
 Push-Location -LiteralPath $PSScriptRoot
 try {
+    $manifest = Join-Path $PSScriptRoot 'packaging/ninemacs-flatpak.yml'
+    Assert-FlatpakDependencies -Executable $flatpak.Source -Manifest $manifest
+
     if ($Python) {
         $pythonCommand = Get-Command -Name $Python -CommandType Application -ErrorAction Stop | Select-Object -First 1
     }
@@ -119,7 +166,6 @@ if not image.save(sys.argv[2], "PNG"):
 
     $flatpakRepo = Join-Path $PSScriptRoot 'dist/flatpak-repo'
     $flatpakBuild = Join-Path $PSScriptRoot 'build/flatpak'
-    $manifest = Join-Path $PSScriptRoot 'packaging/ninemacs-flatpak.yml'
     & $flatpakBuilder.Source --force-clean "--repo=$flatpakRepo" $flatpakBuild $manifest
     if ($LASTEXITCODE -ne 0) { throw "flatpak-builder failed (exit $LASTEXITCODE)." }
 
