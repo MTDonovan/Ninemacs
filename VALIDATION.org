@@ -1039,3 +1039,29 @@ All 18 focused script-loading, default-directory and branding tests passed in
 4.341 seconds. README documents explicit platform/Path imports and the hostname
 example. No additional runtime dependencies or application behavior changed.
 Native Windows executable/installer compilation was not run here.
+
+* Horizontal rules in Org Write · 0.10.34
+
+Parsed horizontal_rule elements now paint a thin viewport-width rule in
+Org Write. Literal markers are hidden with syntax formats outside the current
+line or active selection. Editing/selection reveals their source and continues
+the rule after the text. Source text and Qt cursor positions remain intact.
+The rule color uses org.rule_color, falling back to reading.rule_color and
+colors.border. Geometry follows resizing, scrolling, gutter visibility and
+folded blocks. Switching a buffer to Python clears the rule metadata.
+
+Only structurally parsed rules are decorated. Short dash runs, prose, table
+separators, comments and source/example blocks keep their normal text styling.
+Cursor-driven formatting ignores unchanged positions and guards reentrant
+highlighting. No source rewriting, block-format edits or undo entries are used.
+
+All 72 focused checks passed in 32.966 seconds: five new Write rule tests plus
+Read tables/rules, source-block styling, Org comments, Python documents,
+exchange-point-and-mark and buffer regressions. Coverage includes both themes,
+viewport/gutter changes, selected and active source, Unicode cursor positions,
+editing/undo, folding, buffer/language changes and BOM/CRLF save-byte preservation.
+Source rendering was visually inspected in Paper/Monokai and while editing a
+rule. A fresh Linux PyInstaller app verified actual rule painting in both themes,
+editable-marker reveal, literal source, undo and updates after edits. No Python
+override tracebacks occurred. Native Windows UI and Inno compilation were not
+run here; previous regression results remain above.

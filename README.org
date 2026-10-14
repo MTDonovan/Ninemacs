@@ -1027,8 +1027,12 @@ Tables without a separator retain their ordinary cell background; later
 separators do not start new headers.
 
 A line consisting of five or more hyphens, such as =-----=, renders as a
-thin horizontal line across the Read editor. Its dash text remains in Write.
-Literal source blocks and Python documents keep their original text.
+thin horizontal line across both Read and Write. In Write, the literal dashes
+are revealed when the cursor or an active selection reaches the line; the
+rule continues after the editable text. The source, copying, undo and saved
+file bytes remain unchanged. Comments, source/example blocks, prose, table
+separators and Python documents retain their normal text styling.
+Write follows =reading.rule_color= unless =org.rule_color= is set explicitly.
 
 To customize these colors in =init.py=:
 #+begin_src python

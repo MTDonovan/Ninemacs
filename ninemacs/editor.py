@@ -1,6 +1,6 @@
 import re
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QFont, QTextCursor
+from PySide6.QtCore import Qt, QUrl, QPointF
+from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QFont, QTextCursor, QPainter
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit
 from pygments import lex
 from pygments.lexers import get_lexer_by_name
@@ -26,10 +26,52 @@ class OrgEditor(BlockTextEdit):
         self.setMouseTracking(True)
         self._url_text = None
         self._url_spans = []
+        self.horizontal_rules = set()
         self.setObjectName("orgEditor")
         self.fill_column = 70
         self.setTabStopDistance(32)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+
+    def set_horizontal_rules(self, rows):
+        self.horizontal_rules = set(rows)
+        self.viewport().update()
+
+    def editing_horizontal_rule(self, block):
+        cursor = self.textCursor()
+        return (cursor.block() == block or
+                cursor.selectionStart() < block.position() + len(block.text()) and
+                cursor.selectionEnd() > block.position())
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.editor_language != "org" or not self.horizontal_rules:
+            return
+        painter = QPainter(self.viewport())
+        painter.setClipRect(event.rect())
+        theme = self.app.theme
+        painter.setPen(QColor(theme.get("org.rule_color", theme.get("reading.rule_color", theme.get("colors.border")))))
+        block = self.firstVisibleBlock()
+        while block.isValid():
+            rect = self.blockBoundingGeometry(block).translated(self.contentOffset())
+            if rect.top() > event.rect().bottom():
+                break
+            if (block.isVisible() and rect.bottom() >= event.rect().top()
+                    and block.blockNumber() in self.horizontal_rules
+                    and re.fullmatch(r"[ \t]*-{5,}[ \t]*", block.text())):
+                cursor = QTextCursor(block)
+                left = self.cursorRect(cursor).left()
+                if self.editing_horizontal_rule(block):
+                    # Reveal the editable source and continue the rule after it.
+                    cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+                    left = self.cursorRect(cursor).right() + 8
+                line = block.layout().lineAt(0)
+                if line.isValid():
+                    y = rect.top() + line.y() + line.height() / 2
+                    right = self.viewport().width() - self.document().documentMargin()
+                    if right > left:
+                        painter.drawLine(QPointF(left, y), QPointF(right, y))
+            block = block.next()
+        painter.end()
 
     def set_source_blocks(self, elements):
         # Extra selections shade whole visual rows without changing source,
@@ -162,6 +204,27 @@ class OrgHighlighter(QSyntaxHighlighter):
         self.editor = editor
         self.spans = {}
         self.decorations = {}
+        self._rule_cursor = None
+        self._updating_rule_formats = False
+        editor.cursorPositionChanged.connect(self.rehighlight_rules)
+        editor.selectionChanged.connect(self.rehighlight_rules)
+
+    def rehighlight_rules(self):
+        cursor = self.editor.textCursor()
+        position = (cursor.anchor(), cursor.position())
+        if self._updating_rule_formats or position == self._rule_cursor:
+            return
+        self._rule_cursor = position
+        if self.editor.editor_language == "org" and self.document() is not None:
+            self._updating_rule_formats = True
+            try:
+                for row in self.editor.horizontal_rules:
+                    block = self.document().findBlockByNumber(row)
+                    if block.isValid():
+                        self.rehighlightBlock(block)
+            finally:
+                self._updating_rule_formats = False
+            self.editor.viewport().update()
 
     def rebuild(self):
         self.spans = {}
@@ -196,6 +259,7 @@ class OrgHighlighter(QSyntaxHighlighter):
         tables = []
         code_bodies = []
         source_blocks = []
+        horizontal_rules = []
         for e in self.app.parser.elements:
             if e.kind == "org_table":
                 tables.append(e)
@@ -209,6 +273,10 @@ class OrgHighlighter(QSyntaxHighlighter):
                         start = e.start + prefix.end()
                         key = "org.done" if e.attrs["todo"] in self.app.parser.done_states else "org.todo"
                         add(start, start + len(e.attrs["todo"]), format(theme.get(key), True))
+            elif e.kind == "horizontal_rule":
+                if not any(a < e.end and e.start < b for a, b in self.app.parser.comment_ranges):
+                    horizontal_rules.append(e.line)
+                    add(e.start, e.end, format(theme.get("org.directive", theme.get("colors.muted"))))
             elif e.kind == "list_item":
                 from .lists import ITEM
                 line = e.text.split("\n", 1)[0]
@@ -274,6 +342,7 @@ class OrgHighlighter(QSyntaxHighlighter):
         for start, end in self.app.parser.comment_ranges:
             add(start, end, comment)
         self.editor.set_source_blocks(source_blocks)
+        self.editor.set_horizontal_rules(horizontal_rules)
         self.rehighlight()
 
     def highlightBlock(self, text):
@@ -292,3 +361,9 @@ class OrgHighlighter(QSyntaxHighlighter):
                     self.setFormat(run_start, position - run_start, previous)
                     run_start, previous = position, current
             self.setFormat(run_start, start + length - run_start, previous)
+        block = self.currentBlock()
+        if (block.blockNumber() in self.editor.horizontal_rules
+                and not self.editor.editing_horizontal_rule(block)):
+            hidden = QTextCharFormat()
+            hidden.setForeground(QColor(Qt.GlobalColor.transparent))
+            self.setFormat(0, len(text), hidden)

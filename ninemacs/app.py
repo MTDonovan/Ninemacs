@@ -924,6 +924,7 @@ class Ninemacs(QMainWindow):
             return
         self.highlighter.setDocument(None)
         self.editor.set_source_blocks([])
+        self.editor.set_horizontal_rules([])
         self.editor.editor_language = language
         self.folded.clear()
         if language == "python":
