@@ -872,6 +872,17 @@ refresh counts; their changes and the resulting counts share one undo step.
 Literal lists/cookies in source blocks and code/verbatim examples stay literal.
 Counters render inline with their associated item text, without code panels.
 
+** Cursor movement around folded headings
+
+Arrow keys and Emacs character, word, line and page movement skip hidden
+subtree rows without expanding the heading. Wrapped headings still allow
+movement between their visible screen lines. At a folded final subtree,
+forward movement stops at the heading instead of entering its hidden body.
+Selections keep their anchor and their endpoint on visible text; the region
+can still contain hidden source. Collapsing a subtree containing point moves
+point to its heading. Explicit heading/element jumps and source search retain
+their existing behavior of revealing the requested target.
+
 ** Plain URLs
 
 Plain HTTP/HTTPS and =www.= URLs use the link color in both views; source
@@ -990,8 +1001,8 @@ only when they are loaded through =init.py= or =app.load_script=.
 ** Find file in the footer
 
 =C-x C-f= (or File -> Find file) focuses *Find file:*
-at the footer, starting in the current document's directory, or your home
-folder for an unsaved document. Type an absolute, relative, or =~/= path.
+at the footer, starting in the current buffer's directory, or your configured
+default directory for an untitled buffer. Type an absolute, relative, or =~/= path.
 Directories, =.org= and =.py= files are completed; spaces and Unicode are literal.
 
 Press *Tab* to extend a common prefix or complete a unique file/directory.
@@ -1004,12 +1015,17 @@ Use *M-Up / M-Down* to select a completion and *M-Return* to open it (or enter
 a directory), matching the Emacs reference. Clicking a name also selects it.
 The selection starts on the currently visible page, and focus stays in Find file.
 Editing the path starts a new completion cycle.
-*Return* opens an existing Org or Python file, with the usual unsaved-change prompt;
+*Return* opens an existing Org or Python file;
 a directory stays in Find file so you can continue entering a path. Entering a
 nonexistent =.org= or =.py= path opens an empty, unsaved buffer in Write mode,
 using the requested filename and the corresponding highlighting/tab settings.
-No file is created until =C-x C-s= saves it to that path. The parent directory
-must exist when saving. Filesystem errors are shown in the footer. *C-g* or *Escape* dismisses
+No file or directory is created until you save. If the parent directory does
+not exist, Save (=C-x C-s=) offers to create it and all missing parent
+directories recursively. Choose *Yes* to create them and save, or *Cancel* to
+keep the unsaved buffer without creating anything. Save As offers the same
+choice for a new nested path. Filesystem errors while opening are shown in
+the footer; save errors appear in a dialog and preserve the buffer.
+*C-g* or *Escape* dismisses
 Find file and returns focus to the document. File -> Browse / =file-open-dialog=
 keeps the native explorer available, also starting in the current directory.
 

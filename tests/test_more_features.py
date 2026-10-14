@@ -134,6 +134,10 @@ class MoreFeatureTests(unittest.TestCase):
         s='* One\nParagraph.\n\nNext.\n* Two\nBody.\n'
         w=self.source(s,s.index('Paragraph'))
         self.app.toggle_fold(0)
+        self.assertEqual(w.textCursor().blockNumber(), 0)
+        # An explicit source position may still be supplied by Python. The
+        # structural command should reveal its target, as before.
+        Text(w).select(s.index('Paragraph'), s.index('Paragraph'))
         self.app.editing.element(w,1)
         self.assertEqual(Text(w).position,s.index('Next.'))
         self.assertTrue(w.textCursor().block().isVisible())

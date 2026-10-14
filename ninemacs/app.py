@@ -888,6 +888,18 @@ class Ninemacs(QMainWindow):
             if existing is not None and existing is not self.buffers.current:
                 self.message("That file is already open in another tab. Switch to it or choose a different name.")
                 return False
+            parent = Path(path).resolve().parent
+            if not parent.exists():
+                answer = QMessageBox.question(
+                    self, "Create parent directories?",
+                    f"The parent directory does not exist:\n{parent}\n\n"
+                    "Create this directory and any missing parent directories, then save the file?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                    QMessageBox.StandardButton.Cancel,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    return False
+                parent.mkdir(parents=True, exist_ok=True)
             self.hooks.run("before-save", self)
             self.document.text = self.editor.toPlainText()
             self.document.save(path)
@@ -1050,6 +1062,11 @@ class Ninemacs(QMainWindow):
         else:
             self.folded.add(line)
         self.apply_folds()
+        cursor = self.editor.textCursor()
+        if not cursor.block().isVisible():
+            cursor.clearSelection()
+            self.editor.setTextCursor(self.editor.visible_cursor(cursor, -1))
+            self.editor.ensureCursorVisible()
         self.render_preview()
 
     def unfold_all(self):

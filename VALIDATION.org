@@ -1065,3 +1065,53 @@ rule. A fresh Linux PyInstaller app verified actual rule painting in both themes
 editable-marker reveal, literal source, undo and updates after edits. No Python
 override tracebacks occurred. Native Windows UI and Inno compilation were not
 run here; previous regression results remain above.
+
+* Create missing file parents on Save · 0.10.35
+
+Find file already supports empty Org/Python buffers at nested nonexistent
+paths without touching disk. Save now offers a Yes/Cancel question naming the
+missing parent directory. Yes uses mkdir(parents=True, exist_ok=True) before
+saving; Cancel or closing the question leaves the buffer, intended filename,
+selection and dirty state intact and runs no save hooks. Existing parents do
+not trigger the question. Save As supports the same choice. Directory creation
+errors use the existing save-error dialog and preserve the unsaved text.
+Document.save's atomic replacement and external-change protection are unchanged.
+
+Six new checks cover nested Unicode Org/Python paths and repeat saves, cancellation
+and retry with hook/selection preservation, Save As cancellation and file-type
+changes, permission errors, a file blocking a directory, and an externally
+created destination. All 77 focused create-directory, comment/new-file,
+default-directory, Python document, prototype/storage and buffer checks passed
+in 44.957 seconds. A fresh Linux PyInstaller app opened a nested path through
+Find file, used actual Qt Cancel/Yes buttons to decline or recursively create
+parents and save, and confirmed UTF-8 content and a repeat save. No Python
+override tracebacks occurred. README describes the save-time choice. Native
+Windows UI and Inno compilation were not run here.
+
+* Cursor navigation around folded Org headings · 0.10.36
+
+Ordinary arrow and Emacs character/word/line/page navigation now keeps point on
+visible text without unfolding subtrees. Vertical movement uses Qt visual
+navigation while moving, then restores the cursor's previous navigation flag.
+Hidden endpoints are projected to the following visible start or preceding
+visible end; a folded final subtree stops forward movement at its heading.
+Native Qt navigation receives the same endpoint correction, including selection
+and document/page movement. Wrapped headings still navigate by screen line.
+Selections retain their anchor and can include hidden source. Collapsing around
+point moves it to a visible heading. General fold reapplication does not move
+explicit Python-supplied positions; structural jumps and search retain their
+existing target-revealing behavior. No source or undo changes are introduced.
+
+Six new keyboard regressions cover native/Emacs vertical, character and word
+movement, Unicode, active marks/native selections, final subtrees, nesting,
+wrapped headings, unchanged source/dirty/undo state and ordinary unfolded
+movement. The structural-navigation regression additionally verifies collapse
+relocation and explicitly supplies a hidden source position to check revealing
+navigation. All 125 focused folding, editing, navigation, exchange-mark, Org
+features/rules/source blocks, scrolling, buffer, Python and storage tests passed
+in 66.902 seconds. All 42 final movement/shared-editing/Org feature checks passed
+again in 18.882 seconds after restoring the Qt navigation flag. A fresh Linux
+PyInstaller app passed native/Emacs movement,
+word, mark/selection and final-fold end/page checks in both themes, with unchanged
+source and undo. No Python override tracebacks occurred. Native Windows UI and
+Inno compilation were not run here.

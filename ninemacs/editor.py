@@ -107,6 +107,26 @@ class OrgEditor(BlockTextEdit):
         # Delimiter matching and user-added selections retain priority.
         self.setExtraSelections(selections + existing)
 
+    def visible_cursor(self, cursor, direction):
+        """Keep a navigation endpoint on visible source, preserving its anchor."""
+        if cursor.block().isVisible():
+            return cursor
+        block = cursor.block()
+        while block.isValid() and not block.isVisible():
+            block = block.next() if direction > 0 else block.previous()
+        if not block.isValid():
+            # A folded final subtree has no following visible line. Stay at
+            # its heading's end (or the first visible start when moving back).
+            block = cursor.block()
+            while block.isValid() and not block.isVisible():
+                block = block.previous() if direction > 0 else block.next()
+            direction = -direction
+        if block.isValid():
+            position = block.position() + (block.length() - 1 if direction < 0 else 0)
+            selected = cursor.hasSelection()
+            cursor.setPosition(position, QTextCursor.KeepAnchor if selected else QTextCursor.MoveAnchor)
+        return cursor
+
     def keyPressEvent(self, event):
         if self.editor_language != "org":
             super().keyPressEvent(event)
@@ -139,7 +159,16 @@ class OrgEditor(BlockTextEdit):
             if any(h.line == line for h in self.app.parser.headings):
                 self.app.toggle_fold(line)
                 return
+        before = self.textCursor().position()
         super().keyPressEvent(event)
+        if (event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Up, Qt.Key.Key_Down,
+                            Qt.Key.Key_Home, Qt.Key.Key_End, Qt.Key.Key_PageUp, Qt.Key.Key_PageDown)
+                and not event.modifiers() & (Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.MetaModifier)):
+            cursor = self.textCursor()
+            if not cursor.block().isVisible():
+                direction = 1 if cursor.position() > before else -1
+                self.setTextCursor(self.visible_cursor(cursor, direction))
+                self.ensureCursorVisible()
 
     def url_at(self, position):
         from .editing import characters

@@ -422,13 +422,25 @@ class Editing(QObject):
             source.select(source.anchor if self.marks.get(widget) else target, target)
         else:
             cursor = widget.textCursor()
+            folded_editor = widget is self.app.editor and widget.editor_language == "org"
+            before = cursor.position()
+            visual_navigation = cursor.visualNavigation()
+            if folded_editor:
+                cursor.setVisualNavigation(True)
             cursor.movePosition(operation, QTextCursor.MoveMode.KeepAnchor if self.marks.get(widget) else QTextCursor.MoveMode.MoveAnchor)
+            if folded_editor:
+                cursor = widget.visible_cursor(cursor, 1 if cursor.position() > before else -1)
+                cursor.setVisualNavigation(visual_navigation)
             widget.setTextCursor(cursor)
             widget.ensureCursorVisible()
 
     def word(self, widget, direction):
         source = Text(widget)
         target = word_boundary(source.value, source.position, direction)
+        if widget is self.app.editor and widget.editor_language == "org":
+            cursor = widget.textCursor()
+            cursor.setPosition(utf16(source.value, target))
+            target = characters(source.value, widget.visible_cursor(cursor, direction).position())
         source.select(source.anchor if self.marks.get(widget) else target, target)
 
     def page(self, widget, direction):
