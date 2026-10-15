@@ -143,6 +143,77 @@ def indent_list(app):
     return True
 
 
+def item_cycle_levels(item, items, width):
+    """Org's empty-item cycle: descend, try ancestors, restore the origin.
+
+    Follow existing child levels under the preceding sibling, using the
+    configured step (or bullet width) only when creating a new child list.
+    Outdenting must not capture following siblings or abandon children.
+    """
+    def siblings(node):
+        return [other for other in items if other.parent is node.parent and
+                other.group == node.group and other.indent == node.indent]
+
+    peers = siblings(item)
+    index = peers.index(item)
+    previous = peers[index - 1] if index else None
+    levels = []
+    while previous:
+        if previous.children:
+            previous = previous.children[-1]
+            levels.append(previous.indent)
+        else:
+            bullet_width = len(previous.match[0][:previous.match.end("space")].expandtabs(8)) - previous.indent
+            levels.append(previous.indent + max(width, bullet_width))
+            break
+    ancestor = item
+    while ancestor.parent and siblings(ancestor)[-1] is ancestor:
+        ancestor = ancestor.parent
+        levels.append(ancestor.indent)
+    return levels + [item.indent] if levels else []
+
+
+def cycle_empty_item(app, item, items, source):
+    editor = app.editor
+    text = source.value
+    end = text.find("\n", item.start)
+    end = len(text) if end < 0 else end
+    if (source.anchor != source.position or source.position != end or
+            text[item.start + item.match.end():item.end].strip()):
+        editor.reset_list_indent_cycle()
+        return False
+    state = editor.list_indent_cycle
+    if state is None:
+        levels = item_cycle_levels(item, items, editor.tab_width)
+        if not levels:
+            # A first/blocked item has no valid structural move. Consume Tab
+            # without inserting meaningless trailing whitespace or moving focus.
+            app.message("No other indentation level for this list item")
+            return True
+        state = {"levels": levels, "index": 0, "prefix": item.match["indent"],
+                 "body": text[item.start + len(item.match["indent"]):end]}
+    target = state["levels"][state["index"]]
+    restoring = state["index"] == len(state["levels"]) - 1
+    prefix = state["prefix"] if restoring else " " * target
+    body = state["body"]
+    if target == 0 and body.startswith("*"):
+        # At column zero, a star is a heading rather than a list bullet.
+        body = "-" + body[1:]
+    editor.applying_list_indent_cycle = True
+    cursor = editor.textCursor()
+    cursor.beginEditBlock()
+    try:
+        source.replace(item.start, end, prefix + body)
+        replace_edits(editor, statistics(source.value))
+        app.refresh_document()
+    finally:
+        cursor.endEditBlock()
+        editor.applying_list_indent_cycle = False
+    state["index"] += 1
+    editor.list_indent_cycle = None if restoring else state
+    return True
+
+
 def tab_list(app):
     if app.editor.isReadOnly():
         return False
@@ -150,7 +221,10 @@ def tab_list(app):
     items = scan(text)
     item = at_point(items, source.position, text)
     if not item:
+        app.editor.reset_list_indent_cycle()
         return False
+    if cycle_empty_item(app, item, items, source):
+        return True
     line_start = text.rfind("\n", 0, source.position) + 1
     if source.position <= item.start + item.match.end("bullet") and line_start == item.start:
         indent_item(app, item)

@@ -381,6 +381,12 @@ class Editing(QObject):
         if hasattr(self.app, "buffers") and self.app.buffers.switcher.filter_event(widget, event):
             return True
         kind = event.type()
+        if kind == QEvent.Type.KeyPress:
+            reset_cycle = getattr(widget, "reset_list_indent_cycle", None)
+            if reset_cycle and (event.key() != Qt.Key.Key_Tab or
+                                event.modifiers() != Qt.KeyboardModifier.NoModifier or
+                                "Tab" in self.app.bindings or "Tab" in self.keymap):
+                reset_cycle()
         if kind == QEvent.Type.ContextMenu:
             target = widget
             # Abstract scroll areas receive context-menu events on the viewport.

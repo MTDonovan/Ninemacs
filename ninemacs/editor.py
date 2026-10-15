@@ -31,6 +31,19 @@ class OrgEditor(BlockTextEdit):
         self.fill_column = 70
         self.setTabStopDistance(32)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        self.list_indent_cycle = None
+        self.applying_list_indent_cycle = False
+        self.textChanged.connect(self.reset_list_indent_cycle)
+        self.cursorPositionChanged.connect(self.reset_list_indent_cycle)
+        self.selectionChanged.connect(self.reset_list_indent_cycle)
+
+    def reset_list_indent_cycle(self):
+        if not self.applying_list_indent_cycle:
+            self.list_indent_cycle = None
+
+    def focusOutEvent(self, event):
+        self.reset_list_indent_cycle()
+        super().focusOutEvent(event)
 
     def set_horizontal_rules(self, rows):
         self.horizontal_rules = set(rows)
@@ -197,6 +210,7 @@ class OrgEditor(BlockTextEdit):
         super().mouseMoveEvent(event)
 
     def mousePressEvent(self, event):
+        self.reset_list_indent_cycle()
         self._pressed_url = None
         if event.button() == Qt.MouseButton.LeftButton and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             self._pressed_url = self.url_at(event.position().toPoint())

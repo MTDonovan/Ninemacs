@@ -1287,3 +1287,41 @@ Read table/rule checks passed in 55.053 seconds on Linux/Qt offscreen. A fresh
 Linux PyInstaller app verified version 0.10.42 and copying the clicked URL after
 horizontal/vertical scrolling through a real context event. Native Windows
 execution was not available; the Windows build/test gate remains enabled.
+
+* Org empty-list-item indentation cycling · 0.10.43
+
+Tab at the end of an empty list item now cycles through meaningful structural
+levels: demote under a preceding sibling, follow its existing last-child levels
+where available, visit allowable ancestor levels, then restore the original
+indentation and bullet and reset. A two-space item typically cycles 4 -> 0 -> 2;
+a four-space item can cycle 6 -> 2 -> 0 -> 4, following Org's ancestor order
+rather than a fixed number of spaces. New child indentation uses the configured
+step or parent bullet width. Existing irregular child levels are reused.
+The behavior is modeled on Org's org-cycle-item-indentation and Plain Lists
+manual: https://orgmode.org/manual/Plain-Lists.html.
+
+Cycling is limited to empty items/checkboxes without selected text, at the end
+of their first line. It does not move a first item without a legal parent,
+promote an item past following siblings, or treat source-block text as a list.
+An indented star promoted to column zero becomes a dash so it remains a list,
+and its original star is restored on returning to its original level. Original
+leading tabs are restored byte-for-byte. Each Tab groups indentation and
+checkbox-statistic updates in one undo step. Existing nonempty-item Tab,
+Shift-Tab, Alt-arrow indentation and heading folding retain their behavior.
+
+Transient cycle state belongs to the editor and is cleared on text/cursor/
+selection changes, non-Tab commands, custom Tab overrides, mouse clicks and
+focus/buffer changes. Internal cycle edits and rendering do not interrupt it.
+Returning to the original level also clears the state.
+
+All 122 focused list/URL/tab, Org workflow/features, buffers, completion, shared
+editing and folded-navigation checks passed in 112.930 seconds on Linux with
+Qt 6.10.2 offscreen. The ten new checks also passed a final run in 2.424 seconds,
+including native read-only Tab and explicit custom Tab precedence. Coverage
+includes actual M-Return insertion and Tab events, repeated cycles/restart,
+deep/irregular nesting, ordered bullet widths, configured widths, tabs,
+checkbox counts and one-step undo, star bullets, interruption and background
+refresh, selected/nonempty/protected text, focus, buffer switching and custom
+bindings. A fresh Linux PyInstaller build passed real Tab-event cycles on a
+new Unicode list item, resetting at origin/undo and a checkbox-counter/undo
+round trip. Native Windows UI/installer and Flatpak packaging were not run.

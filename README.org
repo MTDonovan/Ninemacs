@@ -894,9 +894,24 @@ Save & Reload updates open editors and future editors. Removing an override
 restores its default on reload. Failed configuration reloads restore the
 previous policies along with the other configuration.
 
-In Write, Tab before/on a list bullet indents the item and its children by
-two spaces. Tab after the marker, including at the end of the item, inserts
-two spaces at point. Shift-Tab anywhere on a list item unindents the item,
+In Write, Tab at the end of an empty list item (including an empty checkbox)
+cycles its indentation like GNU Emacs Org mode: first make it a child of the
+preceding item, then visit meaningful deeper/ancestor levels, and finally
+restore its original indentation and bullet. Returning to the original level
+resets the cycle. For example, a two-space item with a preceding sibling cycles
+through 4 -> 0 -> 2 spaces; the next Tab starts again at 4. Existing list levels
+are reused, and new child levels respect the configured indentation step and
+parent bullet width. An item with no legal structural move stays put.
+
+Typing, moving the cursor, other commands, undo, a mouse click, and switching
+focus/buffers interrupt the cycle. Each Tab is one undoable edit, including
+checkbox-counter updates. Only empty items at the end of their first line
+cycle; existing item text, selected regions, and source blocks keep their
+previous Tab behavior.
+
+Tab before/on a list bullet indents the item and its children by two spaces.
+Tab after the marker on an item containing text inserts two spaces at point.
+Shift-Tab anywhere on a list item unindents the item,
 its children and continuation lines by one configured level (two spaces by
 default). Alt-Right indents and Alt-Left unindents the current list item by
 one level from anywhere on the item or its continuation text. These actions
