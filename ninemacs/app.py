@@ -272,7 +272,56 @@ class Ninemacs(QMainWindow):
 
     def file_start_directory(self):
         """Prefer the current buffer's directory, otherwise the configured default."""
+        browser = self.directory_browser()
+        if browser:
+            return browser.directory
         return self.document.path.resolve().parent if self.document.path else self.default_directory
+
+    def directory_browser(self):
+        return self.buffers.current.browser if hasattr(self, "buffers") else None
+
+    def open_directory(self, path=None):
+        from .dired import DirectoryBrowser
+        directory = Path(path if path is not None else self.file_start_directory()).expanduser().resolve()
+        if not directory.is_dir():
+            self.error("Unable to open directory", f"Not a directory: {directory}")
+            return None
+        for buffer in self.buffers.items:
+            if buffer.browser and buffer.browser.directory == directory:
+                self.buffers.activate(buffer)
+                buffer.browser.refresh()
+                return buffer.browser
+        browser = DirectoryBrowser(self, directory)
+        if not browser.initial_read:
+            browser.deleteLater()
+            return None
+        self.buffers.add(Document(), "")
+        self.buffers.current.browser = browser
+        browser.buffer = self.buffers.current
+        self.buffer_stack.addWidget(browser)
+        self.show_directory_view(browser)
+        self.buffers.update_labels()
+        return browser
+
+    def show_directory_view(self, browser):
+        self.start_page_active = False
+        self.timer.stop()
+        self.scroll_sync.timer.stop()
+        self.tab_bar.show()
+        self.buffer_stack.setCurrentWidget(browser)
+        self.outline.clear()
+        for button in self.view_buttons.values():
+            button.hide()
+        self.save_button.hide()
+        self.refresh_document_controls()
+        self.update_status()
+        browser.listing.setFocus()
+
+    def directory_action(self, action):
+        browser = self.directory_browser()
+        if browser:
+            return getattr(browser, action)()
+        self.message("Open Dired first (C-x C-b)")
 
     def command(self, name, **kwargs):
         return self.commands.command(name, **kwargs)
@@ -332,6 +381,11 @@ class Ninemacs(QMainWindow):
 
     def execute(self, name):
         try:
+            builtin = getattr(self, "base_commands", {}).get(name)
+            if (self.directory_browser() and builtin is self.commands.items.get(name) and builtin is not None
+                    and (name.startswith("org-") or name in ("view-source", "view-read", "view-split"))):
+                self.message("Open a file to use document commands")
+                return
             self.commands.execute(name)
         except Exception:
             self.error("Command failed", traceback.format_exc())
@@ -459,7 +513,7 @@ class Ninemacs(QMainWindow):
         self.statusBar().setSizeGripEnabled(False)
         self.statusBar().addPermanentWidget(self.cursor_status)
         for title, entries in (
-            ("File", [("New", "file-new"), ("Find file…", "file-open"), ("Browse…", "file-open-dialog"), ("Save", "file-save"), ("Save as…", "file-save-as"), ("Close tab", "buffer-close")]),
+            ("File", [("New", "file-new"), ("Find file…", "file-open"), ("Dired…", "dired"), ("Browse…", "file-open-dialog"), ("Save", "file-save"), ("Save as…", "file-save-as"), ("Close tab", "buffer-close")]),
             ("View", [("Toggle sidebar", "view-toggle-sidebar"), ("Toggle line numbers", "view-toggle-line-numbers"), ("Toggle indentation guides", "view-toggle-indent-guides"), ("Write", "view-source"), ("Split", "view-split"), ("Read", "view-read")]),
             ("Org", [("Insert structure template…", "org-insert-structure-template"), ("Fill paragraph", "org-fill-paragraph"), ("Insert heading or list item", "org-meta-return"), ("Insert TODO heading or checkbox", "org-insert-todo-heading"), ("Next heading", "org-next-heading"), ("Previous heading", "org-previous-heading"), ("Cycle TODO", "org-todo"), ("Toggle checkbox", "org-check"), ("Fold subtree", "org-fold"), ("Expand all", "org-unfold-all")]),
             ("Help", [("About " + APP_NAME, "about")]),
@@ -477,6 +531,7 @@ class Ninemacs(QMainWindow):
             ("context-close", "Close dialog or application", lambda a: a.close_context()),
             ("exchange-point-and-mark", "Exchange point and mark", lambda a: a.editing.exchange_point_and_mark()),
             ("file-new", "New Org document", lambda a: a.new_document()),
+            ("dired", "Dired: browse current directory", lambda a: a.open_directory()),
             ("buffer-close", "Close current tab", lambda a: a.buffers.close()),
             ("kill-buffer", "Kill buffer…", lambda a: a.buffers.kill()),
             ("buffer-next-recent", "Switch to recent tab", lambda a: a.buffers.switcher.start(1)),
@@ -520,6 +575,12 @@ class Ninemacs(QMainWindow):
         ]
         for name, title, callback in entries:
             self.commands.register(name, callback, title=title)
+        for action, title in (("refresh", "Refresh directory"), ("rename", "Rename marked/current files"),
+                              ("copy", "Copy marked/current files"), ("execute_deletions", "Delete flagged files"),
+                              ("make_directory", "Create directory"), ("open_current", "Open current entry"),
+                              ("parent_directory", "Parent directory"), ("delete_selected", "Delete marked/current files")):
+            self.commands.register("dired-" + action.replace("_", "-"),
+                                   lambda a, action=action: a.directory_action(action), title="Dired: " + title)
         for key, name in {
             "Ctrl+X, N":"file-new", "Ctrl+X, Ctrl+F":"file-open", "Ctrl+X, Ctrl+S":"file-save", "Ctrl+X, Ctrl+W":"file-save-as",
             "Ctrl+C, Ctrl+C":"org-check", "Ctrl+X, Ctrl+C":"context-close",
@@ -528,6 +589,7 @@ class Ninemacs(QMainWindow):
             "Ctrl+Tab":"buffer-next-recent", "Ctrl+Shift+Tab":"buffer-previous-recent",
             "Ctrl+F4":"buffer-close",
             "Ctrl+X, K":"kill-buffer",
+            "Ctrl+X, Ctrl+B":"dired",
             "Ctrl+X, Ctrl+X":"exchange-point-and-mark",
             "Alt+X":"command-palette", "Ctrl+Shift+P":"command-palette", "Ctrl+Down":"org-next-heading",
             "Ctrl+Up":"org-previous-heading", "Ctrl+Alt+T":"org-todo", "Ctrl+Alt+X":"org-check",
@@ -630,6 +692,11 @@ class Ninemacs(QMainWindow):
             self.style_text_widget(widget)
             if hasattr(widget, "code_highlighter"):
                 widget.code_highlighter.rebuild()
+        if hasattr(self, "buffers"):
+            for buffer in self.buffers.items:
+                if buffer.browser:
+                    buffer.browser.colors.rehighlight()
+                    buffer.browser.listing.highlight_current()
         reading_font = self.area_font("editor" if self.editor.editor_language == "python" else "reading")
         self.preview.theme = self.theme
         self.preview.set_line_numbers(False)
@@ -781,6 +848,8 @@ class Ninemacs(QMainWindow):
     def focus_content(self):
         if self.start_page_active:
             self.start_actions["file-new"].setFocus()
+        elif self.directory_browser():
+            self.directory_browser().listing.setFocus()
         else:
             (self.preview if self.mode == "read" else self.editor).setFocus()
 
@@ -830,6 +899,8 @@ class Ninemacs(QMainWindow):
 
     def open_document(self, path, check_unsaved=True, *, create=False):
         """Open or select a buffer; keep check_unsaved for existing Python callers."""
+        if Path(path).expanduser().is_dir():
+            return self.open_directory(path) is not None
         existing = self.buffers.find(path)
         if existing is not None:
             self.buffers.activate(existing)
@@ -875,6 +946,9 @@ class Ninemacs(QMainWindow):
         self.editor.document().documentLayout().blockBoundingRect(self.editor.document().lastBlock())
 
     def save_document(self, save_as=False):
+        if self.directory_browser():
+            self.message("Dired file operations take effect directly; the listing is not a document")
+            return False
         if self.start_page_active:
             self.message("Create or open a file before saving")
             return False
@@ -1265,12 +1339,15 @@ class Ninemacs(QMainWindow):
         visible = self.sidebar.isHidden()
         self.sidebar.setVisible(visible)
         self.sidebar_button.setToolTip("Hide sidebar" if visible else "Show sidebar")
-        if self.start_page_active:
+        if self.start_page_active or self.directory_browser():
             self.focus_content()
         elif self.mode != "read":
             self.editor.setFocus()
 
     def set_mode(self, mode):
+        if self.directory_browser():
+            self.focus_content()
+            return
         if self.structure_menu.active:
             self.structure_menu.dismiss(focus=False)
         self.mode = mode
@@ -1297,6 +1374,12 @@ class Ninemacs(QMainWindow):
             self.setWindowTitle("Welcome — " + APP_NAME)
             self.cursor_status.setText(self.theme.name.title())
             return
+        browser = self.directory_browser()
+        if browser:
+            self.setWindowTitle("Dired: " + str(browser.directory) + " — " + APP_NAME)
+            count = len(browser.rows) - (browser.directory.parent != browser.directory)
+            self.cursor_status.setText(f"Dired    {count} entries    {len(browser.marks)} marked    {self.theme.name.title()}")
+            return
         name = self.document.path.name if self.document.path else "Untitled.org"
         label = name + ("  •" if self.document.dirty else "")
         self.setWindowTitle(label + " — " + APP_NAME)
@@ -1308,6 +1391,9 @@ class Ninemacs(QMainWindow):
                           f"<b>{APP_NAME} {__version__}</b><br>{APP_MEANING}")
 
     def find_text(self):
+        if self.directory_browser():
+            self.editing.start_search(self.directory_browser().listing, 1)
+            return
         self.set_mode("source" if self.mode == "read" else self.mode)
         self.editing.start_search(self.editor, 1)
 

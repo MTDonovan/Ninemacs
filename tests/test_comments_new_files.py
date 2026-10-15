@@ -296,10 +296,14 @@ class CommentAndNewFileTests(unittest.TestCase):
         folder = self.directory / "folder"; folder.mkdir()
         path = folder / "old.org"; path.write_text("* Existing\n", encoding="utf-8")
         finder = self.finder("folder"); finder.submit()
-        self.assertTrue(finder.isVisible()); self.assertEqual(finder.input.text(), str(folder) + os.sep)
+        self.assertFalse(finder.isVisible())
+        browser = self.app.directory_browser()
+        self.assertEqual(browser.directory, folder)
+        finder.start()
         finder.input.setText(str(path)); finder.submit()
         self.assertEqual(self.app.editor.toPlainText(), "* Existing\n")
         self.assertEqual(self.app.document.disk_bytes, path.read_bytes())
+        self.assertNotIn(browser.buffer, self.app.buffers.items)
 
     def test_open_document_missing_file_still_errors_without_explicit_create(self):
         before = self.app.document

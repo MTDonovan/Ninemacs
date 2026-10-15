@@ -364,6 +364,61 @@ direction are preserved, and one undo removes the wrapper. Without a
 selection these characters stay literal; configuration editors retain
 their normal replacement behavior.
 
+** Directory browser (Dired)
+
+Press =C-x C-b= (Ctrl+X, then Ctrl+B), choose File → Dired, or run =dired=
+from the command palette. It opens a directory tab starting beside the current
+file, or in =app.default_directory= when no file is open. Dired uses the same
+tabs, MRU switcher and kill-buffer prompt as files. Reopening a directory selects
+its existing tab. Opening an entry (RET/f/double-click) closes the directory
+buffer you leave after the destination opens successfully. Moving to the parent
+with ^/Backspace does the same, as does opening a file or directory through
+Find file from Dired. Failed opens keep the directory buffer. Other tabs remain open.
+The listing has PowerShell-style =Mode=, =LastWriteTime=,
+=Length= and =Name= columns, with directories first, hidden entries included,
+and a highlighted current row. File operations use the actual paths behind
+rows, including names containing spaces or Unicode.
+
+| Key | Action |
+|-----+--------|
+| RET / f / double-click | Open the current text file or directory |
+| ^ / Backspace | Open the parent directory |
+| n / p / C-n / C-p | Next / previous entry |
+| m / u / U | Mark / unmark current / unmark all |
+| t | Invert ordinary marks |
+| R / F2 | Rename marked entries, or the current entry |
+| C | Copy marked entries, or the current entry |
+| d / Delete | Flag the current entry for deletion, then move down |
+| x | Confirm and delete all flagged entries |
+| D | Confirm and delete marked entries, or the current entry |
+| + | Create a directory, including missing parent directories |
+| g / F5 | Refresh from disk while preserving existing marks |
+| w | Copy marked/current paths to the clipboard |
+| q / C-x k | Close the directory buffer |
+| ? | Show the key reference |
+
+Rename/copy prompt for each selected entry. Relative destinations start in the
+listed directory; absolute paths are also accepted. Existing destinations are
+never replaced. Renaming an open file or parent directory updates its open
+buffers and directory tabs while preserving unsaved text and undo history.
+
+Deletion lists the paths and requires confirmation, with Cancel as the default.
+=d= only flags an entry; nothing is deleted until =x=. Deleting a directory
+includes its contents. Modified open files must be saved or closed first.
+Clean open files that are deleted are retained as unsaved buffers with their
+original filenames and languages; saving them recreates the deleted files. Symlink
+deletion removes the link itself. Failures are reported and failed deletion
+flags remain available for retry. Changes are immediate filesystem operations.
+
+Open UTF-8 text files, including Org and Python, with RET. Find file (=C-x C-f=)
+starts in the listed directory. Pressing Enter on an existing directory path
+opens it in Dired, with or without a trailing separator; Tab still completes
+paths. =C-s= searches the directory listing.
+Document view/save controls are hidden in a directory tab; directory actions
+are also available as =dired-...= commands in the palette. Python configuration
+can open a directory with =app.open_directory("~/Projects")=, or use
+=app.open_directory()= for the current buffer's directory.
+
 ** Sidebar and view switching
 
 Open files appear in tabs above the editor. Opening another file or creating
@@ -1023,8 +1078,10 @@ Use *M-Up / M-Down* to select a completion and *M-Return* to open it (or enter
 a directory), matching the Emacs reference. Clicking a name also selects it.
 The selection starts on the currently visible page, and focus stays in Find file.
 Editing the path starts a new completion cycle.
-*Return* opens an existing Org or Python file;
-a directory stays in Find file so you can continue entering a path. Entering a
+*Return* opens an existing Org or Python file, or opens an existing directory
+in Dired and closes Find file. A trailing directory separator is optional.
+When navigating from Dired, the directory buffer you leave closes after the
+destination opens successfully. Entering a
 nonexistent =.org= or =.py= path opens an empty, unsaved buffer in Write mode,
 using the requested filename and the corresponding highlighting/tab settings.
 No file or directory is created until you save. If the parent directory does

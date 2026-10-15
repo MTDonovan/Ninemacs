@@ -1139,3 +1139,68 @@ outside PowerShell's wrapped exception formatting. Existing scripts still
 parse and Linux help remains available without installed Flatpak tools.
 The SDK download and full Flatpak packaging were not performed in this check.
 App editor code and the previous cursor-navigation fix are unchanged.
+
+* Dired directory buffers · 0.10.38
+
+C-x C-b, File > Dired and the dired command open the current document's directory
+or the configured default. The read-only PowerShell-style listing has Mode,
+LastWriteTime, Length and Name columns, directories first, hidden entries,
+path-backed rows, ordinary/delete marks, theme colors and a visible current row.
+Directory tabs participate in the existing tab bar, MRU switcher and kill-buffer
+prompt; reopening a directory reuses its tab. Directory context supplies Find
+file's starting path. Document controls are hidden and built-in Org commands
+are guarded while directory buffers are active; explicit user overrides remain
+available. Editor buffers keep their own text, undo, selection, folds and views.
+
+Keyboard operations: RET/f/double-click open; ^/Backspace parent; n/p/C-n/C-p
+move; m/u/U/t mark/unmark/all/invert; R/F2 rename; C copy; d/Delete flag deletion;
+x execute flagged deletions; D delete marked/current; + create directories;
+g/F5 refresh; w copy paths; q/C-x k close; ? help. Filesystem actions have
+matching palette commands. Copy and rename do not replace existing destinations
+or move a directory inside itself. Rename updates affected document paths and
+directory tabs without replacing their editor state, including case-only names.
+Delete defaults to Cancel, reports all paths, blocks modified open buffers,
+retains clean open files as unsaved buffers at their original intended paths,
+and preserves their languages so saving can recreate them. Symlinks are unlinked
+without deleting their targets. Failed deletes retain their flags. Directory
+tabs whose directory disappears move to the nearest surviving parent.
+
+The full regression run passed: 387 tests in 303.522 seconds, with 11 expected
+skips (10 require PowerShell and one requires native Windows). All 16 final
+Dired regressions also passed in 6.221 seconds after the last changes. They
+cover prefixes/start-page/default/current paths, directory navigation and tab
+reuse, MRU/close/focus, Unicode and newline filenames, metadata/read-only views,
+marks/bulk operations, byte-preserving copy, nested mkdir, cancellation,
+overwrite/open-buffer collisions, rename/undo/directory-path updates, case-only
+rename, user command overrides, deletion/recreation of Python buffers, modified
+buffer protection, permission errors, directory deletion and symlink targets.
+Paper and Monokai source UI renders were visually inspected with the sidebar
+shown/hidden. A fresh Linux PyInstaller app passed C-x C-b, open, actual Qt
+Rename/Copy/Create dialogs, real Cancel/Yes delete buttons, retained edits/undo,
+deleted Python file recreation, theme changes and closing the directory tab.
+No Python override tracebacks occurred. Native Windows UI/installer and Flatpak
+packaging were not run for this release. Existing build scripts and assets are
+unchanged; README includes the directory workflow, keys and Python entry point.
+
+* Dired navigation and Find file directories · 0.10.39
+
+Opening a Dired entry with RET/f/double-click closes the originating directory
+buffer after its destination opens successfully. Parent navigation (^/Backspace)
+does the same. Existing destination tabs are reused; unrelated tabs, edits and
+undo state remain available. Failed opens keep the original directory. Moving
+to the parent of a filesystem root keeps that same directory buffer.
+
+Find file now accepts an existing directory path on Enter, including completed
+relative paths and paths with a trailing separator. It opens Dired and dismisses
+the footer. Opening a file or directory from Find file while in Dired also closes
+the originating directory buffer only after success. Tab completion is retained.
+
+All 76 focused Dired, buffer, new-file/comment, default-directory and editor/
+finder-navigation checks passed in 77.328 seconds. Updated Dired checks cover
+buffer retirement after file/child/parent opens, existing dirty-file destination
+reuse and undo, failure retention, root navigation, Finder Enter and Tab-completed
+directories, same-directory reuse, focus and unrelated buffer preservation.
+A fresh Linux PyInstaller app verified Find file Enter opening a directory,
+child/parent traversal, and file opening, with only the originating Dired tab
+removed. No Python override tracebacks occurred. Native Windows UI/installer
+and Flatpak packaging were not run for this release.

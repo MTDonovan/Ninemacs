@@ -276,13 +276,13 @@ class FindFile(QFrame):
     def submit(self):
         try:
             path = self.path()
-            if path.is_dir():
-                self.input.setText(str(path) + os.sep)
+            if not path.is_dir() and path.suffix.lower() not in (".org", ".py"):
+                self.report("Choose an Org or Python file (.org, .py), or an existing directory")
                 return
-            if path.suffix.lower() not in (".org", ".py"):
-                self.report("Choose an Org or Python file (.org, .py)")
-                return
+            origin = self.app.directory_browser()
             if self.app.open_document(path, create=True):
+                if origin:
+                    origin.close_after_navigation()
                 self.dismiss()
         except (OSError, UnicodeError) as error:
             self.report(str(error))

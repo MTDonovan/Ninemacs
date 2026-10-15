@@ -20,6 +20,7 @@ class Buffer:
     expanded: set = field(default_factory=set)
     scroll: tuple = (0, 0, 0)
     org_mode: str = "split"
+    browser: object = None
 
     @property
     def document(self):
@@ -31,11 +32,15 @@ class Buffer:
 
     @property
     def title(self):
+        if self.browser:
+            return (self.browser.directory.name or str(self.browser.directory)) + " /"
         name = self.document.path.name if self.document.path else f"Untitled-{self.number}.org"
         return name + (" •" if self.document.dirty else "")
 
     @property
     def location(self):
+        if self.browser:
+            return str(self.browser.directory)
         return str(self.document.path) if self.document.path else "Unsaved document"
 
 
@@ -147,14 +152,16 @@ class Buffers:
             app._org_mode = buffer.org_mode
             app.buffer_stack.setCurrentWidget(app.splitter)
             app.outline.clear()
-            app.refresh_document()
+            if not buffer.browser:
+                app.refresh_document()
             def expand(item):
                 item.setExpanded(item.data(0, Qt.ItemDataRole.UserRole) in buffer.expanded)
                 for index in range(item.childCount()):
                     expand(item.child(index))
             for index in range(app.outline.topLevelItemCount()):
                 expand(app.outline.topLevelItem(index))
-            app.set_mode(buffer.state["mode"])
+            if not buffer.browser:
+                app.set_mode(buffer.state["mode"])
             def restore_scroll():
                 if self.current is not buffer:
                     return
@@ -169,8 +176,10 @@ class Buffers:
                     app.scroll_sync.busy = False
             restore_scroll()
             QTimer.singleShot(0, restore_scroll)
-        else:
+        elif not buffer.browser:
             (app.preview if app.mode == "read" else app.editor).setFocus()
+        if buffer.browser:
+            app.show_directory_view(buffer.browser)
         if buffer in self.recent:
             self.recent.remove(buffer)
         self.recent.insert(0, buffer)
@@ -182,7 +191,7 @@ class Buffers:
     def add(self, document, text):
         app = self.app
         # Reuse startup's empty view for the first actual document.
-        if (len(self.items) == 1 and not app.document.path and not app.editor.toPlainText()
+        if (len(self.items) == 1 and not self.current.browser and not app.document.path and not app.editor.toPlainText()
                 and not app.document.dirty and not app.editor.document().isUndoAvailable()):
             app.document = document
             app.set_buffer(text)
@@ -256,6 +265,10 @@ class Buffers:
         self.app.tab_bar.setCurrentIndex(self.items.index(self.current))
         self.app.tab_bar.blockSignals(False)
         page = buffer.state["splitter"]
+        if buffer.browser:
+            self.app.editing.clear_mark(buffer.browser.listing)
+            self.app.buffer_stack.removeWidget(buffer.browser)
+            buffer.browser.deleteLater()
         self.app.buffer_stack.removeWidget(page)
         buffer.state["scroll_sync"].timer.stop()
         buffer.state["scroll_sync"].deleteLater()
@@ -350,7 +363,7 @@ class KillBufferDialog(QDialog):
         super().reject()
         app = self.buffers.app
         app.activateWindow()
-        (app.preview if app.mode == "read" else app.editor).setFocus()
+        app.focus_content()
 
 
 class BufferSwitcher(QDialog):
@@ -417,7 +430,7 @@ class BufferSwitcher(QDialog):
         super().reject()
         if was_active:
             app = self.buffers.app
-            (app.preview if app.mode == "read" else app.editor).setFocus()
+            app.focus_content()
 
     def filter_event(self, widget, event):
         kind = event.type()
