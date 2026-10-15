@@ -6,6 +6,24 @@ from pygments.lexers import get_lexer_by_name
 from pygments.token import Token
 
 
+def reading_style(theme, language):
+    """Opt-in HTML source-block palette using the editor's token formats."""
+    from pygments.style import Style
+    from pygments.token import STANDARD_TYPES
+    styles = {}
+    for token in STANDARD_TYPES:
+        fmt = token_format(token, theme, language)
+        parts = ["noinherit", fmt.foreground().color().name()]
+        if fmt.fontWeight() >= QFont.Weight.Bold:
+            parts.append("bold")
+        if fmt.fontItalic():
+            parts.append("italic")
+        styles[token] = " ".join(parts)
+    return type("EditorReadingStyle", (Style,), {
+        "background_color": theme.get("colors.codebg"), "styles": styles,
+    })
+
+
 def token_format(token, theme, language=None):
     key, syntax = "colors.foreground", "foreground"
     if token in Token.Keyword:

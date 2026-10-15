@@ -1,0 +1,8 @@
+/* Workbench colors from the upstream Tron Legacy dark theme. */
+QStatusBar { background: #0b1016; color: #00f6ff; }
+QLineEdit, QComboBox { background: #0e151c; border: 1px solid #1b3b45; }
+QLineEdit:focus, QComboBox:focus { border-color: #0e7f96; }
+QMenu { background: #0b1016; border-color: #1b3b45; }
+QPushButton { background: #0a5d68; color: #e4f6f8; border-color: #1b3b45; }
+QPushButton:hover { background: #0d7382; }
+QPlainTextEdit#consoleOutput, QPlainTextEdit#consoleInput { background: #06090d; }

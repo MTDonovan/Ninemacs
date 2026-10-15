@@ -1,0 +1,24 @@
+#+TITLE: Tron Legacy (dark) for Ninemacs
+
+Adapted from the Tron Legacy dark theme by Devon Hillard / DigitalSanctuary:
+https://github.com/devondragon/vscode-theme-tron
+
+Source commit: 9ea49f64017648d02d36211776946f44ecb7b222
+Source file: themes/tron-legacy-color-theme.json
+https://github.com/devondragon/vscode-theme-tron/blob/9ea49f64017648d02d36211776946f44ecb7b222/themes/tron-legacy-color-theme.json
+
+The original dark editor/sidebar backgrounds, foreground, cyan accent,
+selection, borders, indentation guides and syntax palette are mapped to
+Ninemacs's Org, Pygments and Qt theme settings. Org headings use the upstream
+Markdown heading color; links use its Markdown link color. Task/error states
+use red and green. Read tables/code blocks and Dired use the same palette.
+The accompanying QSS maps status, input, menu, button and console surfaces.
+
+Choose Customize > Switch theme > Tron Legacy, or use Python configuration:
+#+begin_src python
+app.theme.load("tron-legacy")
+#+end_src
+
+Upstream identifies this theme as MIT licensed. LICENSE.md is the verbatim
+license supplied in the source repository, including its original placeholder
+copyright line. Attribution to the author/publisher is retained above.

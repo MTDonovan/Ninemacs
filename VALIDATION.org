@@ -1204,3 +1204,86 @@ A fresh Linux PyInstaller app verified Find file Enter opening a directory,
 child/parent traversal, and file opening, with only the originating Dired tab
 removed. No Python override tracebacks occurred. Native Windows UI/installer
 and Flatpak packaging were not run for this release.
+
+* Tron Legacy dark theme · 0.10.40
+
+Added the bundled tron-legacy theme, selectable as Tron Legacy in the searchable
+theme chooser or via app.theme.load("tron-legacy") in init.py. Colors come from
+devondragon/vscode-theme-tron's dark theme at commit
+9ea49f64017648d02d36211776946f44ecb7b222. Editor/sidebar backgrounds, foreground,
+cyan accents, mint strings, orange numbers, blue functions, comments, selection,
+indent guides and workbench surfaces map to existing Ninemacs theme settings.
+Org headings/tasks/links, Read tables/source blocks, dialogs, console and Dired
+share the palette. The theme folder includes attribution/source links and the
+verbatim upstream MIT license (including its original copyright placeholder).
+
+Added opt-in reading.syntax_style="theme" support: HTML source blocks derive
+their Pygments styles from the editor's token formats, including Python-specific
+categories, bold/italic, and user overrides. Styles are reused per language
+within one renderer. Tron opts in; other themes retain their existing read
+palette behavior. Existing theme-dialog checks account for the bundled choice.
+
+All 75 focused theme, chooser/layout, top-bar, source-block, table/rule, Dired
+and Python-document checks passed in 106.543 seconds. Three new checks verify
+Tron search/selection/restart persistence, actual imported Read token colors,
+source/undo preservation, custom syntax overrides and switching back to existing
+themes. Org Write/Read and Dired renders were visually inspected. A fresh Linux
+PyInstaller app verified searchable selection/persistence, bundled theme/license,
+Read token colors, configuration editor and Dired selection colors. No Python
+override tracebacks occurred. Native Windows UI/installer and Flatpak packaging
+were not run for this release. Existing theme files and app assets are unchanged.
+
+* Text context menus · 0.10.41
+
+Editor context menus now have a 6-pixel outer inset, 8-pixel vertical item
+padding, and inset separators. Padding uses scoped QMenu#textContextMenu QSS
+and inherits the current theme/custom stylesheet. Paper, Monokai and Tron
+Legacy menu renders were visually inspected.
+
+The shared editing event filter handles default context menus for owned plain/
+rich text editors, Read, configuration fields, Live Python and line editors.
+Qt's contextual actions, read-only/selection/undo availability, translations,
+and platform icons are retained, including Read's Copy Link Location. Explicit
+custom context-menu policies remain delegated to Qt. Menu actions route through
+Ninemacs editing methods so Cut/Copy/Paste share marks and the kill ring with
+keyboard editing. Labels use the active known keymap methods, the C-x h prefix,
+or unshadowed platform-native aliases; arbitrary Python callbacks are not
+executed or guessed at. Shortcut hints do not register additional shortcuts.
+
+All six new offscreen checks passed in 1.130 seconds: defaults across text-field
+types, recognized remaps and app.bind precedence, real mouse/keyboard context
+events and cancellation without selection loss, menu edits/kill ring/marks/
+keyboard undo-redo, read-only safety/link copying, and item geometry under all
+bundled themes. A fresh Linux PyInstaller app verified version 0.10.41, padded
+menus and shortcut labels in Org/config/Live Python/line editors, a real context
+event and Cut/kill-ring/yank round trip, and Read Copy Link Location. Native
+Windows UI/installer and Flatpak packaging were not run for this release.
+
+Full regression discovery ran 401 checks in 367.535 seconds: 390 passed,
+11 skipped (10 require PowerShell 7, one requires native Windows). No failures
+or errors occurred. The six new context-menu checks are included in this run.
+
+* Font-independent link-menu checks and scrolled link copying · 0.10.42
+
+The Windows-reported clipboard failure came from the test placing the context
+menu at the selection endpoint, just after Notes. Font rounding can put that
+point outside the hyperlink, disabling Copy Link Location. The original failure
+was reproduced locally with multiple fonts/sizes, including Arial 10 and
+Courier New 14. The corrected test targets an interior character, checks
+anchorAt and action availability, and seeds the clipboard before triggering
+the action so a stale clipboard value cannot produce a false pass.
+
+Also corrected QTextEdit/QTextBrowser context-menu positions: the shared helper
+accepts viewport coordinates, while Qt's createStandardContextMenu(position)
+expects document coordinates. Both scroll offsets are now added for rich-text
+views. Plain-text editors and line editors keep their prior behavior. See
+https://doc.qt.io/qt-6/qtextedit.html#createStandardContextMenu-1.
+
+The new regression exercises real viewport context events with Arial and
+Courier New after both horizontal and vertical scrolling, checks that the
+clicked URL reaches the clipboard, and preserves the selected region/read-only
+state. All 52 focused context-menu, list/URL/tab, scrolling, source-block and
+Read table/rule checks passed in 55.053 seconds on Linux/Qt offscreen. A fresh
+Linux PyInstaller app verified version 0.10.42 and copying the clicked URL after
+horizontal/vertical scrolling through a real context event. Native Windows
+execution was not available; the Windows build/test gate remains enabled.

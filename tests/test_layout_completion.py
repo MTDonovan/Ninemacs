@@ -199,7 +199,7 @@ class LayoutCompletionTests(unittest.TestCase):
         self.add_theme('warm-paper'); self.add_theme('cool-paper')
         dialog = ThemeDialog(self.app); self.windows.append(dialog); dialog.show()
         names = [dialog.themes.item(i).data(Qt.ItemDataRole.UserRole) for i in range(dialog.themes.count())]
-        self.assertEqual(names, ['cool-paper', 'monokai', 'paper', 'warm-paper'])
+        self.assertEqual(names, ['cool-paper', 'monokai', 'paper', 'tron-legacy', 'warm-paper'])
         dialog.themes.setCurrentRow(names.index('warm-paper')); dialog.accept()
         self.assertEqual(self.app.theme.name, 'warm-paper'); self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
         other = Ninemacs(self.app.config_dir); self.windows.append(other)
@@ -256,7 +256,7 @@ class LayoutCompletionTests(unittest.TestCase):
         dialog.themes.setCurrentRow(0); dialog.accept()
         self.assertTrue(dialog.isVisible()); self.assertEqual(self.app.theme.name, 'paper')
         dialog.query.clear()
-        self.assertEqual(len(dialog.visible_themes()), 2)
+        self.assertEqual(len(dialog.visible_themes()), len(self.app.theme.available()))
         self.assertTrue(dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled())
         self.assertEqual(dialog.status.text(), '')
 

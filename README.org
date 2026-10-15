@@ -1219,7 +1219,29 @@ Org-source actions because they conflict with the languages in these dialogs.
 =C-z= minimizes the app from editors or buttons. Use =C-/= or =C-_= for undo;
 Ctrl+Shift+Z still redoes. Explicit Python keymap/app.bind overrides take priority.
 
+Text-field context menus use these Ninemacs bindings too: Ctrl+/ for Undo,
+Ctrl+Shift+Z for Redo, Ctrl+W for Cut, Alt+W for Copy, Ctrl+Y for Paste,
+Ctrl+D for Delete, and Ctrl+X then h for Select All. Cut/Copy/Paste share the
+kill ring with keyboard editing. Read-view menus retain Copy Link Location.
+Menu hints are refreshed when opened: recognized editing-method remaps are
+shown and overridden keys are omitted. For example, to make Ctrl+V paste:
+
+#+begin_src python
+app.editing.keymap["Ctrl+V"] = app.editing.yank_text
+#+end_src
+
+Arbitrary config callbacks still work; their purpose is not inferred for menu
+labels. The context-menu padding can be customized with
+=QMenu#textContextMenu= and =QMenu#textContextMenu::item= in custom QSS.
+
 ** Themes
+
+Bundled themes include Paper, Monokai and *Tron Legacy* (dark). Tron Legacy
+is adapted from [[https://github.com/devondragon/vscode-theme-tron][Devon Hillard / DigitalSanctuary's VS Code theme]], with
+near-black blue backgrounds, cyan accents, mint strings and orange numbers.
+Select it in *Customize -> Switch theme* by searching for =tron=, or set
+=app.theme.load("tron-legacy")= in =init.py=. The theme folder includes
+upstream attribution and its MIT license.
 
 *Customize -> Switch theme* opens a theme chooser, also available through
 =theme-toggle= in the palette. The search field is focused on opening; type
@@ -1234,18 +1256,22 @@ helper still alternates Paper/Monokai; the chooser lists all installed themes.
 Themes are discovered from the app's =themes/<name>/theme.toml= folders and
 =~/.ninemacs/themes/<name>/theme.toml=. To add one, copy an existing theme
 into a new named folder and edit its colors. An optional =theme.qss= beside
-that TOML file adds theme-specific widget rules. The old midnight alias does
+that TOML file adds theme-specific widget rules. To use the editor's token
+colors in Read source blocks, set =syntax_style = "theme"= under =[reading]=
+(as Tron Legacy does). A Pygments style name still selects a separate read
+palette. The old midnight alias does
 not duplicate Monokai in the chooser. Custom themes remain available after
 restart; safe mode lists only the bundled themes.
 
-Reading-view code picks a dark or light syntax palette from the background;
-a theme may explicitly set =reading.syntax_style= to a Pygments style name.
+By default, Reading-view code picks a dark or light syntax palette from the
+background. Set =reading.syntax_style= to a Pygments style name, or ="theme"=
+to use the editor token palette.
 Your global Python/TOML/QSS overrides continue to apply to a selected theme.
 
 #+caption: Installed theme chooser
 [[file:screenshots/themes.png]]
 
-The dark choice is *Monokai*, with a near-black (#141414) editor, light text, lime
+*Monokai* has a near-black (#141414) editor, light text, lime
 headings/functions, pink keywords/TODOs, yellow strings, cyan links, and
 purple numbers. Switching themes recolors open source/config/console fields
 and reading-view code. *Paper* remains the light choice. Older Python that

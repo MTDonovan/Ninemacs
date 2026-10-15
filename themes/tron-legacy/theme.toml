@@ -1,0 +1,52 @@
+# Adapted from devondragon/vscode-theme-tron (Tron Legacy dark).
+# See README.org and LICENSE.md in this folder for source and attribution.
+[colors]
+background = "#0a0d12"
+panel = "#06090d"
+foreground = "#a8b8c0"
+muted = "#6d7f8a"
+accent = "#00f6ff"
+border = "#12313d"
+selection = "#003a41"
+codebg = "#0b1016"
+
+[editor]
+font = "DejaVu Sans Mono"
+size = 12
+indent_guide_color = "#16202a"
+
+[org]
+heading = "#22dde1"
+description_term = "#56d6a8"
+link = "#7dbefd"
+todo = "#ff7b72"
+done = "#56d6a8"
+code = "#56d6a8"
+rule_color = "#1b3b45"
+heading_size = 1.18
+
+[syntax]
+foreground = "#a8b8c0"
+keyword = "#22dde1"
+string = "#56d6a8"
+comment = "#6d7f8a"
+number = "#ffb365"
+name = "#7dbefd"
+error = "#ff7b72"
+function = "#7dbefd"
+class = "#8ae5d2"
+decorator = "#ffb365"
+namespace = "#8ae5d2"
+builtin = "#7dbefd"
+self = "#22dde1"
+constant = "#22dde1"
+operator = "#71abb6"
+punctuation = "#7c9099"
+docstring = "#56d6a8"
+escape = "#ffb365"
+interpolation = "#ffb365"
+
+[reading]
+syntax_style = "theme"
+table_header_background = "#0e151c"
+rule_color = "#1b3b45"

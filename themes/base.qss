@@ -44,6 +44,10 @@ QMenuBar { background: @panel; padding: 4px; }
 QMenu { border: 1px solid @border; }
 QMenu::item { padding: 7px 24px; }
 QMenu::item:selected { background: @selection; }
+QMenu#textContextMenu { padding: 6px; }
+QMenu#textContextMenu::item { padding: 8px 24px; }
+QMenu#textContextMenu::separator { height: 1px; background: @border; margin: 4px 8px; }
+QMenu#textContextMenu::item:disabled { color: @muted; }
 QScrollBar:vertical { background: @background; width: 9px; }
 QScrollBar::handle:vertical { background: @border; min-height: 20px; border-radius: 4px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }

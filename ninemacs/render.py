@@ -18,6 +18,7 @@ esc = html.escape
 class Renderer:
     def __init__(self, app):
         self.app = app
+        self._reading_styles = {}
 
     def render(self, element):
         if any(a <= element.start and element.end <= b for a, b in self.app.parser.comment_ranges):
@@ -179,6 +180,11 @@ class Renderer:
             try:
                 dark = QColor(self.app.theme.get("colors.background")).lightnessF() < 0.5
                 style = self.app.theme.get("reading.syntax_style", "monokai" if dark else "friendly")
+                if style == "theme":
+                    from .highlighting import reading_style
+                    if language not in self._reading_styles:
+                        self._reading_styles[language] = reading_style(self.app.theme, language)
+                    style = self._reading_styles[language]
                 formatted = highlight(body, get_lexer_by_name(language), HtmlFormatter(noclasses=True, nowrap=True, style=style))
             except ClassNotFound:
                 formatted = esc(body)

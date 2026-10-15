@@ -5,7 +5,7 @@ Search, pairing, and kill/yank never round-trip a rich text/Org parse tree.
 """
 import re
 import weakref
-from PySide6.QtCore import QObject, QEvent, Qt
+from PySide6.QtCore import QObject, QEvent, QPoint, Qt
 from PySide6.QtGui import QTextCursor, QKeySequence
 from PySide6.QtWidgets import QApplication, QPlainTextEdit, QTextEdit, QLineEdit, QFrame, QHBoxLayout, QVBoxLayout, QLabel
 from shiboken6 import isValid
@@ -257,11 +257,11 @@ class Editing(QObject):
             "Alt+}":lambda w:self.element(w, 1),
             "Alt+Shift+{":lambda w:self.element(w, -1),
             "Alt+Shift+}":lambda w:self.element(w, 1),
-            "Ctrl+W":lambda w:self.kill_region(w),
-            "Alt+W":lambda w:self.kill_region(w, copy=True),
+            "Ctrl+W":self.kill_region,
+            "Alt+W":self.copy_region,
             "Ctrl+Y":self.yank_text,
             "Alt+Y":self.yank_pop,
-            "Ctrl+D":lambda w:self.delete(w, 1),
+            "Ctrl+D":self.delete_forward,
             "Ctrl+H":lambda w:self.delete(w, -1),
             "Ctrl+O":self.open_line,
             "Ctrl+J":self.newline,
@@ -269,8 +269,8 @@ class Editing(QObject):
             "Alt+U":lambda w:self.case_word(w, "upper"),
             "Alt+L":lambda w:self.case_word(w, "lower"),
             "Alt+C":lambda w:self.case_word(w, "capitalize"),
-            "Ctrl+/":lambda w:w.undo(),
-            "Ctrl+_":lambda w:w.undo(),
+            "Ctrl+/":self.undo,
+            "Ctrl+_":self.undo,
             "Ctrl+Z":lambda w:self.app.execute("window-minimize"),
         }
         QApplication.instance().installEventFilter(self)
@@ -288,10 +288,116 @@ class Editing(QObject):
     def binding_key(self, event):
         return QKeySequence(event.keyCombination()).toString()
 
+    def undo(self, widget):
+        if not widget.isReadOnly():
+            widget.undo()
+
+    def redo(self, widget):
+        if not widget.isReadOnly():
+            widget.redo()
+
+    def copy_region(self, widget):
+        self.kill_region(widget, copy=True)
+
+    def delete_forward(self, widget):
+        self.delete(widget, 1)
+
+    def select_all(self, widget):
+        Text(widget).select(0, len(Text(widget).value))
+        self.marks[widget] = True
+        self.remember_mark(widget, 0)
+
+    def context_shortcut(self, widget, name):
+        """Describe a known active binding without registering extra shortcuts.
+
+        Config callbacks are arbitrary Python: do not execute or guess at them.
+        Named editing methods can safely be recognized after config remapping.
+        """
+        methods = {
+            "edit-undo": self.undo, "edit-redo": self.redo,
+            "edit-cut": self.kill_region, "edit-copy": self.copy_region,
+            "edit-paste": self.yank_text, "edit-delete": self.delete_forward,
+            "select-all": self.select_all,
+        }
+
+        def intercepted(key):
+            return (key in self.app.bindings or key == "Ctrl+X" or
+                    any(binding.startswith(key + ", ") for binding in self.app.bindings))
+
+        for key, callback in self.keymap.items():
+            if callback == methods[name] and not intercepted(key):
+                return key
+        if name == "select-all" and not intercepted("Ctrl+X, H") and "Ctrl+X" not in self.app.bindings:
+            return "Ctrl+X, H"
+        # These aliases are handled by Qt after Ninemacs's key dispatcher.
+        standard = {
+            "edit-undo": QKeySequence.StandardKey.Undo,
+            "edit-redo": QKeySequence.StandardKey.Redo,
+            "edit-cut": QKeySequence.StandardKey.Cut,
+            "edit-copy": QKeySequence.StandardKey.Copy,
+            "edit-paste": QKeySequence.StandardKey.Paste,
+            "edit-delete": QKeySequence.StandardKey.Delete,
+            "select-all": QKeySequence.StandardKey.SelectAll,
+        }
+        keys = [key.toString() for key in QKeySequence.keyBindings(standard[name])]
+        if name == "edit-redo" and "Ctrl+Shift+Z" in keys:
+            keys.insert(0, "Ctrl+Shift+Z")
+        return next((key for key in keys if key not in self.keymap and not intercepted(key)), "")
+
+    def context_menu(self, widget, position=None):
+        """Build an editor menu at a position in viewport coordinates."""
+        # Keep Qt's contextual actions (notably Copy Link Location in Read),
+        # availability checks, translations, and platform-specific icons.
+        if isinstance(widget, QLineEdit) or position is None:
+            menu = widget.createStandardContextMenu()
+        else:
+            if isinstance(widget, QTextEdit):
+                # QTextEdit expects document coordinates, unlike cursorRect /
+                # context-menu events. Preserve the clicked link after scrolling.
+                position = position + QPoint(widget.horizontalScrollBar().value(),
+                                             widget.verticalScrollBar().value())
+            menu = widget.createStandardContextMenu(position)
+        menu.setObjectName("textContextMenu")
+        callbacks = {
+            "edit-undo": self.undo, "edit-redo": self.redo,
+            "edit-cut": self.kill_region, "edit-copy": self.copy_region,
+            "edit-paste": self.yank_text, "edit-delete": self.delete_forward,
+            "select-all": self.select_all,
+        }
+        for action in menu.actions():
+            name = action.objectName()
+            if name not in callbacks:
+                continue
+            label = action.text().split("\t", 1)[0]
+            shortcut = self.context_shortcut(widget, name)
+            action.setText(label + ("\t" + shortcut if shortcut else ""))
+            action.triggered.disconnect()
+            action.triggered.connect(lambda checked=False, callback=callbacks[name]: callback(widget))
+            if name == "edit-paste" and not widget.isReadOnly() and self.kill_ring:
+                action.setEnabled(True)
+        return menu
+
     def eventFilter(self, widget, event):
         if hasattr(self.app, "buffers") and self.app.buffers.switcher.filter_event(widget, event):
             return True
         kind = event.type()
+        if kind == QEvent.Type.ContextMenu:
+            target = widget
+            # Abstract scroll areas receive context-menu events on the viewport.
+            parent = widget.parentWidget() if hasattr(widget, "parentWidget") else None
+            if isinstance(parent, (QPlainTextEdit, QTextEdit)) and widget is parent.viewport():
+                target = parent
+            if self.eligible(target) and target.contextMenuPolicy() == Qt.ContextMenuPolicy.DefaultContextMenu:
+                position = event.pos()
+                if target is widget and isinstance(target, (QPlainTextEdit, QTextEdit)):
+                    position = target.viewport().mapFrom(target, position)
+                menu = self.context_menu(target, position)
+                try:
+                    menu.exec(event.globalPos())
+                finally:
+                    menu.deleteLater()
+                event.accept()
+                return True
         if kind in (QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride, QEvent.Type.MouseButtonPress):
             if self.owns(widget) and self.app.structure_menu.filter_event(widget, event):
                 return True
@@ -374,9 +480,7 @@ class Editing(QObject):
                 else:
                     self.app.execute(command)
             elif eligible and prefix == "Ctrl+X" and key == "H":
-                Text(widget).select(0, len(Text(widget).value))
-                self.marks[widget] = True
-                self.remember_mark(widget, 0)
+                self.select_all(widget)
             else:
                 self.app.message("Undefined key: " + sequence)
             return True
