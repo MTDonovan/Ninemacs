@@ -23,7 +23,7 @@ jobs:
             requirements.txt
             requirements-build.txt
 
-      - name: Install Inno Setup 7
+      - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup --pre --force --yes --no-progress
 
