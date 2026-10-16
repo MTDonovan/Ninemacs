@@ -39,6 +39,7 @@ QListWidget::item { padding: 10px; }
 QListWidget::item:selected { background: @selection; color: @foreground; border-radius: 4px; }
 QStatusBar { border-top: 1px solid @border; color: @muted; padding: 4px; }
 QStatusBar::item { border: none; }
+QLabel#macroStatus { background: transparent; color: @accent; font-weight: bold; }
 QSplitter::handle { background: @border; width: 1px; }
 QMenuBar { background: @panel; padding: 4px; }
 QMenu { border: 1px solid @border; }

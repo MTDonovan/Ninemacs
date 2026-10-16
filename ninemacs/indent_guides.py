@@ -17,7 +17,8 @@ def indentation(text, width):
 
 def depths(widget):
     width = max(1, getattr(widget, "tab_width", 4))
-    key = (widget.document().revision(), width)
+    document = widget.document()
+    key = (document.revision(), document.blockCount(), document.characterCount(), width)
     cached = getattr(widget, "_indent_guide_cache", None)
     if cached is not None and cached[0] == key:
         return cached[1]

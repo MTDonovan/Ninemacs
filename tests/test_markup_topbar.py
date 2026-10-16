@@ -7,7 +7,7 @@ import unittest
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtWidgets import QApplication, QLabel, QStyleFactory
 
 from ninemacs.app import Ninemacs
 from ninemacs.config_dialog import ConfigDialog
@@ -163,6 +163,62 @@ class MarkupTopbarTests(unittest.TestCase):
         self.assertTrue(self.app.sidebar.isHidden())
         QTest.mouseClick(self.app.sidebar_button, Qt.MouseButton.LeftButton)
         self.assertTrue(self.app.sidebar.isVisible())
+
+    def assert_all_topbar_labels_fit(self):
+        bar, controls = self.app.menuBar(), self.app.top_controls
+        self.assertLessEqual(bar.width(), self.app.width())
+        self.assertGreaterEqual(controls.x(), bar.actionGeometry(bar.actions()[-1]).right())
+        self.assertLessEqual(controls.x() + controls.width(), bar.width())
+        for action in bar.actions():
+            rect = bar.actionGeometry(action)
+            self.assertTrue(bar.rect().contains(rect), action.text())
+            self.assertIs(bar.actionAt(rect.center()), action)
+        for button in [self.app.sidebar_button, *self.app.view_buttons.values(), self.app.save_button]:
+            if button.isVisible():
+                self.assertGreaterEqual(button.width(), button.sizeHint().width(), button.text())
+                self.assertGreaterEqual(button.height(), button.sizeHint().height(), button.text())
+
+    def test_wide_fonts_and_native_styles_keep_all_menus_and_controls_on_one_row(self):
+        self.app.open_config_buffer()
+        original_style = self.qt.style().objectName()
+        try:
+            for style in QStyleFactory.keys():
+                self.qt.setStyle(style)
+                for theme in ("paper", "monokai", "tron-legacy"):
+                    self.app.theme.load(theme)
+                    for size in (10, 16, 20):
+                        with self.subTest(style=style, theme=theme, size=size):
+                            self.app.appearance["interface"] = {"font": "DejaVu Sans Mono", "size": size}
+                            self.app.apply_theme()
+                            self.app.resize(900, 800)
+                            self.events()
+                            self.assert_all_topbar_labels_fit()
+        finally:
+            self.qt.setStyle(original_style)
+
+    def test_start_page_and_smaller_font_release_the_extra_width(self):
+        self.app.open_config_buffer()
+        self.app.appearance["interface"] = {"font": "DejaVu Sans Mono", "size": 20}
+        self.app.apply_theme()
+        self.app.resize(640, 800)
+        self.events()
+        self.assert_all_topbar_labels_fit()
+        wide_document = self.app.width()
+        self.app.show_start_page()
+        self.app.resize(640, 800)
+        self.events()
+        self.assert_all_topbar_labels_fit()
+        self.assertLess(self.app.width(), wide_document)
+        self.app.show_document_view()
+        self.events()
+        self.assert_all_topbar_labels_fit()
+        self.assertGreaterEqual(self.app.width(), wide_document)
+        self.app.appearance["interface"]["size"] = 10
+        self.app.apply_theme()
+        self.app.resize(640, 800)
+        self.events()
+        self.assert_all_topbar_labels_fit()
+        self.assertLess(self.app.width(), wide_document)
 
 
 if __name__ == "__main__":

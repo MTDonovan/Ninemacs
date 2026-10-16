@@ -56,7 +56,8 @@ class Buffers:
         self.recent.append(self.current)
         self.add_tab(self.current)
         app.tab_bar.currentChanged.connect(self.select_index)
-        app.tab_bar.tabCloseRequested.connect(lambda index: self.close(self.items[index]))
+        app.tab_bar.tabCloseRequested.connect(self.close_index)
+        app.tab_bar.tabMoved.connect(self.move_tab)
         self.switcher = BufferSwitcher(self)
         self.kill_prompt = None
 
@@ -76,13 +77,14 @@ class Buffers:
     def add_tab(self, buffer):
         bar = self.app.tab_bar
         index = bar.addTab(buffer.title)
+        bar.setTabData(index, buffer)
         close = QToolButton(bar)
         close.setObjectName("tabClose")
         close.setText("×")
         close.setAutoRaise(True)
         close.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         close.setFixedSize(26, 22)
-        close.clicked.connect(lambda: bar.tabCloseRequested.emit(self.items.index(buffer)))
+        close.clicked.connect(lambda: bar.tabCloseRequested.emit(self.tab_index(buffer)))
         bar.setTabButton(index, QTabBar.ButtonPosition.RightSide, close)
 
     def store(self):
@@ -113,7 +115,10 @@ class Buffers:
 
     def update_labels(self):
         self.current.state["document"] = self.app.document
-        for index, buffer in enumerate(self.items):
+        for index in range(self.app.tab_bar.count()):
+            buffer = self.app.tab_bar.tabData(index)
+            if buffer is None:
+                continue
             self.app.tab_bar.setTabText(index, buffer.title.replace("&", "&&"))
             self.app.tab_bar.setTabToolTip(index, buffer.location)
             close = self.app.tab_bar.tabButton(index, QTabBar.ButtonPosition.RightSide)
@@ -121,8 +126,27 @@ class Buffers:
             close.setAccessibleName(close.toolTip())
 
     def select_index(self, index):
-        if 0 <= index < len(self.items):
-            self.activate(self.items[index])
+        if 0 <= index < self.app.tab_bar.count():
+            buffer = self.app.tab_bar.tabData(index)
+            if buffer in self.items:
+                self.activate(buffer)
+
+    def close_index(self, index):
+        if 0 <= index < self.app.tab_bar.count():
+            buffer = self.app.tab_bar.tabData(index)
+            if buffer in self.items:
+                self.close(buffer)
+
+    def tab_index(self, buffer):
+        return next((index for index in range(self.app.tab_bar.count())
+                     if self.app.tab_bar.tabData(index) is buffer), -1)
+
+    def move_tab(self, source, destination):
+        # QTabBar has already moved its buttons/data. Current-index signals
+        # can run during a move, so identity, not an old index, is canonical.
+        self.items[:] = [self.app.tab_bar.tabData(index)
+                         for index in range(self.app.tab_bar.count())]
+        self.update_labels()
 
     def prepare_switch(self):
         app = self.app
@@ -184,7 +208,7 @@ class Buffers:
             self.recent.remove(buffer)
         self.recent.insert(0, buffer)
         app.tab_bar.blockSignals(True)
-        app.tab_bar.setCurrentIndex(self.items.index(buffer))
+        app.tab_bar.setCurrentIndex(self.tab_index(buffer))
         app.tab_bar.blockSignals(False)
         self.update_labels()
 

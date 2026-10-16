@@ -185,6 +185,9 @@ class Isearch:
         if self.finished:
             return
         self.finished = True
+        macros = getattr(self.editing.app, "macros", None)
+        if macros and macros.playing and not cancel and self.query.text() and self.match is None:
+            macros.cancel("Keyboard macro stopped: search failed")
         if self.query.text():
             self.editing.last_search = self.query.text()
         if isValid(self.widget):
@@ -286,7 +289,16 @@ class Editing(QObject):
         return isinstance(widget, (QPlainTextEdit, QTextEdit, QLineEdit)) and self.owns(widget)
 
     def binding_key(self, event):
-        return QKeySequence(event.keyCombination()).toString()
+        key = QKeySequence(event.keyCombination()).toString()
+        # Shifted punctuation can arrive as Shift+( or Shift+9, depending on
+        # the keyboard layout. Explicit raw bindings still take precedence.
+        if (self.prefix and event.text() in ("(", ")") and
+                not event.modifiers() & (Qt.KeyboardModifier.ControlModifier |
+                                        Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.MetaModifier) and
+                self.prefix + ", " + key not in self.app.bindings and
+                self.prefix + ", " + event.text() in self.app.bindings):
+            return event.text()
+        return key
 
     def undo(self, widget):
         if not widget.isReadOnly():
@@ -378,6 +390,9 @@ class Editing(QObject):
         return menu
 
     def eventFilter(self, widget, event):
+        macros = getattr(self.app, "macros", None)
+        if macros and macros.filter_event(widget, event):
+            return True
         if hasattr(self.app, "buffers") and self.app.buffers.switcher.filter_event(widget, event):
             return True
         kind = event.type()

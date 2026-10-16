@@ -1514,3 +1514,38 @@ Org documentation, examples, themes, launchers, and screenshots stay trackable.
 
 New keyboard reference:
 [[https://orgmode.org/guide/Structure-Editing.html][Org structure editing]].
+
+* Keyboard macros and draggable tabs
+
+Record keyboard actions with =F3=, finish with =F4=, then press =F4= again to
+replay the last macro at the current cursor. The traditional Emacs bindings
+work too:
+
+| Key     | Action                                    |
+|---------+-------------------------------------------|
+| C-x (   | Start recording                           |
+| C-x )   | Finish recording                          |
+| C-x e   | Finish recording if needed, then play      |
+| e       | Repeat immediately after C-x e or repeat e |
+| C-g     | Cancel recording or interrupt playback    |
+
+The footer shows =REC= while recording and =MACRO= during playback. The Macros
+menu and command palette provide recording, playback and cancellation commands.
+While recording, =F3= inserts a counter starting at zero; replay continues the
+counter. An empty or canceled recording retains the previous macro.
+
+Macros use the normal key bindings and focused editor, including dialog fields,
+Org commands, searches and command-palette actions. Playback edits are normally
+one undo step per multiline document. Clipboard operations use the current
+clipboard. A failed search or command stops playback. Input from the keyboard
+also interrupts playback. Record only keyboard actions: mouse clicks and menu
+selections are not recorded. The last macro is kept for the current session;
+macro rings, saved/named macros and numeric-prefix repeat counts are not provided.
+
+The command names are =kmacro-start-macro=, =kmacro-end-macro=,
+=call-last-kbd-macro= and =kmacro-cancel=. Existing =app.bind(...)= configuration
+can change their keys.
+
+Drag a tab left or right to reorder it. Its buffer, unsaved edits, selection,
+folds and close button stay together. Ctrl-Tab continues to switch in recent-use
+order, independently of the visual tab order.

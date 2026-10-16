@@ -35,6 +35,7 @@ from .config_dialog import ConfigDialog
 from .reading import NumberedBrowser, ScrollSync
 from .find_file import FindFile
 from .structure_templates import StructureTemplates
+from .macros import KeyboardMacros
 
 
 class Palette(QDialog):
@@ -43,6 +44,7 @@ class Palette(QDialog):
         self.app = app
         self.origin_widget = QApplication.focusWidget()
         self.setWindowTitle("Command palette")
+        self.setProperty("ninemacsCommandPalette", True)
         self.resize(600, 420)
         layout = QVBoxLayout(self)
         self.query = QLineEdit(placeholderText="What would you like to do?")
@@ -88,6 +90,9 @@ class Palette(QDialog):
                 # Editing commands still target the field that opened it.
                 editing.command_widget = self.origin_widget if self.origin_widget is not None and isValid(self.origin_widget) else None
                 try:
+                    if editing.command_widget is not None and editing.command_widget.isVisible():
+                        editing.command_widget.window().activateWindow()
+                        editing.command_widget.setFocus()
                     self.app.execute(name)
                 finally:
                     editing.command_widget = previous
@@ -227,6 +232,7 @@ class Ninemacs(QMainWindow):
         self.build_ui()
         self.scroll_sync = ScrollSync(self)
         self.editing = Editing(self)
+        self.macros = KeyboardMacros(self)
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.setInterval(100)
@@ -381,6 +387,7 @@ class Ninemacs(QMainWindow):
 
     def execute(self, name):
         try:
+            self.macros.command(name)
             builtin = getattr(self, "base_commands", {}).get(name)
             if (self.directory_browser() and builtin is self.commands.items.get(name) and builtin is not None
                     and (name.startswith("org-") or name in ("view-source", "view-read", "view-split"))):
@@ -388,6 +395,8 @@ class Ninemacs(QMainWindow):
                 return
             self.commands.execute(name)
         except Exception:
+            if self.macros.playing:
+                self.macros.cancel("Keyboard macro stopped: command failed")
             self.error("Command failed", traceback.format_exc())
 
     def message(self, text):
@@ -466,6 +475,7 @@ class Ninemacs(QMainWindow):
         self.tab_bar = QTabBar()
         self.tab_bar.setObjectName("fileTabs")
         self.tab_bar.setExpanding(False)
+        self.tab_bar.setMovable(True)
         # Buffers supplies plain close buttons instead of native boxed icons.
         self.tab_bar.setTabsClosable(False)
         self.tab_bar.setUsesScrollButtons(True)
@@ -510,11 +520,17 @@ class Ninemacs(QMainWindow):
         outer.addWidget(main, 1)
         self.setCentralWidget(center)
         self.cursor_status = QLabel()
+        self.macro_status = QLabel()
+        self.macro_status.setObjectName("macroStatus")
+        self.macro_status.setAccessibleName("Keyboard macro status")
+        self.macro_status.hide()
         self.statusBar().setSizeGripEnabled(False)
+        self.statusBar().addPermanentWidget(self.macro_status)
         self.statusBar().addPermanentWidget(self.cursor_status)
         for title, entries in (
             ("File", [("New", "file-new"), ("Find file…", "file-open"), ("Dired…", "dired"), ("Browse…", "file-open-dialog"), ("Save", "file-save"), ("Save as…", "file-save-as"), ("Close tab", "buffer-close")]),
             ("View", [("Toggle sidebar", "view-toggle-sidebar"), ("Toggle line numbers", "view-toggle-line-numbers"), ("Toggle indentation guides", "view-toggle-indent-guides"), ("Write", "view-source"), ("Split", "view-split"), ("Read", "view-read")]),
+            ("Macros", [("Start recording", "kmacro-start-macro"), ("Finish recording", "kmacro-end-macro"), ("Play last macro", "call-last-kbd-macro"), ("Cancel macro", "kmacro-cancel")]),
             ("Org", [("Insert structure template…", "org-insert-structure-template"), ("Fill paragraph", "org-fill-paragraph"), ("Insert heading or list item", "org-meta-return"), ("Insert TODO heading or checkbox", "org-insert-todo-heading"), ("Next heading", "org-next-heading"), ("Previous heading", "org-previous-heading"), ("Cycle TODO", "org-todo"), ("Toggle checkbox", "org-check"), ("Fold subtree", "org-fold"), ("Expand all", "org-unfold-all")]),
             ("Help", [("About " + APP_NAME, "about")]),
             ("Customize", [("Command palette", "command-palette"), ("Live Python", "python-console"), ("Font && sizes", "appearance-fonts"), ("Edit Python configuration", "config-edit"), ("Edit widget QSS", "qss-edit"), ("Edit Org theme values", "theme-edit"), ("Reload configuration", "config-reload"), ("Switch theme", "theme-toggle")]),
@@ -527,6 +543,13 @@ class Ninemacs(QMainWindow):
 
     def install_builtins(self):
         entries = [
+            ("kmacro-start-macro", "Start keyboard macro recording", lambda a: a.macros.start()),
+            ("kmacro-start-macro-or-insert-counter", "Start macro / insert macro counter", lambda a: a.macros.start_or_counter()),
+            ("kmacro-end-macro", "Finish keyboard macro recording", lambda a: a.macros.end()),
+            ("kmacro-end-or-call-macro", "Finish recording / play keyboard macro", lambda a: a.macros.end_or_call()),
+            ("kmacro-end-and-call-macro", "Finish and play keyboard macro", lambda a: a.macros.end_and_call()),
+            ("call-last-kbd-macro", "Play last keyboard macro", lambda a: a.macros.play()),
+            ("kmacro-cancel", "Cancel keyboard macro", lambda a: a.macros.cancel()),
             ("about", "About " + APP_NAME, lambda a: a.about()),
             ("context-close", "Close dialog or application", lambda a: a.close_context()),
             ("exchange-point-and-mark", "Exchange point and mark", lambda a: a.editing.exchange_point_and_mark()),
@@ -582,6 +605,9 @@ class Ninemacs(QMainWindow):
             self.commands.register("dired-" + action.replace("_", "-"),
                                    lambda a, action=action: a.directory_action(action), title="Dired: " + title)
         for key, name in {
+            "F3":"kmacro-start-macro-or-insert-counter", "F4":"kmacro-end-or-call-macro",
+            "Ctrl+X, (":"kmacro-start-macro", "Ctrl+X, )":"kmacro-end-macro",
+            "Ctrl+X, E":"kmacro-end-and-call-macro",
             "Ctrl+X, N":"file-new", "Ctrl+X, Ctrl+F":"file-open", "Ctrl+X, Ctrl+S":"file-save", "Ctrl+X, Ctrl+W":"file-save-as",
             "Ctrl+C, Ctrl+C":"org-check", "Ctrl+X, Ctrl+C":"context-close",
             "Ctrl+C, Ctrl+,":"org-insert-structure-template",
@@ -817,6 +843,11 @@ class Ninemacs(QMainWindow):
         # the start page hides/shows buttons or a new font changes their sizes.
         self.top_controls.layout().activate()
         self.menuBar().setCornerWidget(self.top_controls, Qt.Corner.TopRightCorner)
+        self.menuBar().updateGeometry()
+        # QMainWindow permits a smaller width than the menu's full size hint.
+        # Keep every menu and corner button on this row, using current native
+        # font/style metrics rather than a platform-specific fixed width.
+        self.setMinimumWidth(self.menuBar().sizeHint().width())
 
     def show_start_page(self):
         self.start_page_active = True
@@ -890,6 +921,7 @@ class Ninemacs(QMainWindow):
         return True
 
     def closeEvent(self, event):
+        self.macros.cancel(message=None)
         event.accept() if self.buffers.confirm_all() else event.ignore()
 
     def open_dialog(self):
@@ -1368,6 +1400,10 @@ class Ninemacs(QMainWindow):
             self.scroll_sync.schedule()
 
     def update_status(self):
+        if hasattr(self, "macros"):
+            status = self.macros.status()
+            self.macro_status.setText(status)
+            self.macro_status.setVisible(bool(status))
         if hasattr(self, "buffers"):
             self.buffers.update_labels()
         if self.start_page_active:

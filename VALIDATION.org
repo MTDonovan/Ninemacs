@@ -1325,3 +1325,103 @@ refresh, selected/nonempty/protected text, focus, buffer switching and custom
 bindings. A fresh Linux PyInstaller build passed real Tab-event cycles on a
 new Unicode list item, resetting at origin/undo and a checkbox-counter/undo
 round trip. Native Windows UI/installer and Flatpak packaging were not run.
+
+* Keyboard macros and draggable tabs · 0.10.44
+
+Added GNU Emacs recording/playback bindings F3/F4, C-x (, C-x ), C-x e,
+immediate repeat e and C-g cancellation. F3 during recording inserts a counter.
+Recording and playback indicators appear in the footer; commands are available
+from the new Macros menu and command palette. Macros are session-local and
+record keyboard input, including committed Unicode text, rather than mouse
+operations. Numeric repeat prefixes, named/saved macros and a macro ring are
+outside this release's scope.
+
+Replay goes through normal input dispatch and current bindings. It tracks
+modal/popup focus, supports dialog fields, command palette, Find File and MRU
+buffer switching, and stops on failed searches or command errors. Playback
+normally groups edits into one undo step per visited multiline document.
+Cancellation retains partial edits for undo and preserves the previous macro
+when an unfinished definition is discarded. Live typing interrupts playback.
+
+QTabBar now allows dragging. Tabs store their Buffer identity, and selection,
+labels and close requests resolve that identity rather than stale positions.
+Visual moves update the ordered buffer list while leaving MRU order unchanged.
+Tests cover actual mouse dragging, active/inactive moves, edits/selection/folds/
+undo, repeated moves then close, canceled unsaved prompts, final-tab replacement,
+and mixed Org/Python/Dired buffers.
+
+Macro playback exposed an indentation-guide cache issue while a QTextCursor
+edit block remained open: revision alone could stay unchanged as lines were
+added. The cache now also checks block/character counts, and macro dispatch
+invalidates the target cache before each input. A regression exercises painting
+and guide depths during an open edit block and one-step undo afterward.
+
+Full regression discovery ran 429 checks in 374.793 seconds: 418 passed,
+11 skipped (PowerShell/native Windows requirements), with no failures or
+errors. The 17 new regression checks are included. Tests ran on Linux with
+Qt 6.10.2 offscreen. A fresh Linux PyInstaller bundle verified version 0.10.44,
+real key-event recording/replay of Org checkbox commands, the recording
+indicator, one-step undo, tab moves and closing the correct moved buffer.
+The recording indicator was visually checked in the packaged application.
+Native Windows UI/installer and Flatpak packaging were not run.
+
+* Menu-row width with Windows font metrics · 0.10.45
+
+The additional Macros menu could overlap the corner document controls at
+narrow window widths or larger interface font sizes. Qt's full menu-bar
+sizeHint includes all menus and the corner controls, but QMainWindow allowed
+the window to be resized below that width. Reproduced at 900 pixels with a
+20-point interface font under both Qt Windows and Fusion styles. For example,
+the Windows-style controls began at x=374 while the last menu ended at x=535.
+
+refresh_document_controls now updates the menu's layout geometry and derives
+the window minimum width from the full menu-bar size hint. This reserves the
+single row using actual font/style metrics. The minimum is recalculated after
+font/theme changes and start-page/document transitions, so hiding controls or
+reducing the font releases the extra width again. No fixed platform width or
+menu removal was needed; the original overlap assertions remain enabled.
+
+All 11 markup/top-bar checks passed in 24.539 seconds, including both tests
+reported from Windows and two new regressions. New coverage checks all menu
+and button bounds across Windows/Fusion styles, Paper/Monokai/Tron themes,
+10/16/20-point fonts, and start-page/document/smaller-font width transitions.
+An additional 61 layout/completion, start-page, Tron theme, buffers, macros and
+tab-dragging checks passed in 37.299 seconds. The complete suite was not rerun
+for this focused layout fix; it now contains 431 checks.
+
+A fresh Linux PyInstaller bundle verified version 0.10.45 and the same layout
+under Qt's Windows style: a 20-point document row needed 1128 pixels, and the
+window correctly expanded to fit it; returning to a 10-point interface allowed
+900 pixels again. Start-page transitions and every visible button's size hint
+were checked. The wide-font packaged UI was visually inspected. Native Windows
+execution/installer and Flatpak packaging were not available for this check.
+
+* Palette focus handoff and Windows macro-test readiness · 0.10.46
+
+The Windows failure occurred when the macro test tried to send F3 after
+palette replay: QApplication.focusWidget() was temporarily None. The test had
+assumed that finishing playback meant native window activation had completed.
+It now waits up to two seconds for an actual focused field before injecting
+an implicit-target key. It retains the no-focus assertion and does not choose
+a fallback editor when focus is missing.
+
+Palette command execution now explicitly reactivates its valid, visible origin
+window and requests focus on the original field before invoking the command.
+Logical command targeting through editing.command_widget is preserved. The
+focus handoff no longer depends on a macro still being recording/playing when
+the palette's queued command runs. Commands that open a different view/dialog
+can subsequently choose their own focus; no delayed focus-stealing callback
+was added.
+
+Added regressions for a delayed focus arrival before recording and a simulated
+native focus gap between accepting the palette and executing its command.
+The latter fails on 0.10.45 (the origin window's focused field is None) and
+passes after the fix. All 14 macro checks passed in 2.291 seconds on Linux.
+
+Full regression discovery ran 433 checks in 359.122 seconds:
+422 passed, 11 skipped (PowerShell/native Windows
+requirements), with no failures or errors, on Linux with Qt 6.10.2 offscreen.
+A fresh Linux PyInstaller bundle verified version 0.10.46, real key-event macro
+recording and playback through the modal command palette, then a subsequent
+recording/playback using actual restored editor focus (final text @@zz).
+Native Windows execution/installer and Flatpak packaging were not run.

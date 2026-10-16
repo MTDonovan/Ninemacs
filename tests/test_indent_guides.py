@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication, QPlainTextEdit
 from ninemacs.app import Ninemacs
 from ninemacs.config_dialog import ConfigDialog
 from ninemacs.editing import Text
-from ninemacs.indent_guides import guide_lines
+from ninemacs.indent_guides import guide_lines, depths
 
 
 class IndentGuideTests(unittest.TestCase):
@@ -146,6 +146,26 @@ class IndentGuideTests(unittest.TestCase):
         editor.setPlainText("top\n\nend\n")
         self.events()
         self.assertEqual(guide_lines(editor), [])
+
+    def test_guides_refresh_while_a_multiline_edit_block_is_open(self):
+        editor = self.python("top\n    one")
+        self.assertEqual(depths(editor), [0, 4])
+        cursor = editor.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        cursor.beginEditBlock()
+        try:
+            for suffix, expected in (("\n        two", [0, 4, 8]),
+                                     ("\n    three", [0, 4, 8, 4])):
+                cursor.insertText(suffix)
+                self.events()
+                self.assertEqual(depths(editor), expected)
+                self.assertEqual(len(guide_lines(editor)), sum(expected) // 4)
+                self.assertFalse(editor.viewport().grab().isNull())
+        finally:
+            cursor.endEditBlock()
+        editor.undo()
+        self.assertEqual(editor.toPlainText(), "top\n    one")
+        self.assertEqual(depths(editor), [0, 4])
 
     def test_wrapping_folding_and_scrolling_keep_guides_off_body_text(self):
         editor = self.python("    " + "long body text " * 80 + "\n        nested\n" + "    next\n" * 100)
