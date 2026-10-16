@@ -36,16 +36,19 @@ if (-not $IsWindows) {
 function Get-InnoCompilerInfo {
     param([Parameter(Mandatory)][string]$Executable)
     $output = (& $Executable --version 2>&1 | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0) {
-        throw "Unable to query Inno Setup 7 at '$Executable' (exit $LASTEXITCODE): $output"
-    }
     $match = [regex]::Match($output, '(?<![\d.])(\d+\.\d+\.\d+)(?![\d.])')
-    if (-not $match.Success) {
-        throw "Unrecognized compiler version from '$Executable': $output"
+    if ($match.Success) {
+        $version = [version]$match.Groups[1].Value
+    } else {
+        # Inno Setup 6 rejects --version but prints "Inno Setup 6 Command-Line Compiler".
+        $match = [regex]::Match($output, 'Inno Setup (\d+) Command-Line Compiler')
+        if (-not $match.Success) {
+            throw "Unrecognized compiler version from '$Executable' (exit $LASTEXITCODE): $output"
+        }
+        $version = [version]"$($match.Groups[1].Value).0.0"
     }
-    $version = [version]$match.Groups[1].Value
-    if ($version.Major -lt 7) {
-        throw "Inno Setup $version found at '$Executable'; version 7 or newer is required."
+    if ($version.Major -lt 6) {
+        throw "Inno Setup $version found at '$Executable'; version 6 or newer is required."
     }
     return [pscustomobject]@{ Path = $Executable; Version = $version }
 }
@@ -80,7 +83,7 @@ function Find-InnoCompiler {
         catch { $failures += $_.Exception.Message }
     }
     $detail = if ($failures.Count) { "`n" + ($failures -join "`n") } else { '' }
-    throw "Inno Setup 7 was not found. Pass -InnoCompiler to select ISCC.exe, or use -SkipInstaller for a portable-only build.$detail"
+    throw "Inno Setup 6 or newer was not found. Pass -InnoCompiler to select ISCC.exe, or use -SkipInstaller for a portable-only build.$detail"
 }
 
 Push-Location -LiteralPath $PSScriptRoot
