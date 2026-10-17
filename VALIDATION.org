@@ -1425,3 +1425,139 @@ A fresh Linux PyInstaller bundle verified version 0.10.46, real key-event macro
 recording and playback through the modal command palette, then a subsequent
 recording/playback using actual restored editor focus (final text @@zz).
 Native Windows execution/installer and Flatpak packaging were not run.
+
+* Reliable macro event recording, ordered replay and cancellation · 0.10.47
+
+Reproduced three concrete macro defects independently of machine speed:
+- Reusing one QKeyEvent for three deliveries typed xxx but recorded only x.
+  The recorder retained the last borrowed Qt event wrapper and suppressed a
+  later delivery with the same Python identity. That guard has been removed.
+- Keys delivered to a text editor during a temporary global-focus gap were
+  typed normally but omitted from the recording. Text-field event delivery is
+  now authoritative; non-text parent propagation remains excluded.
+- A callback that processes GUI events could run subsequent macro keys before
+  its own edit finished (yA instead of Ay), or even finish playback before the
+  callback returned. Nested dispatch now waits unless feeding a newly opened
+  modal/popup loop. Slow commands inside modal fields remain ordered too.
+
+Replay tracks native event addresses only for the lifetime of an owned event's
+synchronous delivery. It no longer depends on borrowed-wrapper Python identity
+for recognizing synthetic input. Cancellation consumes stale synthetic input
+that reaches dispatch afterward, and keeps undo groups open until an in-flight
+callback unwinds, so its partial edit stays in the macro's undo step.
+
+Added seven deterministic regressions covering reused events, global-focus
+lag, slow callback ordering, failed callbacks, modal input, cancellation before
+native delivery and cancellation within a running callback. The five recording/
+ordering regressions all fail against 0.10.46 and pass with this fix.
+The existing partial-playback cancellation test now cancels after observing the
+first actual edit instead of assuming a fixed five-millisecond timer implies
+that an edit has happened. It asserts a nonempty partial edit and its undo.
+
+All 21 macro checks passed with a stress harness inserting five-millisecond
+nested event-loop waits into native event delivery on Python 3.12.14 (14.522s)
+and Python 3.14.8 (15.313s), using Qt 6.10.2 offscreen. Original content, repeat,
+Find File, dialog fields, MRU, callback-error, cancellation and undo assertions
+remain in place. The complete regression suite was also run on Python 3.14.8
+in four independent process groups, covering every test module exactly once.
+The two longer groups explicitly processed Qt DeferredDelete events between
+cases to dispose of closed test windows; test assertions were unchanged:
+- Group 1: 108 checks, 0 skipped, 370.025 seconds.
+- Group 2: 89 checks, 7 skipped, 32.289 seconds.
+- Group 3: 115 checks, 4 skipped, 315.236 seconds.
+- Group 4: 128 checks, 0 skipped, 52.554 seconds.
+
+Total: 440 checks; 429 passed and 11 skipped for unavailable
+PowerShell/native Windows requirements. No failures or errors occurred.
+
+A fresh Linux PyInstaller bundle built with Python 3.14.8 verified version
+0.10.47, repeated delivery of one native key event, slow callback ordering,
+one-step undo, stopping before later keys after a callback error, and recording/
+replay through the modal command palette. The probe uses Qt key events and a
+real nested QEventLoop, without bundling QtTest. Native Windows execution,
+Windows installer and Flatpak packaging were not run.
+
+* Macro completion and failure diagnostics · 0.10.48
+
+The user's seven recurring Linux macro failures have not been reproduced in
+isolated tests here. This is an investigation update, not a claim that their
+Linux build is fixed. The replay algorithm and build test gates are retained.
+
+KeyboardMacros now exposes outcome, stop_reason and diagnostic(). A bounded
+24-entry replay trace records key-event names, text lengths/counts and receiver
+identities, without document text or committed IME contents. Diagnostics include
+Python/Qt/Ninemacs versions, the loaded module path, Qt platform/application
+state, focused field type and playback position. Cancellation messages identify
+application deactivation, live keys or input-method input; existing command,
+search and missing-focus cancellation reasons are preserved.
+
+Macro test failures include these details even for content/focus assertions.
+The playback wait helper also verifies completed versus canceled state: merely
+observing playing=False no longer counts as successful execution. Only tests
+that intentionally cancel or fail a search expect canceled. All existing text,
+undo, error and focus assertions and the original wait loop remain in place.
+
+All 23 macro checks (including two diagnostic regressions) passed locally on
+Linux with Python 3.14.8 and Qt 6.10.2 offscreen in 13.349 seconds. The same
+23 checks also passed on Python 3.12.14 in 8.765 seconds before the final trace
+metadata expansion. Two diagnostic regressions verify interruption reporting,
+refusal to treat cancellation as success, reset on subsequent successful
+playback, and application-deactivation reporting.
+
+A separate negative probe injected cancellation into the original F3/F4 test.
+It verified that the expected test failure contains the injected reason,
+replay position 3/4, loaded source path, Qt version and platform. This injection
+validates diagnostics; it does not reproduce the user's unexplained failure.
+The original 21 tests also passed on the unmodified 0.10.47 source using Qt's
+offscreen and minimal platforms, and with 100-ms delayed native delivery.
+
+For the next report, run from the extracted project folder:
+#+begin_src sh
+.build-venv/bin/python -m unittest discover -s tests -p test_macros.py -v
+#+end_src
+The updated suite discovers 442 checks. No full-suite pass is claimed for this
+diagnostic update. Native Windows, an Ubuntu desktop session and Flatpak
+packaging were not available for validation.
+
+The original 0.10.47 source was also checked in ordinary serial discovery,
+without DeferredDelete cleanup or dividing modules into process groups.
+All 21 macro tests passed after the preceding modules in the shared Qt session
+(248 test cases through the end of test_macros, no failures observed). The
+run was then interrupted; the remaining modules were not validated by that
+run. Thus the reported seven failures remain unexplained in this environment.
+
+* Bullet-aligned Org list filling · 0.10.49
+
+M-q (org-fill-paragraph) now indents continuation lines using the item's
+bullet and following whitespace. Checkboxes, counter overrides and description
+tags remain on the first line without widening the continuation prefix.
+Top-level dash items wrap with two leading spaces; two-space nested dash
+items wrap with four. Ordered/alphabetic bullets and tabs use their actual
+display width. The existing fill-column setting still controls line lengths.
+
+A shared filled_item helper is used by both parsed-list filling and recovery
+of incomplete items omitted by the grammar. Existing paragraph boundaries,
+selection/caret remapping, checkbox statistics and one-step undo are retained.
+README.org documents the new alignment; its CRLF line endings are preserved.
+The 0.10.48 macro diagnostics are unchanged.
+
+Four new keyboard-level regression tests reproduced the old indentation bug
+before the change. Coverage includes exact checkbox/description output,
+repeated filling, Unicode caret positions, multi-digit/alphabetic bullets,
+counters, tabs, plain and description items, selected nested checkbox lists,
+reversed selections, intact neighboring paragraphs, fallback item recovery
+and single-step undo. An existing description-list check now explicitly
+asserts two-space continuation alignment.
+
+On Linux with Python 3.12.14, PySide6/Qt 6.10.2 and Qt offscreen, all 85 checks
+in test_org_workflow, test_lists_urls_tabs, test_editor_navigation and
+test_org_comments passed in 101.199 seconds. No tests were skipped. These
+include source-block protection, prose/comment filling, hard breaks, links,
+checkbox counts, indentation, dialog filling, rendering and navigation.
+The complete suite contains 446 checks; it was not rerun for this focused fix.
+
+A fresh Linux PyInstaller bundle verified version 0.10.49 and actual Alt+Q
+key-event filling of a nested checkbox/description list, Unicode text,
+reversed region preservation, repeated-fill stability and a single undo
+restoring the original source. Windows execution, Windows installer and
+Flatpak packaging were not run for this change.

@@ -138,7 +138,94 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(after.startswith('- [ ] Note :: '))
         self.assertTrue(after.endswith('  - Nested item remains as-is.\n- Neighbor item.\n'))
         self.assertEqual(after.split(),s.split())
+        paragraph = after.split('  - Nested item')[0].splitlines()
+        self.assertTrue(all(line.startswith('  ') and not line.startswith('   ')
+                            for line in paragraph[1:]), paragraph)
         w.undo();self.assertEqual(w.toPlainText(),s)
+
+    def test_fill_checkbox_and_description_continuations_follow_bullet(self):
+        body = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda'
+        for prefix, expected in (
+            ('- [ ] ', '- [ ] alpha beta gamma delta\n  epsilon zeta eta theta iota\n  kappa lambda'),
+            ('- [ ] tag :: ', '- [ ] tag :: alpha beta gamma\n  delta epsilon zeta eta theta\n  iota kappa lambda'),
+        ):
+            with self.subTest(prefix=prefix):
+                original = prefix + body
+                w = self.source(original, original.index('gamma') + 2)
+                w.fill_column = 32
+                self.key(Qt.Key.Key_Q)
+                self.assertEqual(w.toPlainText(), expected)
+                point = Text(w).position
+                self.assertEqual(w.toPlainText()[point-2:point+3], 'gamma')
+                self.key(Qt.Key.Key_Q)
+                self.assertEqual(w.toPlainText(), expected)
+                w.undo(); self.assertEqual(w.toPlainText(), original)
+
+    def test_fill_bullet_widths_spacing_counters_and_unicode(self):
+        body = 'Café 🐈 alpha beta gamma delta epsilon zeta eta theta iota kappa lambda'
+        for prefix, indentation in (
+            ('- [ ] [0/0] ', 2), ('  + [X] ', 4), ('  * [-] tag :: ', 4),
+            ('12. [ ] tag :: ', 4), ('  12) [ ] ', 6), ('A) [ ] ', 3),
+            ('- [@7] [ ] ', 2), ('\t- [ ] ', 10), ('-\t[ ] tag :: ', 8),
+            ('- tag :: ', 2), ('  + tag :: ', 4), ('  * ', 4), ('10) ', 4),
+        ):
+            with self.subTest(prefix=prefix):
+                original = prefix + body
+                w = self.source(original, len(original)); w.fill_column = 40
+                self.key(Qt.Key.Key_Q)
+                after = w.toPlainText()
+                self.assertTrue(after.startswith(prefix), after)
+                self.assertEqual(after.split(), original.split())
+                self.assertGreater(len(after.splitlines()), 1)
+                for line in after.splitlines()[1:]:
+                    self.assertEqual(len(line) - len(line.lstrip(' ')), indentation, after)
+                self.key(Qt.Key.Key_Q); self.assertEqual(w.toPlainText(), after)
+                w.undo(); self.assertEqual(w.toPlainText(), original)
+
+    def test_fill_selected_nested_checkbox_lists_preserves_tree_region_and_undo(self):
+        body = 'The line could have been formed as a Ship of Theseus. First, there were reasons to enter the line, then the reasons changed.'
+        original = '- [ ] [0/2] ' + body + '\n  - [ ] ' + body + '\n  - [ ] tag :: ' + body + '\n\nOutside the selected list.\n'
+        boundary = original.index('\n\n')
+        w = self.source(original); w.fill_column = 48
+        Text(w).select(boundary, 0)
+        self.key(Qt.Key.Key_Q)
+        after = w.toPlainText()
+        self.assertTrue(after.endswith('\n\nOutside the selected list.\n'))
+        self.assertEqual(after.split(), original.split())
+        self.assertEqual(after.count('- [ ]'), 3)
+        self.assertIn('[0/2]', after)
+        indentation = 2
+        for line in after.split('\n\n')[0].splitlines()[1:]:
+            if line.startswith('  - '):
+                indentation = 4
+            else:
+                self.assertEqual(len(line) - len(line.lstrip(' ')), indentation, line)
+        source = Text(w)
+        self.assertEqual((source.anchor, source.position), (after.index('\n\n'), 0))
+        self.key(Qt.Key.Key_Q); self.assertEqual(w.toPlainText(), after)
+        w.undo(); self.assertEqual(w.toPlainText(), original)
+
+    def test_fill_recovered_list_item_uses_same_bullet_alignment(self):
+        original = '- Parent\n  - [ ] tag :: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda'
+        w = self.source(original, len(original)); w.fill_column = 34
+        parse = self.app.parser.parse
+        omitted = []
+        def omit_incomplete_item(text):
+            root = parse(text)
+            omitted.extend(e for e in self.app.parser.elements if e.kind == 'list_item' and e.line == 1)
+            self.app.parser.elements = [e for e in self.app.parser.elements
+                                       if e.kind != 'list_item' or e.line != 1]
+            return root
+        with patch.object(self.app.parser, 'parse', side_effect=omit_incomplete_item):
+            self.key(Qt.Key.Key_Q)
+        after = w.toPlainText()
+        self.assertTrue(omitted)
+        self.assertTrue(after.startswith('- Parent\n  - [ ] tag :: '))
+        self.assertEqual(after.split(), original.split())
+        self.assertGreater(len(after.splitlines()), 2)
+        for line in after.splitlines()[2:]:
+            self.assertEqual(len(line) - len(line.lstrip(' ')), 4, after)
+        w.undo(); self.assertEqual(w.toPlainText(), original)
 
     def test_fill_selected_paragraphs_and_eof_keeps_region_and_one_undo(self):
         s='First paragraph has a collection of words that should become shorter lines.\n\nSecond paragraph contains more words that should wrap at the chosen width.'

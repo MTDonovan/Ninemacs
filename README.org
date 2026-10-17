@@ -539,7 +539,11 @@ hard line breaks remain boundaries. Org links and inline =code=/~verbatim~
 spans are kept whole rather than split across lines. A long indivisible span
 may exceed the fill column. Filling is one undoable edit and retains the
 caret's position within its word, or adjusts an active selection to the new
-text. Customize the width in Python:
+text. List continuation lines align after the bullet and its following whitespace,
+so a top-level =- [ ]= item wraps with two leading spaces, and a nested
+=  - [ ] tag ::= item wraps with four. Checkboxes, counters and description
+tags stay on the first line; ordered bullets use their actual width.
+Customize the width in Python:
 
 #+begin_src python
 app.editor.fill_column = 80
@@ -1541,6 +1545,20 @@ clipboard. A failed search or command stops playback. Input from the keyboard
 also interrupts playback. Record only keyboard actions: mouse clicks and menu
 selections are not recorded. The last macro is kept for the current session;
 macro rings, saved/named macros and numeric-prefix repeat counts are not provided.
+
+To investigate a Linux build failure in the macro tests, run just that module
+from the project folder, using the build environment:
+
+#+begin_src sh
+.build-venv/bin/python -m unittest discover -s tests -p test_macros.py -v
+#+end_src
+
+Failure messages include the Ninemacs/Python/Qt versions, Qt platform, loaded
+macro-module path, completion/cancellation state, event index, stop reason,
+and recent replay key/receiver names. Tests assert successful completion unless
+cancellation is expected. In Live Python, =app.macros.diagnostic()= returns the
+same state; =app.macros.outcome= is =idle=, =playing=, =completed=, or =canceled=.
+This diagnostic output is local; no telemetry is sent.
 
 The command names are =kmacro-start-macro=, =kmacro-end-macro=,
 =call-last-kbd-macro= and =kmacro-cancel=. Existing =app.bind(...)= configuration

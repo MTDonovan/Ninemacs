@@ -134,6 +134,17 @@ def block_ranges(text, names=None):
     return ranges
 
 
+def filled_item(content, column, marker):
+    prefix = marker[0]
+    description = re.match(r'[^\n]*? :: ', content[len(prefix):])
+    if description:
+        prefix += description[0]
+    # Org continuation lines align after the bullet and its whitespace.
+    # Checkboxes, counter overrides and description tags stay on the first line.
+    continuation = ' ' * width(content[:marker.end('space')])
+    return filled(content, column, prefix, continuation)
+
+
 def fill_paragraph(app):
     if app.editor.isReadOnly():
         return
@@ -156,10 +167,7 @@ def fill_paragraph(app):
             if blank:end=a+blank.start()+1
             content=text[a:end];match=LIST.match(content)
             if match:
-                prefix=match[0]
-                description=re.match(r'[^\n]*? :: ',content[len(prefix):])
-                if description:prefix+=description[0]
-                candidates.append((a,end,filled(content,column,prefix,' '*width(prefix))))
+                candidates.append((a,end,filled_item(content,column,match)))
         elif element.kind=='paragraph':
             candidates.append((a,b,filled(text[a:b],column)))
         elif element.kind=='org_table':
@@ -186,10 +194,8 @@ def fill_paragraph(app):
                 if not continuation.strip() or LIST.match(continuation) or indentation<=width(match['indent']):
                     break
                 end+=len(continuation)
-            content=text[offset:end];prefix=match[0]
-            description=re.match(r'[^\n]*? :: ',content[len(prefix):])
-            if description:prefix+=description[0]
-            candidates.append((offset,end,filled(content,column,prefix,' '*width(prefix))))
+            content=text[offset:end]
+            candidates.append((offset,end,filled_item(content,column,match)))
         offset+=len(line)
     # Prefer the complete list paragraph to overlapping continuation paragraphs.
     candidates.sort(key=lambda e:(e[0],-e[1]))

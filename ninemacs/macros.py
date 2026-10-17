@@ -1,13 +1,16 @@
 """Session keyboard macros replayed through the normal editing dispatcher."""
 from dataclasses import dataclass
+from collections import deque
+import sys
 import traceback
 
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, qVersion
 from PySide6.QtGui import QInputMethodEvent, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import QApplication, QLineEdit
-from shiboken6 import isValid
+from shiboken6 import getCppPointer, isValid
 
 from .editing import Text
+from . import __version__
 
 
 @dataclass(frozen=True)
@@ -54,9 +57,12 @@ class KeyboardMacros(QObject):
         self.counter = 0
         self.prefix_index = self.palette_index = None
         self.key_index = 0
-        self.seen_event = None
-        self.sent_events = []
+        self.sent_events = set()
+        self.dispatch_windows = []
         self.edit_blocks = {}
+        self.outcome = "idle"
+        self.stop_reason = None
+        self.trace = deque(maxlen=24)
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.step)
@@ -153,6 +159,9 @@ class KeyboardMacros(QObject):
              QKeySequence(key.key | key.modifiers.value).toString() in ("Ctrl+/", "Ctrl+_"))
             for key in self.playback)
         self.playing = True
+        self.outcome = "playing"
+        self.stop_reason = None
+        self.trace.clear()
         self.repeat_ready = False
         self.repeat_after = repeat
         self.index = 0
@@ -181,22 +190,48 @@ class KeyboardMacros(QObject):
 
     def cancel(self, message="Keyboard macro canceled"):
         self.timer.stop()
+        if self.playing:
+            self.outcome = "canceled"
+            self.stop_reason = message or "Window closed"
+            self.trace.append(self.stop_reason)
         if self.recording:
             self.counter = self.saved_counter
         self.recording = self.playing = self.repeat_ready = False
         self.pending = []
         self.prefix_index = self.palette_index = None
         self.app.editing.prefix = self.app.editing.prefix_widget = None
-        self.finish_blocks()
+        if not self.dispatch_windows:
+            self.finish_blocks()
         self.app.update_status()
         if message:
             self.app.message(message)
 
+    def diagnostic(self):
+        """Playback state for test failures and Live Python troubleshooting.
+
+        Record key names and receiver types, without document or IME contents.
+        """
+        return (f"Ninemacs {__version__}, Python {sys.version.split()[0]}, "
+                f"Qt {qVersion()}, platform {QApplication.platformName()}, source {__file__}; "
+                f"macro {self.outcome}, event {getattr(self, 'index', 0)}/"
+                f"{len(getattr(self, 'playback', ()))}, reason={self.stop_reason!r}; "
+                f"application={QApplication.applicationState().name}, "
+                f"focus={type(QApplication.focusWidget()).__name__}; "
+                + " | ".join(self.trace))
+
     def step(self):
         if not self.playing:
             return
+        if self.dispatch_windows:
+            modal = QApplication.activePopupWidget() or QApplication.activeModalWidget()
+            # A command may process events before its edit is finished. Only
+            # enter a nested dispatch to feed a newly opened modal/popup loop.
+            if modal is None or any(modal is window for window in self.dispatch_windows):
+                self.timer.start(1)
+                return
         if self.index == len(self.playback):
             self.playing = False
+            self.outcome = "completed"
             self.finish_blocks()
             self.repeat_ready = self.repeat_after
             self.app.update_status()
@@ -223,45 +258,62 @@ class KeyboardMacros(QObject):
             # several keystrokes; rendering must not reuse old indentation.
             widget._indent_guide_cache = None
         key = self.playback[self.index]
+        label = (f"{key.kind.name} {QKeySequence(key.key | key.modifiers.value).toString()} "
+                 f"text_length={len(key.text)} count={key.count}"
+                 if isinstance(key, Key) else type(key).__name__)
+        self.trace.append(f"{self.index + 1}: {label} -> {type(widget).__name__}#{getCppPointer(widget)[0]:x}")
         self.index += 1
         # Queue before dispatch: a key can open a modal dialog's nested event
         # loop, where subsequent recorded keys must still be delivered.
         self.timer.start(1)
+        self.dispatch_windows.append(widget.window())
         try:
             if isinstance(key, Counter):
                 self.insert_counter()
                 return
             event = key.event()
-            self.sent_events.append(event)
-            try:
-                QApplication.sendEvent(widget, event)
-            finally:
-                self.sent_events.remove(event)
+            self.send_event(widget, event)
             if isinstance(key, Key) and key.kind == QEvent.Type.KeyPress and isValid(widget):
                 release = QKeyEvent(QEvent.Type.KeyRelease, key.key, key.modifiers, key.text)
-                self.sent_events.append(release)
-                try:
-                    QApplication.sendEvent(widget, release)
-                finally:
-                    self.sent_events.remove(release)
+                self.send_event(widget, release)
         except Exception:
             details = traceback.format_exc()
             self.cancel("Keyboard macro stopped after an editing error")
             self.app.error("Keyboard macro failed", details)
+        finally:
+            self.dispatch_windows.pop()
+            if not self.playing and not self.dispatch_windows:
+                self.finish_blocks()
+
+    def send_event(self, widget, event):
+        # Python wrappers for a borrowed Qt event need not have stable identity.
+        # Track the native address only while this owned event is being sent.
+        address = getCppPointer(event)[0]
+        self.sent_events.add(address)
+        try:
+            QApplication.sendEvent(widget, event)
+        finally:
+            self.sent_events.discard(address)
 
     def filter_event(self, widget, event):
         kind = event.type()
         if kind == QEvent.Type.ApplicationDeactivate and self.playing:
-            self.cancel("Keyboard macro interrupted")
+            self.cancel("Keyboard macro interrupted: application deactivated")
             return False
         if not self.app.editing.owns(widget):
             return False
         if kind not in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease,
                         QEvent.Type.ShortcutOverride, QEvent.Type.InputMethod):
             return False
+        synthetic = getCppPointer(event)[0] in self.sent_events
+        if synthetic and not self.playing:
+            # Cancellation can arrive while a callback is pumping events.
+            # Consume the remaining synthetic delivery instead of typing it.
+            event.accept()
+            return True
         if kind == QEvent.Type.InputMethod:
-            if self.playing and not any(event is sent for sent in self.sent_events):
-                self.cancel("Keyboard macro interrupted")
+            if self.playing and not synthetic:
+                self.cancel("Keyboard macro interrupted: input method")
             if self.recording and (event.commitString() or event.replacementLength()) and self.app.editing.eligible(widget):
                 self.pending.append(Commit(event.commitString(), event.replacementStart(), event.replacementLength()))
             return False
@@ -283,15 +335,14 @@ class KeyboardMacros(QObject):
                 event.accept()
                 return True
             return False
-        if not control and widget is not self.focus_target():
+        if not control and not self.app.editing.eligible(widget) and widget is not self.focus_target():
             return False
-        # Qt can propagate the same ignored key from a child to its parent.
-        if event is self.seen_event:
-            return False
-        self.seen_event = event
-        synthetic = any(event is sent for sent in self.sent_events)
+        # Actual text-field delivery is authoritative even while global focus
+        # is catching up. The receiver check excludes non-text parent widgets.
+        # Do not retain/deduplicate borrowed event wrappers across deliveries:
+        # Qt can reuse one object/address for several legitimate key presses.
         if self.playing and not synthetic:
-            self.cancel("Keyboard macro interrupted")
+            self.cancel("Keyboard macro interrupted: live key " + key)
             if key == "Ctrl+G":
                 if self.app.editing.eligible(widget):
                     self.app.editing.cancel(widget)

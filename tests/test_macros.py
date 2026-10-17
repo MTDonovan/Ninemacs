@@ -16,6 +16,13 @@ from ninemacs.editing import Text
 
 
 class MacroTests(unittest.TestCase):
+    def _formatMessage(self, msg, standardMsg):
+        # Keep diagnostics on content/focus failures too, not only timeouts.
+        # A stopped macro and a successfully completed one both have playing=False.
+        if hasattr(self, "app"):
+            standardMsg += "\n" + self.app.macros.diagnostic()
+        return super()._formatMessage(msg, standardMsg)
+
     @classmethod
     def setUpClass(cls):
         cls.qt = QApplication.instance() or QApplication([])
@@ -62,13 +69,36 @@ class MacroTests(unittest.TestCase):
         self.key(Qt.Key_X, Qt.ControlModifier)
         self.key(key, modifiers, text=text)
 
-    def wait(self):
+    def wait(self, outcome="completed"):
         for _ in range(300):
             if not self.app.macros.playing:
                 break
             QTest.qWait(5)
         self.assertFalse(self.app.macros.playing, "Macro did not finish")
+        self.assertEqual(self.app.macros.outcome, outcome)
         self.assertFalse(self.errors, self.errors)
+
+    def test_interrupted_playback_reports_reason_instead_of_success(self):
+        self.key(Qt.Key_F3); QTest.keyClicks(self.editor, "ab"); self.key(Qt.Key_F4)
+        self.app.macros.play()
+        self.qt.sendEvent(self.editor, QKeyEvent(QEvent.KeyPress, Qt.Key_G, Qt.ControlModifier))
+        self.assertFalse(self.app.macros.playing)
+        self.assertEqual(self.app.macros.outcome, "canceled")
+        self.assertIn("live key Ctrl+G", self.app.macros.diagnostic())
+        with self.assertRaisesRegex(AssertionError, "live key Ctrl\\+G"):
+            self.wait()
+        self.app.macros.play(); self.wait()
+        self.assertEqual(self.app.macros.outcome, "completed")
+        self.assertIsNone(self.app.macros.stop_reason)
+
+    def test_application_deactivation_is_identified_in_failure_diagnostics(self):
+        self.key(Qt.Key_F3); QTest.keyClicks(self.editor, "ab"); self.key(Qt.Key_F4)
+        self.app.macros.play()
+        self.qt.sendEvent(self.qt, QEvent(QEvent.ApplicationDeactivate))
+        self.wait("canceled")
+        detail = self.app.macros.diagnostic()
+        self.assertIn("application deactivated", detail)
+        self.assertIn("platform " + self.qt.platformName(), detail)
 
     def palette(self, name):
         errors = []
@@ -106,6 +136,125 @@ class MacroTests(unittest.TestCase):
         self.assertEqual(self.editor.toPlainText(), "# one\ntwo\n")
         self.assertFalse(self.app.macro_status.isVisible())
 
+    def test_reused_native_event_is_recorded_on_every_delivery(self):
+        press = QKeyEvent(QEvent.KeyPress, Qt.Key_X, Qt.NoModifier, "x")
+        release = QKeyEvent(QEvent.KeyRelease, Qt.Key_X, Qt.NoModifier, "x")
+        self.key(Qt.Key_F3)
+        for _ in range(3):
+            self.qt.sendEvent(self.editor, press)
+            self.qt.sendEvent(self.editor, release)
+        self.key(Qt.Key_F4)
+        self.assertEqual(self.editor.toPlainText(), "xxx")
+        self.assertEqual(len(self.app.macros.last), 3)
+        self.key(Qt.Key_F4); self.wait()
+        self.assertEqual(self.editor.toPlainText(), "xxxxxx")
+
+    def test_yielding_command_finishes_before_next_key_and_macro_completion(self):
+        observations = []
+        def yielding(widget):
+            QTest.qWait(25)
+            observations.append(self.app.macros.playing)
+            Text(widget).replace(*Text(widget).selection, "A")
+        self.app.editing.keymap["X"] = yielding
+        self.key(Qt.Key_F3); QTest.keyClicks(self.editor, "xy"); self.key(Qt.Key_F4)
+        self.assertEqual(self.editor.toPlainText(), "Ay")
+        self.app.set_buffer("")
+        self.key(Qt.Key_F4); self.wait()
+        self.assertEqual(self.editor.toPlainText(), "Ay")
+        self.assertEqual(observations, [False, True])
+        self.editor.undo()
+        self.assertEqual(self.editor.toPlainText(), "")
+
+    def test_delivered_text_keys_are_recorded_during_a_global_focus_gap(self):
+        self.key(Qt.Key_F3)
+        self.editor.clearFocus()
+        self.assertIsNone(self.qt.focusWidget())
+        for char in "x y":
+            code = Qt.Key_Space if char == " " else ord(char.upper())
+            self.qt.sendEvent(self.editor, QKeyEvent(QEvent.KeyPress, code, Qt.NoModifier, char))
+            self.qt.sendEvent(self.editor, QKeyEvent(QEvent.KeyRelease, code, Qt.NoModifier, char))
+        self.editor.setFocus()
+        self.key(Qt.Key_F4)
+        self.assertEqual(self.editor.toPlainText(), "x y")
+        self.assertEqual(len(self.app.macros.last), 3)
+        self.key(Qt.Key_F4); self.wait()
+        self.assertEqual(self.editor.toPlainText(), "x yx y")
+
+    def test_yielding_callback_failure_stops_before_later_keys(self):
+        self.key(Qt.Key_F3); QTest.keyClicks(self.editor, "xy"); self.key(Qt.Key_F4)
+        self.app.set_buffer("")
+        def fail(widget):
+            QTest.qWait(25)
+            raise ValueError("yielding callback failure")
+        self.app.editing.keymap["X"] = fail
+        self.key(Qt.Key_F4)
+        for _ in range(300):
+            if not self.app.macros.playing:
+                break
+            QTest.qWait(5)
+        self.assertFalse(self.app.macros.playing)
+        self.assertEqual(self.editor.toPlainText(), "")
+        self.assertEqual(len(self.errors), 1)
+        self.assertIn("yielding callback failure", self.errors[0][1])
+
+    def test_cancel_during_an_inflight_callback_keeps_its_edit_in_one_undo(self):
+        self.key(Qt.Key_F3); QTest.keyClicks(self.editor, "xy"); self.key(Qt.Key_F4)
+        def yielding(widget):
+            QTimer.singleShot(0, lambda: self.key(Qt.Key_G, Qt.ControlModifier))
+            QTest.qWait(25)
+            Text(widget).replace(*Text(widget).selection, "A")
+        self.app.editing.keymap["X"] = yielding
+        self.app.macros.play()
+        self.wait("canceled")
+        self.assertEqual(self.editor.toPlainText(), "xyA")
+        self.editor.undo()
+        self.assertEqual(self.editor.toPlainText(), "xy")
+
+    def test_cancel_before_native_delivery_does_not_insert_a_stale_macro_key(self):
+        self.key(Qt.Key_F3); QTest.keyClicks(self.editor, "xy"); self.key(Qt.Key_F4)
+        original = QApplication.sendEvent
+        def cancel_before_delivery(widget, event):
+            if self.app.macros.playing and event.type() == QEvent.KeyPress:
+                self.app.macros.cancel()
+            return original(widget, event)
+        with patch.object(QApplication, "sendEvent", staticmethod(cancel_before_delivery)):
+            self.app.macros.play()
+            self.wait("canceled")
+        self.assertEqual(self.editor.toPlainText(), "xy")
+
+    def test_nested_modal_replay_preserves_slow_field_command_order(self):
+        dialogs = []
+        def yielding(widget):
+            QTest.qWait(25)
+            Text(widget).replace(*Text(widget).selection, "A")
+        self.app.editing.keymap["X"] = yielding
+        @self.app.command("macro-test-dialog", title="Macro test dialog")
+        def open_dialog(app):
+            dialog = QDialog(app)
+            field = QLineEdit()
+            QVBoxLayout(dialog).addWidget(field)
+            field.returnPressed.connect(dialog.accept)
+            dialogs.append((dialog, field))
+            field.setFocus()
+            if dialog.exec() == QDialog.Accepted:
+                Text(app.editor).replace(*Text(app.editor).selection, field.text())
+            app.activateWindow()
+            app.editor.setFocus()
+        self.app.bind("F6", "macro-test-dialog")
+        def fill():
+            field = dialogs[-1][1]
+            QTest.keyClicks(field, "xy")
+            QTest.keyClick(field, Qt.Key_Return)
+        self.key(Qt.Key_F3)
+        QTimer.singleShot(0, fill)
+        self.key(Qt.Key_F6)
+        self.key(Qt.Key_F4)
+        self.assertEqual(self.editor.toPlainText(), "Ay")
+        self.app.set_buffer("")
+        self.key(Qt.Key_F4); self.wait()
+        self.assertEqual(self.editor.toPlainText(), "Ay")
+        self.assertEqual(len(dialogs), 2)
+
     def test_shifted_parenthesis_controls_end_and_call_and_repeat_e(self):
         self.prefix(Qt.Key_9, Qt.ShiftModifier, "(")
         QTest.keyClicks(self.editor, "xy")
@@ -134,8 +283,14 @@ class MacroTests(unittest.TestCase):
         self.key(Qt.Key_F3); QTest.keyClicks(self.editor, "x" * 100); self.key(Qt.Key_F4)
         before = self.editor.toPlainText()
         self.app.macros.play()
-        QTimer.singleShot(5, lambda: self.key(Qt.Key_G, Qt.ControlModifier))
-        self.wait()
+        def cancel_after_first_edit():
+            if len(self.editor.toPlainText()) > len(before):
+                self.key(Qt.Key_G, Qt.ControlModifier)
+            elif self.app.macros.playing:
+                QTimer.singleShot(1, cancel_after_first_edit)
+        QTimer.singleShot(0, cancel_after_first_edit)
+        self.wait("canceled")
+        self.assertGreater(len(self.editor.toPlainText()) - len(before), 0)
         self.assertLess(len(self.editor.toPlainText()) - len(before), 100)
         self.editor.undo()
         self.assertEqual(self.editor.toPlainText(), before)
@@ -255,7 +410,7 @@ class MacroTests(unittest.TestCase):
         self.key(Qt.Key_Return)
         QTest.keyClicks(self.editor, "!"); self.key(Qt.Key_F4)
         self.app.set_buffer("no match")
-        self.key(Qt.Key_F4); self.wait()
+        self.key(Qt.Key_F4); self.wait("canceled")
         self.assertEqual(self.editor.toPlainText(), "no match")
 
     def test_counter_and_custom_binding_precedence(self):
