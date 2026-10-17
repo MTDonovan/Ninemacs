@@ -1147,13 +1147,21 @@ to =colors.panel= for the header and =colors.border= for the line.
 ** Description lists
 
 Org uses =- term :: description= for description-list items. Write highlights
-terms in bold and a theme color, with a dimmed =::= separator. Read displays
-recognized description terms inline in bold, followed by their descriptions.
+terms in bold and a theme color, with a dimmed =::= separator.
+
+Read displays a narrow bold term column, a 16-pixel gap, and the description
+in a separate column. Wrapped lines align under the description. Terms use
+the normal foreground color, and =::= is hidden. Checkbox items use their
+checkbox instead of an additional bullet; ordered items retain their numbers.
+Sibling terms share a column whose width follows the longest term, with a
+cap so long labels wrap. In narrow panes, labels move above their descriptions.
+
 Nested items, checkboxes and Unicode terms are supported. Inline links/code/
 emphasis retain their styles; comments remain muted and literal source/example
-blocks keep their own highlighting.
+blocks keep their own highlighting. This changes only Read presentation: the
+Org source, Write highlighting and M-q filling are unchanged.
 
-To customize the two colors in =init.py=:
+Customize Write's colors in =init.py=:
 #+begin_src python
 app.theme.set("org.description_term", "#e6db74")
 app.theme.set("org.description_separator", "#929282")
@@ -1162,6 +1170,9 @@ app.theme.set("org.description_separator", "#929282")
 The same keys are =description_term= and =description_separator= under
 =[org]= in =theme.toml=. Monokai uses yellow terms; Paper uses green terms.
 Themes without these keys fall back to =org.heading= and =colors.muted=.
+Read's term color can be overridden independently with
+=app.theme.set("reading.description_term", "#e6db74")=, or =description_term=
+under =[reading]= in =theme.toml=. Its default is =colors.foreground=.
 
 ** Strikethrough in Write
 

@@ -1,10 +1,12 @@
 """Source line gutters and bidirectional scrolling for formatted Org text."""
 from bisect import bisect_right
 from PySide6.QtCore import QObject, QTimer, QEvent
+from PySide6.QtGui import QTextTable
 from PySide6.QtWidgets import QTextBrowser
 from .text_widgets import LineNumberArea, paint_numbers
 
 SOURCE_BLOCK_STATE = 1001
+DESCRIPTION_BLOCK_STATE = 1002
 
 
 class NumberedBrowser(QTextBrowser):
@@ -13,6 +15,7 @@ class NumberedBrowser(QTextBrowser):
         self.source_map = []
         self.block_numbers = {}
         self.source_lines = 1
+        self.description_layouts = []
         self.line_numbers = False
         self.gutter = LineNumberArea(self)
         self.verticalScrollBar().valueChanged.connect(lambda *_: self.gutter.update())
@@ -32,6 +35,54 @@ class NumberedBrowser(QTextBrowser):
                 fmt = frame.frameFormat()
                 fmt.setPadding(12)
                 frame.setFrameFormat(fmt)
+
+    def pad_description_tables(self):
+        frames = list(self.document().rootFrame().childFrames())
+        found = False
+        while frames:
+            table = frames.pop()
+            frames.extend(table.childFrames())
+            if (not isinstance(table, QTextTable) or
+                    table.firstCursorPosition().block().userState() != DESCRIPTION_BLOCK_STATE):
+                continue
+            found = True
+            fmt = table.format()
+            fmt.setBorder(0)
+            fmt.setCellPadding(0)
+            fmt.setCellSpacing(0)
+            fmt.setTopMargin(6)
+            fmt.setBottomMargin(8)
+            table.setFormat(fmt)
+            for row in range(table.rows()):
+                for column in range(table.columns()):
+                    cell = table.cellAt(row, column)
+                    if cell.column() != column:
+                        continue
+                    cell_format = cell.format().toTableCellFormat()
+                    cell_format.setTopPadding(0)
+                    cell_format.setBottomPadding(8)
+                    cell_format.setLeftPadding(0)
+                    cell_format.setRightPadding(8 if column == 0 else
+                                               16 if column == 1 and table.columns() == 3 else 0)
+                    cell.setFormat(cell_format)
+                    cursor = cell.firstCursorPosition()
+                    if cursor.currentList():
+                        cursor.currentList().remove(cursor.block())
+                    block_format = cursor.blockFormat()
+                    block_format.setTopMargin(0)
+                    block_format.setBottomMargin(0)
+                    cursor.setBlockFormat(block_format)
+        # Qt can carry a preceding HTML list onto empty blocks around a table.
+        # Those importer artifacts must not acquire visible list numbers.
+        if not found:
+            return
+        block = self.document().begin()
+        while block.isValid():
+            if not block.text() and block.textList():
+                names = block.charFormat().anchorNames()
+                if not any(name.startswith('source-') for name in names):
+                    block.textList().remove(block)
+            block = block.next()
 
     def update_source_map(self, source_lines):
         self.source_lines = source_lines
@@ -150,6 +201,30 @@ class ScrollSync(QObject):
         if self is not self.app.scroll_sync:
             return
         editor, reading = self.app.editor, self.app.preview
+        if any((reading.viewport().width() < boundary) != stacked
+               for boundary, stacked in reading.description_layouts):
+            # Qt has no CSS media queries. Reflow at the recorded table
+            # breakpoints, retaining the selected words and scroll position.
+            from .editing import Text
+            from .org_actions import remap
+            source = Text(reading)
+            before, anchor, point = source.value, source.anchor, source.position
+            scroll = reading.verticalScrollBar().value()
+            self.app.render_preview()
+            after = reading.toPlainText()
+            edits = [(0, len(before), after)]
+            def endpoint(position):
+                mapped = remap(position, edits, before)
+                if position < len(before) and not before[position].isspace():
+                    while mapped < len(after) and after[mapped].isspace():
+                        mapped += 1
+                return mapped
+            self.busy = True
+            try:
+                source.select(endpoint(anchor), endpoint(point))
+                reading.verticalScrollBar().setValue(scroll)
+            finally:
+                self.busy = False
         source_max, read_max = editor.verticalScrollBar().maximum(), reading.verticalScrollBar().maximum()
         points = [(0, 0)]
         for line, position in reading.source_map:

@@ -1561,3 +1561,124 @@ key-event filling of a nested checkbox/description list, Unicode text,
 reversed region preservation, repeated-fill stability and a single undo
 restoring the original source. Windows execution, Windows installer and
 Flatpak packaging were not run for this change.
+
+* Aligned description columns in Read · 0.10.50
+
+Read now lays out description-list siblings in borderless native Qt text
+tables. Bold labels use the normal foreground color, followed by a 16-pixel
+gap and a separate description column. Continuation lines align under the
+body. The :: delimiter is hidden, and checkbox rows use their check link
+without a second bullet. Ordered/mixed lists keep their explicit numbering.
+Long terms have a bounded column width and wrap; narrow layouts place the
+label above the body. Nested descriptions compute their own breakpoints.
+
+Qt does not implement CSS grid/media queries here. The renderer records
+layout breakpoints, and the existing scroll-sync scheduler rebuilds Read only
+when a table crosses one. Native frame/cell formatting supplies padding and
+removes inherited list markers on table cells. Selected text, selection
+direction, focus, source caret and scroll position survive responsive reflow.
+Source anchors remain on each item's marker block. Python buffers clear the
+description-layout metadata, and background-buffer resize events stay gated
+by the existing active ScrollSync instance check.
+
+The renderer recovers description terms omitted by the grammar within parsed
+list items, matching Write's delimiter detection and retaining structured
+inline children. List/item renderer overrides remain supported. Write colors
+and M-q source filling are unchanged. Read's optional reading.description_term
+color defaults to colors.foreground, independently of org.description_term.
+Only real Org-table cells receive the former reduced table font size, so
+labels, checkbox links and description links use the configured Read size.
+
+Five new regression methods cover native alignment/padding/borders/wrapped
+lines in Paper and Monokai at 11 and 18 points; responsive stacking and
+reversed selection/focus/caret preservation; actual checkbox clicks and
+counter updates/undo; mixed ordered lists, long first-item recovery and
+source anchors; inline markup, links, escaping, very long tags and custom
+renderer replacement/delegation. Existing Write and byte-preserving-save
+checks remain enabled; outdated inline-Read expectations were updated.
+
+Linux/Python 3.12.14, Qt/PySide6 6.10.2, offscreen validation:
+- 55 description/Read table/source-block/navigation/comment checks passed in
+  62.761 seconds.
+- 84 buffer/Python/list/Org-workflow checks passed in 153.412 seconds.
+- The final description and context-menu checks were rerun after the last
+  renderer-spacing adjustment; their result is recorded below.
+The first two groups cover disjoint modules; the final group overlaps the
+12 description tests and adds seven context-menu checks (146 distinct checks
+in total). The full 451-test suite was not rerun for this focused change.
+
+A fresh Linux PyInstaller bundle verified version 0.10.50, borderless native
+columns and the 16-pixel gap, narrow stacking without horizontal scrolling,
+preserved reversed selection, checkbox changes and undo, Python-buffer
+handling and returning to the Org buffer. Packaged Paper/Monokai wide views
+and a narrow Paper view were visually inspected. Windows runtime/installer
+and Flatpak packaging were not executed. Previous macro diagnostics and
+source-filling changes are preserved byte for byte.
+
+Final rerun: 19 description/context-menu checks passed in 7.411 seconds, with no skips or failures.
+
+* About dialog Escape teardown · 0.10.51
+
+The shared application event filter now consumes late deliveries whose Qt
+receiver has already been destroyed. Its ownership check validates each Qt
+object before following its parent, so retained Python wrappers for native
+dialog buttons are safely excluded from editing, macros and buffer switching.
+No exception suppression or changes to normal Escape handling were added.
+
+Two regression methods use the real QMessageBox.about helper. They repeatedly
+dismiss About with Escape and C-x C-c, confirm that the native button is
+destroyed and that the main editor remains usable, and exercise late event
+dispatch against the retained button wrapper. Ownership checks for live,
+foreign and null objects remain covered. Python override errors are captured
+and fail the tests, including during deferred dialog/window destruction.
+
+Before the fix, the retained-button ownership check raised the exact reported
+RuntimeError: Internal C++ object (PySide6.QtWidgets.QPushButton) already
+deleted. Normal Escape dismissal alone did not reproduce the error under
+offscreen Qt; the explicit late-dispatch regression covers the lifetime case.
+Both new regression methods pass with the fix.
+
+Linux / Python 3.12.14 / PySide6 6.10.2 / QT_QPA_PLATFORM=offscreen:
+81 dialog-lifetime, shared editing/dialog close, exchange-mark, macro,
+context-menu, buffer and structure-template checks passed in 27.854 seconds,
+with no failures or skips. The full 453-test suite, native desktop sessions,
+Windows builds and frozen bundles were not run for this focused fix.
+
+* Input-method reset notifications during macro playback · 0.10.52
+
+Macro playback previously treated every non-synthetic QInputMethodEvent as
+live typing. An empty input-context reset therefore canceled a macro even
+though it contained no committed text, replacement, preedit composition or
+selection change. Playback now ignores those resets for cancellation while
+letting Qt process them normally. Actual committed text, deletion-only
+replacements, nonempty preedit composition and Selection attributes still
+interrupt playback. Recording continues to store committed text/replacements
+only. Genuine IME interruption diagnostics now include payload lengths and
+the selection-attribute flag, without logging the user's text.
+
+Three new regression methods cover empty reset notifications before and
+between replayed key presses/releases, including empty preedit Cursor
+attributes; unchanged regions and no spurious recording entries; and live
+commits, deletion, preedit composition and selection changes still canceling
+playback while reaching the text widget. Motion and grouped undo are checked.
+The new replay-reset regression fails on 0.10.51 and passes with the fix.
+
+On Linux, Python 3.12.14 and PySide6/Qt 6.10.2 (offscreen), a test harness
+injected empty QInputMethodEvents before replayed key delivery. All eight
+tests reported in the user's build failed with the same input-method
+cancellation before this fix. The same harness passes all eight afterward,
+with 63 reset notifications across editor, dialog, finder and buffer-switch
+workflows. This explicitly simulates the input-context behavior rather than
+depending on a running desktop IME service. The complete 26-test macro module
+also passes normally in 3.634 seconds.
+
+The full-suite result is recorded below. Native desktop input-method services,
+Windows builds, PyInstaller bundling and Flatpak packaging were not executed.
+The 0.10.51 deleted-dialog guards are unchanged.
+
+Full Linux validation used the build's exact unittest discovery command:
+=python -m unittest discover -s tests -v=. It completed 456 tests in
+373.745 seconds: 445 passed, 11 skipped, no failures or errors. Ten skips
+require PowerShell 7, which is unavailable in this environment, and one
+requires native Windows taskbar APIs. These build-tool/SDK skips are not
+macro tests; all 26 macro tests ran and passed within the full suite.

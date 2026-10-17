@@ -7,10 +7,10 @@ from pygments import highlight
 from pygments.lexers import get_lexer_by_name
 from pygments.formatters import HtmlFormatter
 from pygments.util import ClassNotFound
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QTextDocumentFragment
 from .urls import linkify
 from .comments import visible_text
-from .reading import SOURCE_BLOCK_STATE
+from .reading import SOURCE_BLOCK_STATE, DESCRIPTION_BLOCK_STATE
 
 esc = html.escape
 
@@ -19,6 +19,10 @@ class Renderer:
     def __init__(self, app):
         self.app = app
         self._reading_styles = {}
+        self.description_layouts = []
+        self._description_width = max(1, app.preview.viewport().width() - 40)
+        self._description_context = None
+        self._description_parts = {}
 
     def render(self, element):
         if any(a <= element.start and element.end <= b for a, b in self.app.parser.comment_ranges):
@@ -98,6 +102,111 @@ class Renderer:
             result += "".join(self.render(c) for c in e.children if c.line > e.line)
         return result
 
+    def description_parts(self, element):
+        if element.start in self._description_parts:
+            return self._description_parts[element.start]
+        children = [c for c in element.children if c.kind not in
+                    ("unordered_bullet", "ordered_bullet", "counter", "checkbox")]
+        term = next((c for c in children if c.kind == "item_tag"), None)
+        if term is not None:
+            result = (term, [c for c in children if c is not term])
+        else:
+            # Match Write's recovery for item tags omitted by the grammar.
+            from .lists import ITEM
+            first = element.text.split('\n', 1)[0]
+            prefix = ITEM.match(first)
+            separators = list(re.finditer(r'[ \t]+::(?=[ \t])', first[prefix.end():])) if prefix else []
+            result = None
+            if separators:
+                start = element.start + prefix.end()
+                end = start + separators[-1].end()
+                if self.app.document.text[start:end-2].strip():
+                    def clipped(child, low, high):
+                        a, b = max(low, child.start), min(high, child.end)
+                        return replace(child, start=a, end=b, text=self.app.document.text[a:b],
+                                       children=[clipped(c, a, b) for c in child.children if c.start < b and c.end > a])
+                    term = replace(element, kind='item_tag', start=start, end=end,
+                                   text=self.app.document.text[start:end],
+                                   children=[clipped(c, start, end) for c in children if c.start < end and c.end > start])
+                    body_start = end
+                    while body_start < element.end and self.app.document.text[body_start] in ' \t':
+                        body_start += 1
+                    result = (term, [clipped(c, body_start, element.end) for c in children if c.end > body_start])
+        self._description_parts[element.start] = result
+        return result
+
+    def description_table(self, items, ordered):
+        font = QFont(self.app.area_font("reading"))
+        font.setBold(True)
+        metrics = QFontMetricsF(font)
+        terms = [parts[0] for e in items if (parts := self.description_parts(e)) is not None]
+        longest = max(metrics.horizontalAdvance(QTextDocumentFragment.fromHtml(self.render(term)).toPlainText().strip())
+                      for term in terms)
+        marker_text = str(ordered + len(items) - 1) + '.' if ordered is not None else '☐'
+        marker_width = max(22, int(metrics.horizontalAdvance(marker_text) + 8))
+        term_width = int(min(longest + 2, metrics.horizontalAdvance("M") * 12)) + 16
+        available = self._description_width
+        minimum = marker_width + term_width + metrics.horizontalAdvance("M") * 22
+        stacked = available < minimum
+        # Native tables resize themselves. Rebuild only when a column layout
+        # actually crosses its breakpoint, including nested descriptions.
+        self.description_layouts.append((self.app.preview.viewport().width() - available + minimum, stacked))
+        prior = self._description_context
+        self._description_context = (stacked, marker_width, term_width, available)
+        rows = []
+        try:
+            for i, item in enumerate(items):
+                number = ordered + i if ordered is not None else None
+                self._description_number = number
+                rows.append(self.render(item))
+        finally:
+            self._description_context = prior
+        return '<table class="description-list" width="100%" border="0" cellspacing="0" cellpadding="0">' + ''.join(rows) + '</table>'
+
+    def description_row(self, element, children, tick):
+        stacked, marker_width, term_width, available = self._description_context
+        parts = self.description_parts(element)
+        term, body_children = parts if parts else (None, children)
+        number = self._description_number
+        marker = tick or (str(number) + '.' if number is not None else '•')
+        tag = self.render(term).rstrip() if term else ''
+        prior_width = self._description_width
+        self._description_width = max(1, available - marker_width - (0 if stacked else term_width))
+        try:
+            body = self.render_children(body_children, inline_first=True).lstrip()
+        finally:
+            self._description_width = prior_width
+        size = self.app.area_font("reading").pointSizeF()
+        style = f'font-size:{size:g}pt;'
+        p = f'<p style="margin-top:0; margin-bottom:0; font-size:{size:g}pt;">'
+        mark = (f'<td width="{marker_width}" valign="top" style="{style}">'
+                + f'<p style="margin-top:0; margin-bottom:0; font-size:{size:g}pt; -qt-user-state:{DESCRIPTION_BLOCK_STATE};">'
+                + marker + '</p></td>')
+        body = f'<div style="font-size:{size:g}pt; margin-top:0; margin-bottom:0;">' + body + '</div>'
+        if term is None:
+            return '<tr>' + mark + f'<td colspan="{1 if stacked else 2}" valign="top" style="{style}">' + body + '</td></tr>'
+        if stacked:
+            return '<tr>' + mark + f'<td valign="top" style="{style}">' + p + tag + '</p>' + body + '</td></tr>'
+        return ('<tr>' + mark + f'<td width="{term_width}" valign="top" style="{style}">'
+                + p + tag + '</p></td>' + f'<td valign="top" style="{style}">' + body + '</td></tr>')
+
+    def reading_list(self, element):
+        items = [child for child in element.children if child.kind == "list_item"]
+        first = items[0] if items else None
+        ordered = re.match(r"[ \t]*(\d+)[.)](?:[ \t]|(?=\[))", first.text) if first else None
+        tag = "ol" if ordered else "ul"
+        start = int(ordered[1]) if ordered else None
+        if "list_item" not in self.app.renderers.items and any(self.description_parts(e) for e in items):
+            return self.description_table(items, start)
+        attr = f' start="{start}"' if start is not None and start != 1 else ''
+        prior_width, prior_context = self._description_width, self._description_context
+        self._description_width = max(1, prior_width - 40)
+        self._description_context = None
+        try:
+            return f'<{tag}{attr}>' + self.children(element) + f'</{tag}>'
+        finally:
+            self._description_width, self._description_context = prior_width, prior_context
+
     def default(self, e):
         kind = e.kind
         if kind in ("document", "section", "zeroth_section"):
@@ -136,11 +245,7 @@ class Renderer:
         if kind == "timestamp":
             return '<span class="muted">' + esc(e.text) + "</span>"
         if kind == "list":
-            first = next((child for child in e.children if child.kind == "list_item"), None)
-            ordered = re.match(r"[ \t]*(\d+)[.)](?:[ \t]|(?=\[))", first.text) if first else None
-            tag = "ol" if ordered else "ul"
-            start = f' start="{int(ordered[1])}"' if ordered and int(ordered[1]) != 1 else ""
-            return f"<{tag}{start}>" + self.children(e) + f"</{tag}>"
+            return self.reading_list(e)
         if kind == "list_item":
             children = [c for c in e.children if c.kind not in ("unordered_bullet", "ordered_bullet", "counter", "checkbox")]
             checkbox = next((c for c in e.children if c.kind == "checkbox"), None)
@@ -148,13 +253,14 @@ class Renderer:
             if checkbox:
                 checked = "X" in checkbox.text.upper()
                 tick = f'<a href="ninemacs:check:{e.line}">{"☑" if checked else "☐"}</a> '
+            if self._description_context is not None:
+                return self.description_row(e, children, tick)
             return "<li>" + tick + self.render_children(children, inline_first=True) + "</li>"
         if kind == "item_tag":
             separator = e.text.rfind("::")
             term = replace(e, end=e.start + separator, text=e.text[:separator])
-            color = self.app.theme.get("org.description_term", self.app.theme.get("org.heading"))
-            punctuation = self.app.theme.get("org.description_separator", self.app.theme.get("colors.muted"))
-            return f'<b style="color:{color}">' + self.inline(term).rstrip() + f'</b> <span style="color:{punctuation}">::</span> '
+            color = self.app.theme.get("reading.description_term", self.app.theme.get("colors.foreground"))
+            return f'<b style="color:{color}">' + self.inline(term).rstrip() + '</b> '
         if kind == "indent":
             return "".join(self.render(c) for c in e.children if c.kind != "whitespace")
         if kind == "org_table":
@@ -163,7 +269,7 @@ class Renderer:
             rows = [self.render(replace(row, attrs={**row.attrs, "reading_header": i < first_rule}))
                     if row.kind == "table_row" else self.render(row)
                     for i, row in enumerate(e.children)]
-            return '<table cellspacing="0" cellpadding="9" border="1">' + "".join(rows) + "</table>"
+            return '<table class="org-table" cellspacing="0" cellpadding="9" border="1">' + "".join(rows) + "</table>"
         if kind == "table_row":
             cells = [c for c in e.children if c.kind == "table_cell"]
             background = self.app.theme.get("reading.table_header_background", self.app.theme.get("colors.panel"))
@@ -219,6 +325,7 @@ a {{ color:{t.get('org.link')}; text-decoration:none; }}
 code {{ color:{t.get('org.code')}; font-family:monospace; }}
 pre {{ background-color:{t.get('colors.codebg')}; font-size:{size*10/11:g}pt; white-space:pre-wrap; }}
 .muted {{ color:{t.get('colors.muted')}; font-size:{size*10/11:g}pt; }}
-td {{ border-color:{t.get('colors.border')}; font-size:{size*10/11:g}pt; }}
+td {{ border-color:{t.get('colors.border')}; }}
+.org-table td {{ font-size:{size*10/11:g}pt; }}
 li {{ margin-bottom:8px; }}
 </style></head><body>{self.render(root)}</body></html>'''

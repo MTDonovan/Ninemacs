@@ -312,9 +312,17 @@ class KeyboardMacros(QObject):
             event.accept()
             return True
         if kind == QEvent.Type.InputMethod:
-            if self.playing and not synthetic:
+            changes_text = bool(event.commitString() or event.replacementLength())
+            selects_text = any(attribute.type == QInputMethodEvent.AttributeType.Selection
+                               for attribute in event.attributes())
+            # Input contexts can send empty preedit resets after focus/cursor
+            # changes caused by our own keys. These are not live user input.
+            if self.playing and not synthetic and (changes_text or event.preeditString() or selects_text):
+                self.trace.append(f"InputMethod commit_length={len(event.commitString())} "
+                                  f"preedit_length={len(event.preeditString())} "
+                                  f"replacement_length={event.replacementLength()} selection={selects_text}")
                 self.cancel("Keyboard macro interrupted: input method")
-            if self.recording and (event.commitString() or event.replacementLength()) and self.app.editing.eligible(widget):
+            if self.recording and changes_text and self.app.editing.eligible(widget):
                 self.pending.append(Commit(event.commitString(), event.replacementStart(), event.replacementLength()))
             return False
         if event.key() in (Qt.Key.Key_Control, Qt.Key.Key_Shift, Qt.Key.Key_Alt, Qt.Key.Key_Meta, Qt.Key.Key_AltGr):

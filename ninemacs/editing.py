@@ -279,7 +279,9 @@ class Editing(QObject):
         QApplication.instance().installEventFilter(self)
 
     def owns(self, widget):
-        while widget is not None:
+        # Native dialogs can destroy their children while Python still holds
+        # wrappers for them. Check each ancestor before calling Qt methods.
+        while widget is not None and isValid(widget):
             if widget is self.app:
                 return True
             widget = widget.parent()
@@ -390,6 +392,10 @@ class Editing(QObject):
         return menu
 
     def eventFilter(self, widget, event):
+        # Modal dialog teardown can leave a late delivery targeting a deleted
+        # C++ object. Consume it before any dispatcher touches the wrapper.
+        if not isValid(widget):
+            return True
         macros = getattr(self.app, "macros", None)
         if macros and macros.filter_event(widget, event):
             return True

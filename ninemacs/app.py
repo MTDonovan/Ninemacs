@@ -1088,6 +1088,7 @@ class Ninemacs(QMainWindow):
         self.scroll_sync.busy = True
         try:
             if self.editor.editor_language == "python":
+                self.preview.description_layouts = []
                 font = self.area_font("editor")
                 self.preview.setFont(font)
                 self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; padding-left: 0px; }}")
@@ -1099,8 +1100,11 @@ class Ninemacs(QMainWindow):
                 font = self.area_font("reading")
                 self.preview.setFont(font)
                 self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; padding-left: 16px; }}")
-                self.preview.setHtml(Renderer(self).document(self.root))
+                renderer = Renderer(self)
+                self.preview.setHtml(renderer.document(self.root))
+                self.preview.description_layouts = renderer.description_layouts
                 self.preview.pad_source_blocks()
+                self.preview.pad_description_tables()
                 self.preview.update_source_map(self.editor.blockCount())
             self.preview.update_scroll_padding()
             self.preview.verticalScrollBar().setValue(scroll)
