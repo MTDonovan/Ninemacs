@@ -20,6 +20,7 @@ class ConfigDialog(QDialog):
         layout.addWidget(QLabel("Save & Reload applies changes and keeps this editor open."))
         self.editor = BlockTextEdit()
         self.editor.editor_language = {".py": "python", ".qss": "qss", ".toml": "toml"}.get(self.path.suffix)
+        self.editor.completion_path = self.path
         self.editor.setObjectName("configEditor")
         app.style_text_widget(self.editor)
         self.editor.setPlainText(self.document.text)
@@ -61,4 +62,5 @@ class ConfigDialog(QDialog):
                 return
             if answer == QMessageBox.StandardButton.Save and not self.save_changes():
                 return
+        self.app.intelligence.release(self.editor)
         super().reject()

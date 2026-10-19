@@ -42,15 +42,15 @@ class PythonDocumentTests(unittest.TestCase):
     def open(self, path):
         self.assertTrue(self.app.open_document(path, check_unsaved=False)); self.events()
 
-    def test_find_file_completes_org_python_case_suffix_and_directories_only(self):
+    def test_find_file_completes_python_org_other_files_and_directories(self):
         self.file("notes.org", "* Notes\n"); self.file("script.py"); self.file("UPPER.PY")
         self.file("ignored.txt", "ignore"); (self.directory / "folder").mkdir()
         finder = self.app.file_finder; finder.start(); finder.base = self.directory
         finder.input.setText("")
         _, candidates = finder.candidates()
-        self.assertEqual(candidates, ['config' + os.sep, 'folder' + os.sep, 'notes.org', 'script.py', 'UPPER.PY'])
+        self.assertEqual(candidates, ['config' + os.sep, 'folder' + os.sep, 'ignored.txt', 'notes.org', 'script.py', 'UPPER.PY'])
         finder.complete(); finder.complete(); self.events()
-        self.assertEqual(finder.count.text(), "5 possible completions:")
+        self.assertEqual(finder.count.text(), "6 possible completions:")
         finder.choose_completion("script.py"); self.events()
         self.assertEqual(self.app.document.path.name, "script.py")
         self.assertFalse(finder.isVisible()); self.assertTrue(self.app.editor.hasFocus())

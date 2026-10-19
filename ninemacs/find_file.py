@@ -1,4 +1,4 @@
-"""An Emacs-style footer with completion for Org and Python documents."""
+"""An Emacs-style footer with file and directory completion."""
 import os
 from pathlib import Path
 from PySide6.QtCore import QEvent, Qt, Signal
@@ -209,7 +209,7 @@ class FindFile(QFrame):
             name, partial = child.name, prefix
             if os.name == "nt":
                 name, partial = name.casefold(), partial.casefold()
-            return name.startswith(partial) and (child.is_dir() or child.suffix.lower() in (".org", ".py"))
+            return name.startswith(partial) and (child.is_dir() or child.is_file())
         entries = sorted((p for p in directory.iterdir() if matches(p)), key=lambda p: (not p.is_dir(), p.name.casefold()))
         return prefix, [p.name + (os.sep if p.is_dir() else "") for p in entries]
 
@@ -224,7 +224,7 @@ class FindFile(QFrame):
             self.report(str(error))
             return
         if not names:
-            self.report("No matching directories, Org or Python files")
+            self.report("No matching files or directories")
             self.completions.hide()
             self.count.setText("0 possible completions:")
             self.count.show()
@@ -276,9 +276,6 @@ class FindFile(QFrame):
     def submit(self):
         try:
             path = self.path()
-            if not path.is_dir() and path.suffix.lower() not in (".org", ".py"):
-                self.report("Choose an Org or Python file (.org, .py), or an existing directory")
-                return
             origin = self.app.directory_browser()
             if self.app.open_document(path, create=True):
                 if origin:

@@ -5,8 +5,8 @@
 
 /Ninemacs Is Not Emacs./
 
-A Python-programmable place to read and edit ordinary =.org= files.
-Python + PySide6 + Tree-sitter + Pygments. No server or account.
+A Python-programmable place to read and edit Org, Python and plain-text files.
+Python + PySide6 + Tree-sitter + Pygments. Runs locally without an account.
 
 #+caption: Paper theme
 [[file:screenshots/paper.png]]
@@ -60,6 +60,26 @@ fallback. The legacy Python package and =OrgMachine= class alias were removed
 in 0.10.31. Use =ninemacs= imports and the =Ninemacs= class, and launch with
 =python -m ninemacs=. Configuration files are kept in place, but scripts using
 old import paths must be updated.
+
+** Git branch status
+
+Opening a file inside a Git project shows =Git: branch-name= at the bottom
+left of the status bar. It follows the active file, including
+nested directories and linked worktrees. External branch changes refresh
+automatically within about two seconds. Detached HEAD displays the short
+commit ID instead.
+
+Git must be installed and available on PATH. The indicator stays hidden
+outside repositories, for unnamed buffers, Dired and the start page, or when
+Git is unavailable. Checks run asynchronously with a timeout. Hover over the
+indicator for the full branch text and file directory; temporary status
+messages can briefly replace it.
+
+On timeout or close, Ninemacs stops the query and its launcher children and
+waits for their exit before releasing the app. This prevents Git for Windows
+children from retaining directory locks. The pinned =psutil= dependency is
+installed by the build scripts and included in packaged builds; no Git
+installation paths or process-name based termination are required.
 
 ** Start page
 
@@ -268,7 +288,7 @@ Downloads folder. The archive contains a top-level =ninemacs= folder. Pass
 
 ** What works
 
-- Open/save UTF-8 Org and Python files, styled source editing, and live formatted
+- Open/save plain-text files, styled Org/Python source editing, and live formatted
   preview.
 - Write, Read, and Split views; outline navigation and subtree
   folding.
@@ -589,10 +609,114 @@ For example, =#+ti= completes to =#+title:=, =#+BEG= starts with
 elsewhere in the document. Block completion inserts the marker only; use
 =C-c C-,= to insert a complete block template. Completion replaces the whole
 token when invoked inside a word and leaves active selections unchanged.
-Python documents, Read view, and configuration fields are excluded.
+This cycling command excludes Python documents, Read view, and configuration
+fields. The shared suggestions described below also support Python.
 
 The command palette exposes =org-complete=. Customize its shortcut with
 =app.bind("Alt+/", "org-complete")= in Python configuration.
+
+** Code intelligence and suggestions
+
+The *Code* menu and command palette expose the shared language tools:
+
+| Key                 | Command                    | Action                  |
+|---------------------+----------------------------+-------------------------|
+| C-M-i (Ctrl+Alt+I)   | completion-at-point        | Show suggestions        |
+| F1                  | code-documentation         | Documentation at cursor |
+| C-S-SPC             | code-signature             | Function signature      |
+| M-. (Alt+.)         | code-definition            | Go to definition        |
+|                     | language-servers-restart    | Restart servers         |
+
+Suggestions appear automatically after typing two prefix characters or a
+language trigger such as =.=. Use Up/Down or C-p/C-n to select, Tab/Enter to
+accept, and Escape/C-g to dismiss. The popup leaves focus in the editor.
+Accepting a suggestion, including its additional edits, is one undo action.
+Typing or moving away cancels stale results. Existing user key bindings take
+precedence over popup navigation. C-SPC still sets the mark; M-/ keeps the
+Org cycling command. Automatic completion is suppressed during keyboard macro
+recording and playback. Read views and active selections are excluded.
+
+Org uses a native provider for directives, blocks, TODO states, property
+names, tags, local file paths, link targets and document words. Function
+signatures, documentation and definitions use a language server and therefore
+apply to Python by default. Plain-text buffers offer document-word suggestions
+when completion is explicitly requested.
+
+Python uses the bundled =python-lsp-server= with Jedi for suggestions,
+documentation, signatures and local definition navigation. It also works in
+the Python configuration dialog, Live Python input and Python Org source
+blocks. Config files inside =app.config_dir= and Live Python receive static
+type information for the injected =app= API. Each Org source block is a
+separate virtual document; Babel sessions and cross-block execution are not
+modeled. Requests run asynchronously in a separate process. Editing Python
+does not execute the buffer.
+
+Packaged builds include a =ninemacs-lsp= helper alongside the desktop
+executable, sharing its =_internal= directory. Keep the complete bundle;
+users do not need a separate Python installation for the default server.
+Source launches install the server and =lsprotocol= with =requirements.txt=.
+Servers start lazily, use the nearest configured project-root marker, and
+stop when the app closes. Python detects =.venv= or =venv= at that root. An
+explicit interpreter setting overrides detection. Missing servers report a
+footer message when requested; normal editing remains available.
+
+Configure automatic suggestions in =~/.ninemacs/init.py=:
+
+#+begin_src python
+app.intelligence.configure(automatic=True, delay=220)  # milliseconds, 50..2000
+app.languages.configure("org", automatic=False)        # explicit completion only
+
+# Optional project interpreter; omit to use automatic detection/defaults.
+# app.languages.configure("python", settings={
+#     "pylsp": {"plugins": {"jedi": {"environment": r"C:\project\.venv\Scripts\python.exe"}}}
+# })
+
+# Optional external Python server instead of the bundled helper:
+# app.languages.configure("python", lsp=[r"C:\tools\pylsp.exe"])
+#+end_src
+
+Register another LSP language using a command list, never a shell string.
+The chosen server must be installed separately and available at that path or
+on PATH. Registration controls completion/navigation; it does not add syntax
+highlighting, indentation rules or Org rendering for the language.
+
+#+begin_src python
+app.languages.register(
+    "javascript",
+    extensions=[".js", ".mjs"],
+    lsp=["typescript-language-server", "--stdio"],
+    root_markers=["package.json", ".git"],
+    trigger_characters=["."],
+)
+#+end_src
+
+A native provider is a callable receiving =CompletionContext=, or an object
+with =complete(context)=. It returns =CompletionItem= values. All ranges are
+Python character offsets into =context.text=, including for an embedded block.
+Providers run on the UI thread and should return promptly; use LSP for slow
+analysis. The last matching registration wins. Named registrations replace
+previous ones. Reload resets registrations before applying init.py and rolls
+back the registry if loading fails.
+
+#+begin_src python
+from ninemacs.languages import CompletionItem
+import re
+
+def demo_complete(context):
+    match = re.search(r"\w*$", context.text[:context.position])
+    prefix = match.group()
+    return [CompletionItem(word, word, match.start(), context.position,
+                           detail="Demo", documentation="A demo suggestion")
+            for word in ("hello", "help", "history") if word.startswith(prefix)]
+
+app.languages.register("demo", extensions=[".demo"], provider=demo_complete)
+#+end_src
+
+This integration covers completion, documentation, signatures and definition
+jumps. Diagnostics displays, project renames, formatting and interactive
+snippet placeholders are not implemented. Plain snippets from external
+servers are inserted as text without placeholder navigation. Pygments remains
+the syntax highlighter.
 
 ** Structure templates
 
@@ -1056,10 +1180,75 @@ interpolating between elements with different heights. Both panes reach their
 respective top/bottom together. Write-only and Read-only scrolling is independent.
 Scrolling preserves the source caret and region.
 
+** Novelist Mode
+
+Use =Org > Novelist Mode= to independently center the Write and Read views.
+The mode starts disabled. Each enabled pane gets a centered text column;
+its margins adapt when resizing the window, sidebar or split panes. Line
+numbers follow the writing column. Narrow panes give space back to the text.
+Python documents and configuration/console editors retain their normal layout.
+Each centered column has a thin outline using the theme's =colors.border=
+color, including the Write gutter. The outline follows the column width and
+vanishes when Novelist Mode is disabled.
+
+=Adjust margins...= previews separate enabled states, body widths and minimum
+side margins for both views. Body widths are approximate character counts,
+scaled with each view's font; margins are pixels per side. Defaults are 80
+characters and 24 pixels. Save keeps the choices across restarts; Cancel,
+Escape or =C-x C-c= restores the previous settings. The Org menu toggles also
+save their changes. All three commands are available in the command palette.
+
+In =~/.ninemacs/init.py=:
+
+#+begin_src python
+app.set_novelist_mode("write", True, width=80, margin=32)
+app.set_novelist_mode("read", True, width=90, margin=32)
+# Change only a width, retaining its current enabled state:
+app.set_novelist_mode("read", width=75)
+#+end_src
+
+The view names are =write= and =read=. Width accepts integers from 20 to 240;
+minimum margins accept integers from 0 to 1000. Python configuration runs
+after the saved choices. Removing these init.py calls and reloading returns
+to the saved choices. Safe mode starts with both views disabled and does not
+save Novelist changes. For runtime Python changes to persist, pass
+=persist=True=. Enabling or resizing changes presentation only, preserving
+the source, selection and undo history. Source filling with =M-q= remains a
+separate editing command.
+
+Commands: =novelist-toggle-write=, =novelist-toggle-read= and
+=novelist-margins=. Bind them through =app.bind= like other commands.
+
+** Plain-text files in the main editor
+
+Open any plain-text file through Find file, Browse, Dired, a file link, or a
+command-line file argument. Find file completes all regular filenames,
+including dotfiles and names with no extension; it does not read every file
+in the directory to build the completion list. Binary data and invalid text
+encodings are rejected when opening, leaving the current buffer intact.
+
+=.org= files retain Org editing/rendering; =.py= files retain Python syntax
+highlighting. Other extensions (for example =.txt=, =.md=, =.json=, =.ini=,
+=.toml=, =.qss=, logs and scripts) and extensionless files open in Write mode
+as plain text, with no Org outline or markup formatting. Read shows the
+literal source using the editor font. Split keeps the two views synchronized.
+Org structural commands do not turn plain text into headings or checkboxes.
+
+Plain text uses four-space Tab indentation by default. Configure it with:
+#+begin_src python
+app.configure_tabs("text", width=4, insert_spaces=True)
+#+end_src
+
+UTF-8 is the default encoding. UTF-8 BOMs and BOM-marked UTF-16/UTF-32
+(in either byte order) are supported. Saving retains the detected encoding,
+BOM and newline convention; a no-op save preserves the original bytes.
+Other legacy encodings are not guessed. New files use UTF-8, with exactly
+the name entered in Find file or Save As.
+
 ** Python files in the main editor
 
 Open =.py= files with Find file, Browse, Python file links, or a file argument
-on launch. Find file lists both =.org= and =.py= files. Python documents open
+on launch. Find file lists all regular files. Python documents open
 in Write mode with Python syntax highlighting, four-space Tab/Shift-Tab,
 Enter/C-j indentation matching,
 code-aware delimiter matching and the shared text editing shortcuts.
@@ -1085,7 +1274,7 @@ only when they are loaded through =init.py= or =app.load_script=.
 =C-x C-f= (or File -> Find file) focuses *Find file:*
 at the footer, starting in the current buffer's directory, or your configured
 default directory for an untitled buffer. Type an absolute, relative, or =~/= path.
-Directories, =.org= and =.py= files are completed; spaces and Unicode are literal.
+Directories and all regular files are completed; spaces and Unicode are literal.
 
 Press *Tab* to extend a common prefix or complete a unique file/directory.
 If the prefix cannot be extended, Tab shows the choices immediately; otherwise
@@ -1097,11 +1286,11 @@ Use *M-Up / M-Down* to select a completion and *M-Return* to open it (or enter
 a directory), matching the Emacs reference. Clicking a name also selects it.
 The selection starts on the currently visible page, and focus stays in Find file.
 Editing the path starts a new completion cycle.
-*Return* opens an existing Org or Python file, or opens an existing directory
+*Return* opens an existing text file, or opens an existing directory
 in Dired and closes Find file. A trailing directory separator is optional.
 When navigating from Dired, the directory buffer you leave closes after the
 destination opens successfully. Entering a
-nonexistent =.org= or =.py= path opens an empty, unsaved buffer in Write mode,
+nonexistent file path opens an empty, unsaved buffer in Write mode,
 using the requested filename and the corresponding highlighting/tab settings.
 No file or directory is created until you save. If the parent directory does
 not exist, Save (=C-x C-s=) offers to create it and all missing parent
@@ -1147,13 +1336,21 @@ to =colors.panel= for the header and =colors.border= for the line.
 ** Description lists
 
 Org uses =- term :: description= for description-list items. Write highlights
-terms in bold and a theme color, with a dimmed =::= separator. Read displays
-recognized description terms inline in bold, followed by their descriptions.
+terms in bold and a theme color, with a dimmed =::= separator.
+
+Read displays a narrow bold term column, a 16-pixel gap, and the description
+in a separate column. Wrapped lines align under the description. Terms use
+the normal foreground color, and =::= is hidden. Checkbox items use their
+checkbox instead of an additional bullet; ordered items retain their numbers.
+Sibling terms share a column whose width follows the longest term, with a
+cap so long labels wrap. In narrow panes, labels move above their descriptions.
+
 Nested items, checkboxes and Unicode terms are supported. Inline links/code/
 emphasis retain their styles; comments remain muted and literal source/example
-blocks keep their own highlighting.
+blocks keep their own highlighting. This changes only Read presentation: the
+Org source, Write highlighting and M-q filling are unchanged.
 
-To customize the two colors in =init.py=:
+Customize Write's colors in =init.py=:
 #+begin_src python
 app.theme.set("org.description_term", "#e6db74")
 app.theme.set("org.description_separator", "#929282")
@@ -1162,6 +1359,9 @@ app.theme.set("org.description_separator", "#929282")
 The same keys are =description_term= and =description_separator= under
 =[org]= in =theme.toml=. Monokai uses yellow terms; Paper uses green terms.
 Themes without these keys fall back to =org.heading= and =colors.muted=.
+Read's term color can be overridden independently with
+=app.theme.set("reading.description_term", "#e6db74")=, or =description_term=
+under =[reading]= in =theme.toml=. Its default is =colors.foreground=.
 
 ** Strikethrough in Write
 
@@ -1399,7 +1599,7 @@ rendering, Babel execution, table formulas, terminal, plugin
 installer, autosave, file watching, or session restoration
 yet. Internal ID links and advanced Org semantics are not
 resolved. Unknown structures appear verbatim in the preview and remain
-intact in the file. Only UTF-8 input is supported.
+intact in the file. Text input supports UTF-8 and BOM-marked UTF-16/UTF-32.
 
 A no-op save preserves original bytes, including BOM and mixed line
 endings. An edited document uses its dominant LF/CRLF

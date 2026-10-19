@@ -43,6 +43,7 @@ app.bind("Ctrl+Alt+D", "insert-today")
 # app.configure_tabs("toml", width=4, insert_spaces=True)
 # app.configure_tabs("qss", width=4, insert_spaces=True)
 # app.configure_tabs("org", width=2, insert_spaces=True)
+# app.configure_tabs("text", width=4, insert_spaces=True)
 # Use insert_spaces=False for literal tabs in a code editor.
 
 # Indentation guides follow each language's Tab width.
@@ -65,3 +66,15 @@ app.bind("Ctrl+Alt+D", "insert-today")
 
 # Optional shortcut for the built-in region replacement command:
 # app.bind("Ctrl+Alt+H", "replace-string")
+
+# Shared Org/Python suggestions (Ctrl+Alt+I); F1 docs, Ctrl+Shift+Space
+# signatures, Alt+. definition. Ctrl+Space remains the mark command.
+# The packaged app includes its Python language server.
+# app.intelligence.configure(automatic=True, delay=220)
+# app.languages.configure("org", automatic=False)
+# app.languages.configure("python", settings={
+#     "pylsp": {"plugins": {"jedi": {"environment": r"C:\project\.venv\Scripts\python.exe"}}}
+# })
+# Future languages can use any separately installed stdio LSP server:
+# app.languages.register("javascript", extensions=[".js"],
+#                        lsp=["typescript-language-server", "--stdio"])

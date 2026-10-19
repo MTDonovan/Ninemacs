@@ -272,6 +272,9 @@ class OrgHighlighter(QSyntaxHighlighter):
     def rebuild(self):
         self.spans = {}
         self.decorations = {}
+        if self.editor.editor_language != "org":
+            self.rehighlight()
+            return
         text = self.app.document.text
         lines = text.split("\n")
         starts, pos = [], 0

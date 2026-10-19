@@ -1,4 +1,7 @@
 QWidget { background: @background; color: @foreground; font-size: 13px; }
+QFrame#completionPopup { background: @panel; border: 1px solid @border; }
+QFrame#completionPopup QListWidget { padding: 2px; }
+QFrame#completionPopup QListWidget::item { padding: 4px 8px; }
 QMainWindow, QDialog { background: @background; }
 QDialog#bufferSwitcher { border: 2px solid @accent; }
 QWidget#sidebar { background: @panel; border-right: 1px solid @border; }

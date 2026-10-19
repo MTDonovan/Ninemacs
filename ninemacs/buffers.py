@@ -210,7 +210,7 @@ class Buffers:
         app.tab_bar.blockSignals(True)
         app.tab_bar.setCurrentIndex(self.tab_index(buffer))
         app.tab_bar.blockSignals(False)
-        self.update_labels()
+        app.update_status()
 
     def add(self, document, text):
         app = self.app
@@ -223,7 +223,7 @@ class Buffers:
             self.update_labels()
             return
         self.prepare_switch()
-        new_mode = getattr(app, "_org_mode", "split") if app.editor.editor_language == "python" else app.mode
+        new_mode = getattr(app, "_org_mode", "split") if app.editor.editor_language != "org" else app.mode
         self.serial += 1
         buffer = Buffer(self.serial)
         self.current = buffer
@@ -289,6 +289,7 @@ class Buffers:
         self.app.tab_bar.setCurrentIndex(self.items.index(self.current))
         self.app.tab_bar.blockSignals(False)
         page = buffer.state["splitter"]
+        self.app.intelligence.release(buffer.editor)
         if buffer.browser:
             self.app.editing.clear_mark(buffer.browser.listing)
             self.app.buffer_stack.removeWidget(buffer.browser)

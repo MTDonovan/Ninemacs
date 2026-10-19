@@ -28,6 +28,7 @@ from .theme import Theme, ROOT
 from .editor import OrgEditor, OrgHighlighter, qt_offset
 from .editing import Editing, Text
 from .appearance import FontsDialog, save_preferences
+from .novelist import NovelistDialog, settings as novelist_settings, configure as configure_novelist, configure_widget
 from .theme_dialog import ThemeDialog
 from .text_widgets import BlockTextEdit
 from .highlighting import PythonHighlighter
@@ -36,6 +37,9 @@ from .reading import NumberedBrowser, ScrollSync
 from .find_file import FindFile
 from .structure_templates import StructureTemplates
 from .macros import KeyboardMacros
+from .git_status import GitBranchStatus
+from .languages import Languages
+from .intelligence import Intelligence
 
 
 class Palette(QDialog):
@@ -171,6 +175,10 @@ class PythonConsole(QDialog):
             self.output.appendPlainText(result)
         self.app.apply_theme()
 
+    def reject(self):
+        self.app.intelligence.release(self.input)
+        super().reject()
+
 
 class Ninemacs(QMainWindow):
     def __init__(self, config_dir=None, *, safe_mode=False):
@@ -200,6 +208,8 @@ class Ninemacs(QMainWindow):
                         self.view_preferences["indent_guides"] = preferences["indent_guides"]
                     if isinstance(preferences.get("theme"), str):
                         self.view_preferences["theme"] = preferences["theme"]
+                    if isinstance(preferences.get("novelist"), dict):
+                        self.view_preferences["novelist"] = novelist_settings(preferences["novelist"])
             except (OSError, ValueError):
                 pass
         directories = [ROOT / "themes"] + ([] if safe_mode else [self.config_dir / "themes"])
@@ -210,9 +220,10 @@ class Ninemacs(QMainWindow):
             self.theme.load("paper")
         self.line_numbers = self.view_preferences.get("line_numbers", True)
         self.indent_guides = self.view_preferences.get("indent_guides", True)
+        self.novelist_settings = novelist_settings(self.view_preferences.get("novelist"))
         self.appearance = {}
         self.tab_settings = {language: {"width": 2 if language == "org" else 4, "insert_spaces": True}
-                             for language in ("org", "python", "qss", "toml")}
+                             for language in ("org", "python", "qss", "toml", "text")}
         appearance_path = self.config_dir / "appearance.json"
         if appearance_path.exists() and not safe_mode:
             try:
@@ -227,11 +238,13 @@ class Ninemacs(QMainWindow):
         self.bindings, self.shortcuts = {}, {}
         self.folded = set()
         self.root = None
+        self.languages = Languages()
         self.mode = "split"
         self.start_page_active = False
         self.build_ui()
         self.scroll_sync = ScrollSync(self)
         self.editing = Editing(self)
+        self.intelligence = Intelligence(self)
         self.macros = KeyboardMacros(self)
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
@@ -525,6 +538,8 @@ class Ninemacs(QMainWindow):
         self.macro_status.setAccessibleName("Keyboard macro status")
         self.macro_status.hide()
         self.statusBar().setSizeGripEnabled(False)
+        self.git_status = GitBranchStatus(self)
+        self.statusBar().addWidget(self.git_status, 1)
         self.statusBar().addPermanentWidget(self.macro_status)
         self.statusBar().addPermanentWidget(self.cursor_status)
         for title, entries in (
@@ -532,6 +547,7 @@ class Ninemacs(QMainWindow):
             ("View", [("Toggle sidebar", "view-toggle-sidebar"), ("Toggle line numbers", "view-toggle-line-numbers"), ("Toggle indentation guides", "view-toggle-indent-guides"), ("Write", "view-source"), ("Split", "view-split"), ("Read", "view-read")]),
             ("Macros", [("Start recording", "kmacro-start-macro"), ("Finish recording", "kmacro-end-macro"), ("Play last macro", "call-last-kbd-macro"), ("Cancel macro", "kmacro-cancel")]),
             ("Org", [("Insert structure template…", "org-insert-structure-template"), ("Fill paragraph", "org-fill-paragraph"), ("Insert heading or list item", "org-meta-return"), ("Insert TODO heading or checkbox", "org-insert-todo-heading"), ("Next heading", "org-next-heading"), ("Previous heading", "org-previous-heading"), ("Cycle TODO", "org-todo"), ("Toggle checkbox", "org-check"), ("Fold subtree", "org-fold"), ("Expand all", "org-unfold-all")]),
+            ("Code", [("Complete at cursor", "completion-at-point"), ("Documentation", "code-documentation"), ("Signature help", "code-signature"), ("Go to definition", "code-definition"), ("Restart language servers", "language-servers-restart")]),
             ("Help", [("About " + APP_NAME, "about")]),
             ("Customize", [("Command palette", "command-palette"), ("Live Python", "python-console"), ("Font && sizes", "appearance-fonts"), ("Edit Python configuration", "config-edit"), ("Edit widget QSS", "qss-edit"), ("Edit Org theme values", "theme-edit"), ("Reload configuration", "config-reload"), ("Switch theme", "theme-toggle")]),
         ):
@@ -540,9 +556,24 @@ class Ninemacs(QMainWindow):
                 action = QAction(text, self)
                 action.triggered.connect(lambda checked=False, n=command: self.execute(n))
                 menu.addAction(action)
+            if title == "Org":
+                menu.addSeparator()
+                novelist = menu.addMenu("Novelist Mode")
+                self.novelist_actions = {}
+                for view in ("write", "read"):
+                    action = novelist.addAction(view.title() + " view")
+                    action.setCheckable(True)
+                    action.triggered.connect(lambda checked=False, v=view: self.execute("novelist-toggle-" + v))
+                    self.novelist_actions[view] = action
+                novelist.addSeparator()
+                action = novelist.addAction("Adjust margins…")
+                action.triggered.connect(lambda: self.execute("novelist-margins"))
 
     def install_builtins(self):
         entries = [
+            ("novelist-toggle-write", "Novelist Mode: toggle Write", lambda a: a.set_novelist_mode("write", not a.novelist_settings["write"]["enabled"], persist=True)),
+            ("novelist-toggle-read", "Novelist Mode: toggle Read", lambda a: a.set_novelist_mode("read", not a.novelist_settings["read"]["enabled"], persist=True)),
+            ("novelist-margins", "Novelist Mode: adjust margins", lambda a: NovelistDialog(a).exec()),
             ("kmacro-start-macro", "Start keyboard macro recording", lambda a: a.macros.start()),
             ("kmacro-start-macro-or-insert-counter", "Start macro / insert macro counter", lambda a: a.macros.start_or_counter()),
             ("kmacro-end-macro", "Finish keyboard macro recording", lambda a: a.macros.end()),
@@ -553,14 +584,19 @@ class Ninemacs(QMainWindow):
             ("about", "About " + APP_NAME, lambda a: a.about()),
             ("context-close", "Close dialog or application", lambda a: a.close_context()),
             ("exchange-point-and-mark", "Exchange point and mark", lambda a: a.editing.exchange_point_and_mark()),
+            ("completion-at-point", "Complete at cursor", lambda a: a.intelligence.request()),
+            ("code-documentation", "Documentation at cursor", lambda a: a.intelligence.request("hover")),
+            ("code-signature", "Function signature", lambda a: a.intelligence.request("signature")),
+            ("code-definition", "Go to definition", lambda a: a.intelligence.request("definition")),
+            ("language-servers-restart", "Restart language servers", lambda a: a.intelligence.restart()),
             ("file-new", "New Org document", lambda a: a.new_document()),
             ("dired", "Dired: browse current directory", lambda a: a.open_directory()),
             ("buffer-close", "Close current tab", lambda a: a.buffers.close()),
             ("kill-buffer", "Kill buffer…", lambda a: a.buffers.kill()),
             ("buffer-next-recent", "Switch to recent tab", lambda a: a.buffers.switcher.start(1)),
             ("buffer-previous-recent", "Switch backward through recent tabs", lambda a: a.buffers.switcher.start(-1)),
-            ("file-open", "Find an Org or Python file", lambda a: a.file_finder.start()),
-            ("file-open-dialog", "Browse for an Org file", lambda a: a.open_dialog()),
+            ("file-open", "Find a file", lambda a: a.file_finder.start()),
+            ("file-open-dialog", "Browse for a text file", lambda a: a.open_dialog()),
             ("window-minimize", "Minimize application", lambda a: a.showMinimized()),
             ("file-save", "Save document", lambda a: a.save_document()),
             ("file-save-as", "Save document as…", lambda a: a.save_document(save_as=True)),
@@ -612,6 +648,8 @@ class Ninemacs(QMainWindow):
             "Ctrl+C, Ctrl+C":"org-check", "Ctrl+X, Ctrl+C":"context-close",
             "Ctrl+C, Ctrl+,":"org-insert-structure-template",
             "Alt+/":"org-complete",
+            "Ctrl+Alt+I":"completion-at-point", "F1":"code-documentation",
+            "Ctrl+Shift+Space":"code-signature", "Alt+.":"code-definition",
             "Ctrl+Tab":"buffer-next-recent", "Ctrl+Shift+Tab":"buffer-previous-recent",
             "Ctrl+F4":"buffer-close",
             "Ctrl+X, K":"kill-buffer",
@@ -638,7 +676,10 @@ class Ninemacs(QMainWindow):
                 path.write_text(contents, encoding="utf-8")
 
     def reload_config(self, show_message=True):
+        previous_languages = self.languages.snapshot()
+        previous_intelligence = (self.intelligence.automatic, self.intelligence.delay)
         previous_directory = self.default_directory
+        previous_novelist = novelist_settings(self.novelist_settings)
         previous_console_commands = self.console_commands.items.copy()
         self._reloading_config = True
         previous = (self.commands.items.copy(), self.services.items.copy(), self.renderers.items.copy(),
@@ -647,6 +688,9 @@ class Ninemacs(QMainWindow):
                     {language: values.copy() for language, values in self.tab_settings.items()})
         try:
             self._default_directory = Path.home()
+            self.languages.restore(self.languages.defaults)
+            self.intelligence.configure()
+            self.novelist_settings = novelist_settings(self.view_preferences.get("novelist"))
             self.console_commands.items = self.base_console_commands.copy()
             self.commands.items = self.base_commands.copy()
             self.services.items = self.base_services.copy()
@@ -680,6 +724,8 @@ class Ninemacs(QMainWindow):
             return True
         except Exception:
             details = traceback.format_exc()
+            self.languages.restore(previous_languages)
+            self.intelligence.configure(automatic=previous_intelligence[0], delay=previous_intelligence[1])
             commands, services, renderers, hooks, bindings, theme, editing, tabs = previous
             self.commands.items, self.services.items, self.renderers.items = commands, services, renderers
             self.hooks.items = defaultdict(list, hooks)
@@ -689,10 +735,12 @@ class Ninemacs(QMainWindow):
             self.tab_settings = tabs
             self.console_commands.items = previous_console_commands
             self._default_directory = previous_directory
+            self.novelist_settings = previous_novelist
             self.apply_theme()
             self.error("Configuration failed; previous registrations restored", details)
             return False
         finally:
+            self.intelligence.restart()
             self._reloading_config = False
             self._sync_console_commands()
 
@@ -723,7 +771,7 @@ class Ninemacs(QMainWindow):
                 if buffer.browser:
                     buffer.browser.colors.rehighlight()
                     buffer.browser.listing.highlight_current()
-        reading_font = self.area_font("editor" if self.editor.editor_language == "python" else "reading")
+        reading_font = self.area_font("editor" if self.editor.editor_language != "org" else "reading")
         self.preview.theme = self.theme
         self.preview.set_line_numbers(False)
         self.preview.setFont(reading_font)
@@ -731,6 +779,7 @@ class Ninemacs(QMainWindow):
         if self.editor.editor_language == "python" and self.read_python_highlighter:
             self.read_python_highlighter.rebuild()
         self.highlighter.rebuild()
+        self.apply_novelist_layout(all_buffers=True)
         if self.root:
             self.render_preview()
         self.refresh_document_controls()
@@ -750,6 +799,8 @@ class Ninemacs(QMainWindow):
         return font
 
     def style_text_widget(self, widget):
+        if hasattr(self, "intelligence"):
+            self.intelligence.watch(widget)
         widget.theme = self.theme
         font = self.area_font("editor")
         widget.setFont(font)
@@ -768,6 +819,36 @@ class Ninemacs(QMainWindow):
         self.theme.load("monokai" if self.theme.name == "paper" else "paper")
         self.reload_config()
 
+    def set_novelist_mode(self, view, enabled=None, *, width=None, margin=None, persist=False):
+        """Center an Org view; width is in characters, margin in pixels per side."""
+        if view not in ("write", "read"):
+            raise ValueError("Novelist Mode view must be 'write' or 'read'")
+        values = novelist_settings(self.novelist_settings)
+        for key, value in (("enabled", enabled), ("width", width), ("margin", margin)):
+            if value is not None:
+                values[view][key] = value
+        configure_novelist(self, values, persist=persist)
+
+    def apply_novelist_layout(self, *, all_buffers=False):
+        pairs = [(self.editor, self.preview)]
+        if all_buffers and hasattr(self, "buffers"):
+            pairs += [(buffer.editor, buffer.state["preview"]) for buffer in self.buffers.items]
+        for editor, preview in pairs:
+            org = editor.editor_language == "org"
+            for view, widget in (("write", editor), ("read", preview)):
+                options = {**self.novelist_settings[view], "enabled": org and self.novelist_settings[view]["enabled"]}
+                configure_widget(widget, options)
+        for view, action in getattr(self, "novelist_actions", {}).items():
+            action.setChecked(self.novelist_settings[view]["enabled"])
+        # Remove the normal asymmetric Read inset in a centered column.
+        font = self.area_font("editor" if self.editor.editor_language != "org" else "reading")
+        padding = 0 if self.editor.editor_language != "org" or self.novelist_settings["read"]["enabled"] else 16
+        style = f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; padding-left: {padding}px; }}"
+        if self.preview.styleSheet() != style:
+            self.preview.setStyleSheet(style)
+        if hasattr(self, "scroll_sync"):
+            self.scroll_sync.schedule()
+
     def set_line_numbers(self, visible, *, persist=False):
         visible = bool(visible)
         if persist and not self.safe_mode:
@@ -784,7 +865,7 @@ class Ninemacs(QMainWindow):
     def configure_tabs(self, language, *, width=4, insert_spaces=True):
         """Configure indentation in init.py; existing and future editors follow it."""
         if language not in self.tab_settings:
-            raise ValueError("Tab language must be org, python, toml, or qss")
+            raise ValueError("Tab language must be org, python, toml, qss, or text")
         if not isinstance(width, int) or isinstance(width, bool) or not 1 <= width <= 32:
             raise ValueError("Tab width must be an integer from 1 to 32")
         if not isinstance(insert_spaces, bool):
@@ -922,12 +1003,20 @@ class Ninemacs(QMainWindow):
 
     def closeEvent(self, event):
         self.macros.cancel(message=None)
-        event.accept() if self.buffers.confirm_all() else event.ignore()
+        if self.buffers.confirm_all():
+            self.git_status.stop()
+            self.intelligence.stop()
+            event.accept()
+        else:
+            event.ignore()
 
     def open_dialog(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Open document", str(self.file_start_directory()), "Supported documents (*.org *.py);;Org documents (*.org);;Python files (*.py);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(self, "Open document", str(self.file_start_directory()), "All files (*);;Org documents (*.org);;Python files (*.py);;Text files (*.txt)")
         if path:
-            self.open_document(path)
+            try:
+                self.open_document(path)
+            except (OSError, UnicodeError):
+                self.error("Unable to open file", traceback.format_exc())
 
     def open_document(self, path, check_unsaved=True, *, create=False):
         """Open or select a buffer; keep check_unsaved for existing Python callers."""
@@ -946,7 +1035,7 @@ class Ninemacs(QMainWindow):
         else:
             document.load(path)
         self.buffers.add(document, document.text)
-        if document.disk_bytes is None or self.editor.editor_language == "python":
+        if document.disk_bytes is None or self.editor.editor_language != "org":
             self.set_mode("source")
         self.hooks.run("document-opened", self)
         return True
@@ -986,7 +1075,9 @@ class Ninemacs(QMainWindow):
             return False
         path = self.document.path
         if save_as or path is None:
-            path, _ = QFileDialog.getSaveFileName(self, "Save document", str(path or self.default_directory / "untitled.org"), "Python files (*.py);;Org documents (*.org);;All files (*)" if self.editor.editor_language == "python" else "Org documents (*.org);;Python files (*.py);;All files (*)")
+            filters = {"python": "Python files (*.py);;Org documents (*.org);;All files (*)",
+                       "org": "Org documents (*.org);;Python files (*.py);;All files (*)"}
+            path, _ = QFileDialog.getSaveFileName(self, "Save document", str(path or self.default_directory / "untitled.org"), filters.get(self.editor.editor_language, "All files (*);;Text files (*.txt);;Org documents (*.org);;Python files (*.py)"))
             if not path:
                 return False
         try:
@@ -1008,7 +1099,11 @@ class Ninemacs(QMainWindow):
                 parent.mkdir(parents=True, exist_ok=True)
             self.hooks.run("before-save", self)
             self.document.text = self.editor.toPlainText()
+            previous_path = self.document.path
             self.document.save(path)
+            if previous_path != self.document.path:
+                self.intelligence.release(self.editor)
+            self.intelligence.saved()
             self.hooks.run("after-save", self)
             self.refresh_document()
             self.message("Saved " + str(self.document.path))
@@ -1037,16 +1132,25 @@ class Ninemacs(QMainWindow):
         self.timer.start()
 
     def update_editor_language(self):
-        language = "python" if self.document.path and self.document.path.suffix.lower() == ".py" else "org"
+        suffix = self.document.path.suffix.lower() if self.document.path else ".org"
+        language = {".org": "org", ".py": "python"}.get(suffix, "text")
         if language == self.editor.editor_language:
             return
         self.highlighter.setDocument(None)
+        if self.editor.editor_language == "org":
+            self._org_mode = self.mode
+        if self.main_python_highlighter:
+            self.main_python_highlighter.timer.stop()
+            self.read_python_highlighter.timer.stop()
+            self.main_python_highlighter.setDocument(None)
+            self.read_python_highlighter.setDocument(None)
+        if hasattr(self.editor, "code_highlighter"):
+            del self.editor.code_highlighter
         self.editor.set_source_blocks([])
         self.editor.set_horizontal_rules([])
         self.editor.editor_language = language
         self.folded.clear()
         if language == "python":
-            self._org_mode = self.mode
             if self.main_python_highlighter is None:
                 self.main_python_highlighter = PythonHighlighter(self.editor, self)
                 self.read_python_highlighter = PythonHighlighter(self.preview, self)
@@ -1057,13 +1161,9 @@ class Ninemacs(QMainWindow):
             self.highlighter = self.main_python_highlighter
             self.set_mode("source")
         else:
-            self.main_python_highlighter.timer.stop()
-            self.read_python_highlighter.timer.stop()
-            self.read_python_highlighter.setDocument(None)
-            del self.editor.code_highlighter
             self.org_highlighter.setDocument(self.editor.document())
             self.highlighter = self.org_highlighter
-            self.set_mode(getattr(self, "_org_mode", "split"))
+            self.set_mode(getattr(self, "_org_mode", "split") if language == "org" else "source")
         self.style_tabs(self.editor)
         self.editor.match_delimiters()
 
@@ -1084,23 +1184,30 @@ class Ninemacs(QMainWindow):
             self.message("Rendering failed — see reading view for details")
 
     def render_preview(self):
+        self.apply_novelist_layout()
         scroll = self.preview.verticalScrollBar().value()
         self.scroll_sync.busy = True
         try:
-            if self.editor.editor_language == "python":
+            if self.editor.editor_language != "org":
+                self.preview.description_layouts = []
                 font = self.area_font("editor")
                 self.preview.setFont(font)
                 self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; padding-left: 0px; }}")
                 self.preview.setTabStopDistance(self.editor.fontMetrics().horizontalAdvance(" ") * self.editor.tab_width)
                 self.preview.setPlainText(self.document.text)
-                self.read_python_highlighter.rebuild()
+                if self.editor.editor_language == "python":
+                    self.read_python_highlighter.rebuild()
                 self.preview.update_code_source_map()
             else:
                 font = self.area_font("reading")
                 self.preview.setFont(font)
-                self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; padding-left: 16px; }}")
-                self.preview.setHtml(Renderer(self).document(self.root))
+                padding = 0 if self.novelist_settings["read"]["enabled"] else 16
+                self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; padding-left: {padding}px; }}")
+                renderer = Renderer(self)
+                self.preview.setHtml(renderer.document(self.root))
+                self.preview.description_layouts = renderer.description_layouts
                 self.preview.pad_source_blocks()
+                self.preview.pad_description_tables()
                 self.preview.update_source_map(self.editor.blockCount())
             self.preview.update_scroll_padding()
             self.preview.verticalScrollBar().setValue(scroll)
@@ -1308,18 +1415,15 @@ class Ninemacs(QMainWindow):
             path = Path(relative)
             if not path.is_absolute():
                 path = (self.document.path.parent if self.document.path else Path.cwd()) / path
-            if path.suffix.lower() in (".org", ".py"):
-                try:
-                    self.open_document(path)
-                except Exception:
-                    self.error("Unable to open link", traceback.format_exc())
-            else:
-                self.message("This prototype opens .org and .py file links only")
+            try:
+                self.open_document(path)
+            except Exception:
+                self.error("Unable to open link", traceback.format_exc())
         else:
             self.message("Unsupported link type: " + url.scheme())
 
     def fill_paragraph(self):
-        if self.editor.editor_language == "python":
+        if self.editor.editor_language != "org":
             from .dialog_actions import fill_comment
             fill_comment(self.editor)
             return
@@ -1331,6 +1435,11 @@ class Ninemacs(QMainWindow):
         complete(self)
 
     def meta_return(self, todo=False):
+        if self.editor.editor_language == "text":
+            if not todo:
+                from .tabs import newline
+                newline(self.editor)
+            return
         if self.editor.editor_language == "python":
             if not todo:
                 from .dialog_actions import continue_comment
@@ -1406,6 +1515,7 @@ class Ninemacs(QMainWindow):
             self.macro_status.setVisible(bool(status))
         if hasattr(self, "buffers"):
             self.buffers.update_labels()
+        self.git_status.set_file(None if self.start_page_active or self.directory_browser() else self.document.path)
         if self.start_page_active:
             self.setWindowTitle("Welcome — " + APP_NAME)
             self.cursor_status.setText(self.theme.name.title())
@@ -1420,7 +1530,7 @@ class Ninemacs(QMainWindow):
         label = name + ("  •" if self.document.dirty else "")
         self.setWindowTitle(label + " — " + APP_NAME)
         cursor = self.editor.textCursor()
-        self.cursor_status.setText(f"Ln {cursor.blockNumber()+1}, Col {cursor.positionInBlock()+1}    UTF-8    {self.theme.name.title()}")
+        self.cursor_status.setText(f"Ln {cursor.blockNumber()+1}, Col {cursor.positionInBlock()+1}    {self.document.encoding.upper()}    {self.theme.name.title()}")
 
     def about(self):
         QMessageBox.about(self, "About " + APP_NAME,

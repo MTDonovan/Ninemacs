@@ -162,7 +162,7 @@ def comment_region(widget):
                 return offset, offset + len(value), "", "css"
             offset += len(value)
         return None
-    if language is None:
+    if language in (None, "text"):
         start = text.rfind("\n\n", 0, point) + 2
         if start == 1:
             start = 0

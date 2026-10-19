@@ -2,3 +2,6 @@ PySide6==6.10.2
 tree-sitter==0.25.2
 tree-sitter-org==0.24.0
 Pygments==2.19.2
+python-lsp-server==1.15.0
+lsprotocol==2025.0.0
+psutil==7.2.2

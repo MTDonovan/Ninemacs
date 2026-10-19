@@ -2,9 +2,10 @@
 from pathlib import Path
 import sys
 import runpy
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_submodules, collect_data_files, copy_metadata
 
 project = Path(SPECPATH).parent
+runpy.run_path(str(project / "packaging" / "make_api_stubs.py"))["generate"](project)
 sys.path.insert(0, str(project))
 from ninemacs import __version__
 from ninemacs.branding import APP_NAME
@@ -38,10 +39,10 @@ analysis = Analysis(
     [str(project / "packaging" / "desktop_entry.py")],
     pathex=[str(project)],
     binaries=grammar_binaries,
-    datas=grammar_data + [(str(project / folder), folder)
+    datas=grammar_data + copy_metadata("python-lsp-server", recursive=True) + collect_data_files("jedi") + collect_data_files("parso") + [(str(project / folder), folder)
                           for folder in ("themes", "config", "examples", "assets")],
     # User init.py imports are evaluated at runtime, outside build analysis.
-    hiddenimports=grammar_imports + collect_submodules("ninemacs") + ["platform"],
+    hiddenimports=grammar_imports + collect_submodules("ninemacs") + collect_submodules("pylsp") + ["platform"],
     hookspath=[],
     runtime_hooks=[],
     excludes=[],
@@ -60,7 +61,14 @@ executable = EXE(
     upx=False,
     console=False,
 )
+# Console-subsystem helper keeps real stdio pipes on Windows. QProcess
+# launches it in the background; it shares the desktop bundle's libraries.
+language_server = EXE(
+    python_archive, analysis.scripts, [],
+    exclude_binaries=True, name="ninemacs-lsp", console=True,
+    debug=False, bootloader_ignore_signals=False, strip=False, upx=False,
+)
 bundle = COLLECT(
-    executable, analysis.binaries, analysis.datas,
+    executable, language_server, analysis.binaries, analysis.datas,
     strip=False, upx=False, name="ninemacs",
 )

@@ -1,15 +1,17 @@
 """Directory tabs, real file operations, and keyboard workflows on temporary files."""
 import os
+import sys
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QProcess
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox, QInputDialog
 from ninemacs.app import Ninemacs
 from ninemacs.editing import Text
+from ninemacs.lsp_client import LspClient
 
 
 class DiredTests(unittest.TestCase):
@@ -228,9 +230,73 @@ class DiredTests(unittest.TestCase):
         moved = self.directory / "moved"
         with patch.object(QInputDialog, "getText", return_value=(str(moved), True)):
             browser.rename()
+        self.assertFalse(self.errors, self.errors)
+        self.assertTrue(moved.is_dir())
         self.assertEqual(child_browser.directory, moved)
         self.assertEqual(inside.document.path, moved / "inside.org")
         self.assertFalse(self.errors)
+
+    def test_directory_rename_releases_a_previous_file_git_query_and_keeps_polling(self):
+        browser = self.browse()
+        child_browser = self.browse(self.child)
+        status = self.app.git_status
+        def query(stage):
+            status._stage = stage
+            status.deadline.start(30000)
+            status.process.setWorkingDirectory(str(self.child))
+            status.process.start(sys.executable, ['-I', '-S', '-c', 'import sys; sys.stdin.buffer.read()'])
+        with patch.object(status, '_start', query):
+            self.app.open_document(self.child / 'inside.org')
+            inside = self.app.buffers.current
+            self.assertTrue(status.process.waitForStarted(3000))
+            self.app.buffers.activate(browser.buffer); browser.select(self.child)
+            moved = self.directory / 'moved'
+            original = Path.rename
+            def windows_rename(source, destination):
+                if source == self.child and status.process.state() != QProcess.ProcessState.NotRunning:
+                    raise PermissionError('Windows cwd lock held by previous Git query')
+                return original(source, destination)
+            with patch.object(QInputDialog, 'getText', return_value=(str(moved), True)), patch.object(Path, 'rename', windows_rename):
+                browser.rename()
+        self.assertFalse(self.errors, self.errors)
+        self.assertEqual(child_browser.directory, moved)
+        self.assertEqual(inside.document.path, moved / 'inside.org')
+        self.assertEqual(status.process.state(), QProcess.ProcessState.NotRunning)
+        self.assertFalse(status._closed)
+        self.assertTrue(status.timer.isActive())
+        status.process.setWorkingDirectory('')  # Restore the fixture's overridden cwd.
+        self.app.buffers.activate(inside)
+        self.assertEqual(status.directory, str(moved))
+
+    def test_directory_rename_releases_cached_language_server_cwd_and_documents(self):
+        browser = self.browse()
+        child_browser = self.browse(self.child)
+        self.app.open_document(self.child / 'inside.org')
+        inside = self.app.buffers.current
+        engine = self.app.intelligence
+        snapshot = engine.snapshot(self.app.editor)
+        client = LspClient(engine, [sys.executable, '-I', '-S', '-c', 'import sys; sys.stdin.buffer.read()'], self.child)
+        engine.clients[('python', str(self.child), 0)] = client
+        engine.documents[snapshot.uri] = snapshot
+        client.documents[snapshot.uri] = (1, snapshot.text)
+        engine.active = snapshot
+        self.assertTrue(client.process.waitForStarted(3000))
+        self.app.buffers.activate(browser.buffer); browser.select(self.child)
+        moved = self.directory / 'moved'
+        original = Path.rename
+        def windows_rename(source, destination):
+            if source == self.child and client.process.state() != QProcess.ProcessState.NotRunning:
+                raise PermissionError('Windows cwd lock held by cached language server')
+            return original(source, destination)
+        with patch.object(QInputDialog, 'getText', return_value=(str(moved), True)), patch.object(Path, 'rename', windows_rename):
+            browser.rename()
+        self.assertFalse(self.errors, self.errors)
+        self.assertEqual(child_browser.directory, moved)
+        self.assertEqual(inside.document.path, moved / 'inside.org')
+        self.assertEqual(client.process.state(), QProcess.ProcessState.NotRunning)
+        self.assertFalse(engine.clients)
+        self.assertNotIn(snapshot.uri, engine.documents)
+        self.assertIsNone(engine.active)
 
     def test_rename_and_copy_refuse_overwrite_and_cancellation_changes_nothing(self):
         browser = self.browse(); browser.select(self.org)

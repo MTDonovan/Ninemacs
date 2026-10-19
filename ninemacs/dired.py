@@ -287,6 +287,11 @@ class DirectoryBrowser(QWidget):
                     target = destination / within(buffer.document.path, source)
                     if any(other not in affected and other.document.path == target for other in self.app.buffers.items):
                         raise ValueError(f"The destination already has an open file buffer: {target}")
+                # Windows prevents moving a directory held as a subprocess cwd.
+                # Analysis shutdown can dispatch process callbacks, so drain
+                # Git last; its refresh is paused while the old query exits.
+                self.app.intelligence.release_directory(source)
+                self.app.git_status.release_directory(source)
                 source.rename(destination)
                 for buffer in affected:
                     buffer.document.path = destination / within(buffer.document.path, source)
@@ -367,6 +372,8 @@ class DirectoryBrowser(QWidget):
         for path in paths:
             try:
                 affected = [] if path.is_symlink() else self.affected_buffers(path)
+                self.app.intelligence.release_directory(path)
+                self.app.git_status.release_directory(path)
                 if path.is_dir() and not path.is_symlink():
                     shutil.rmtree(path)
                 else:

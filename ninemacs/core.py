@@ -89,6 +89,8 @@ class Document:
         self.text = ""
         self.newline = "\n"
         self.bom = False
+        self.encoding = "utf-8"
+        self.encoding_bom = b""
         self.saved_text = ""
         self.disk_bytes = None
 
@@ -98,10 +100,22 @@ class Document:
 
     def load(self, path):
         path = Path(path).resolve()
+        if path.exists() and not path.is_file():
+            raise OSError(f"Not a regular text file: {path}")
         raw = path.read_bytes()
-        decoded = raw.decode("utf-8-sig")
+        encoding, marker = "utf-8", b""
+        for prefix, codec in ((b"\xff\xfe\x00\x00", "utf-32-le"), (b"\x00\x00\xfe\xff", "utf-32-be"),
+                              (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be"),
+                              (b"\xef\xbb\xbf", "utf-8")):
+            if raw.startswith(prefix):
+                encoding, marker = codec, prefix
+                break
+        decoded = raw[len(marker):].decode(encoding)
+        if any(ord(char) < 32 and char not in "\t\n\r\f\b\x1b" for char in decoded):
+            raise UnicodeError("This appears to be a binary file. Ninemacs opens plain-text files.")
         self.path, self.disk_bytes = path, raw
         self.bom = raw.startswith(b"\xef\xbb\xbf")
+        self.encoding, self.encoding_bom = encoding, marker
         # Retain the entire original byte stream for a no-op save, including
         # mixed line endings. Edited documents use their dominant convention.
         self.newline = "\r\n" if decoded.count("\r\n") > decoded.count("\n") / 2 else "\n"
@@ -113,9 +127,9 @@ class Document:
         if target == self.path and target.exists() and not overwrite:
             if target.read_bytes() != self.disk_bytes:
                 raise RuntimeError("This file changed on disk. Save a copy to avoid losing those changes.")
-        raw = self.text.replace("\n", self.newline).encode("utf-8")
-        if self.bom:
-            raw = b"\xef\xbb\xbf" + raw
+        raw = self.text.replace("\n", self.newline).encode(self.encoding)
+        prefix = (b"\xef\xbb\xbf" if self.bom else b"") if self.encoding == "utf-8" else self.encoding_bom
+        raw = prefix + raw
         if self.text == self.saved_text and self.disk_bytes is not None:
             raw = self.disk_bytes
         fd, temporary = tempfile.mkstemp(prefix=".ninemacs-", dir=target.parent)

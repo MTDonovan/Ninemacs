@@ -2,6 +2,7 @@
 from PySide6.QtCore import QTimer, QRectF, QRect, Qt, QEvent
 from PySide6.QtGui import QPainter, QColor, QTextCursor, QFontMetricsF, QTextCharFormat
 from PySide6.QtWidgets import QApplication, QPlainTextEdit, QWidget, QTextEdit
+from .novelist import side_margin, update_border
 
 
 class LineNumberArea(QWidget):
@@ -47,7 +48,7 @@ class BlockTextEdit(QPlainTextEdit):
         self._match_cache = None
 
     def keyPressEvent(self, event):
-        if getattr(self, "editor_language", None) in ("python", "qss", "toml") and not self.isReadOnly():
+        if getattr(self, "editor_language", None) in ("python", "qss", "toml", "text") and not self.isReadOnly():
             modifiers = event.modifiers()
             if (self.editor_language == "python"
                     and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
@@ -67,10 +68,13 @@ class BlockTextEdit(QPlainTextEdit):
 
     def update_gutter_width(self, *_):
         width = (14 + self.fontMetrics().horizontalAdvance("9") * len(str(max(1, self.blockCount())))) if self.line_numbers else 0
-        self.setViewportMargins(width, 0, 0, 0)
+        side = side_margin(self, width)
+        if (self.viewportMargins().left(), self.viewportMargins().right()) != (width + side, side):
+            self.setViewportMargins(width + side, 0, side, 0)
         self.gutter.setVisible(self.line_numbers)
-        self.gutter.setGeometry(self.contentsRect().left(), self.contentsRect().top(), width, self.contentsRect().height())
+        self.gutter.setGeometry(self.contentsRect().left() + side, self.contentsRect().top(), width, self.contentsRect().height())
         self.gutter.update()
+        update_border(self)
 
     def set_line_numbers(self, visible):
         self.line_numbers = bool(visible)
