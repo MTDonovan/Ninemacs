@@ -1208,6 +1208,7 @@ class Ninemacs(QMainWindow):
                 self.preview.description_layouts = renderer.description_layouts
                 self.preview.pad_source_blocks()
                 self.preview.pad_description_tables()
+                self.preview.pad_description_tables()
                 self.preview.update_source_map(self.editor.blockCount())
             self.preview.update_scroll_padding()
             self.preview.verticalScrollBar().setValue(scroll)
