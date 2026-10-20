@@ -4,7 +4,8 @@ QFrame#completionPopup QListWidget { padding: 2px; }
 QFrame#completionPopup QListWidget::item { padding: 4px 8px; }
 QMainWindow, QDialog { background: @background; }
 QDialog#bufferSwitcher { border: 2px solid @accent; }
-QWidget#sidebar { background: @panel; border-right: 1px solid @border; }
+QWidget#sidebar { background: @panel; border: none; }
+QSplitter#sidebarSplitter { border: none; }
 QLabel#brand { background: @panel; color: @accent; font-size: 24px; font-weight: bold; }
 QLabel#eyebrow { background: transparent; color: @muted; font-size: 11px; letter-spacing: 1px; }
 QLabel#subtitle { background: transparent; color: @muted; }
@@ -23,9 +24,10 @@ QToolButton#tabClose:hover, QToolButton#tabClose:pressed { background: transpare
 QWidget#documentControls QPushButton { background: transparent; padding: 4px 8px; }
 QWidget#documentControls QPushButton:hover, QWidget#documentControls QPushButton:focus { border-color: @accent; }
 QWidget#documentControls QPushButton:checked { background: transparent; color: @accent; border-color: @accent; }
-QTreeWidget { background: @panel; border: none; outline: none; }
-QTreeWidget::item { padding: 7px 4px; }
-QTreeWidget::item:selected { color: @foreground; background: @selection; border-radius: 4px; }
+QTreeWidget, QTreeView { background: @panel; border: none; outline: none; }
+QTreeWidget::item, QTreeView::item { padding: 7px 4px; }
+QTreeWidget::item:selected, QTreeView::item:selected { color: @foreground; background: @selection; border-radius: 4px; }
+QLabel#projectRoot { color: @muted; padding: 4px; }
 QPlainTextEdit, QTextBrowser { border: none; padding: 16px; selection-background-color: @selection; selection-color: @foreground; }
 QPlainTextEdit#orgEditor, QTextBrowser#readingView { padding-left: 0px; padding-top: 0px; padding-bottom: 0px; }
 QPlainTextEdit#consoleOutput, QPlainTextEdit#consoleInput { background: @panel; }

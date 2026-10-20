@@ -2178,3 +2178,92 @@ PyInstaller 6.22.3 build succeeded. The frozen 0.11.5 app completed an offscreen
 probe using large Org/Python files: asynchronous updates, Read/Split transitions,
 source/undo preservation and clean application close. Shell launcher remains LF.
 Native Windows, macOS and visible Linux desktop performance were not measured.
+
+* 0.11.6: configurable top-right buttons
+
+Added app.topbar_buttons_visible, a boolean Python configuration property.
+False hides the Sidebar, Write, Split, Read and Save group and removes its
+QMenuBar corner allocation. True restores the group with the existing
+start-page/document visibility rules. Menus, tabs, view commands and shortcuts
+remain available. Theme/view/font changes keep the configured visibility.
+
+Configuration reload resets the setting to True before loading init.py, restores
+its previous value on failure, and ignores user configuration in safe mode.
+The example config, README and generated configuration API stub include the
+setting (typed as bool).
+
+Validation: Python 3.12.14, Qt/PySide6 6.10.2, Linux offscreen. 54 relevant
+cases passed: 14 markup/top-bar checks, 8 start-page checks, 6 default-directory
+configuration checks, 18 layout/completion checks and 8 Novelist checks.
+Three new tests cover hiding/restoring and menu width, configuration startup,
+reload/defaults/rollback/safe mode, and start-page/Dired/file transitions.
+Existing tests exercise light/dark themes, wide fonts and native Qt styles.
+Inspected an offscreen capture with the controls hidden: the menu row, tabs,
+editor and sidebar retain their layout. Python/stub syntax and archive integrity
+checked. The full editor suite, native Windows and packaged builds were not
+rerun for this UI configuration change.
+
+* 0.11.7: project tree sidebar
+
+Added View -> Project tree and the view-toggle-project-tree command. This
+checkable toggle replaces the Org outline with a lazy QFileSystemModel/QTreeView
+and remembers the menu preference in view.json. The existing Sidebar visibility
+control is independent; enabling the tree from the menu reveals a hidden sidebar.
+The model is created only when the project tree is first enabled. Directories
+populate asynchronously on demand, with filesystem watching for external changes.
+
+Python settings: app.project_tree_enabled (bool, default False) and optional
+app.project_directory (existing Path/string, default None). Automatic roots use
+the active file or Dired folder's nearest .git directory/file, falling back to
+its folder outside Git. A concrete non-Git project keeps its root while opening
+its descendants or new buffers. Fresh start pages use default_directory. A pinned
+root supports home/environment expansion and config-relative paths. Configuration
+wins over the saved menu choice; removing settings resets to saved/default values,
+failed reloads restore settings, and safe mode starts with the outline.
+
+Double-click/Enter opens files through normal buffers, reusing unsaved edits and
+undo history. Directories expand/collapse. Current-file selection follows buffer
+changes; a file outside a pinned root clears the selection. No root scans/path
+resolution/model resets occur on cursor-only status updates. Returning to an Org
+buffer after Dired also rebuilds a cleared outline even when its headings have
+not changed. Example config, README and generated API stubs document the settings.
+
+Validation: Python 3.12.14, PySide6/Qt 6.10.2, Linux offscreen. All 546 cases across
+53 isolated test modules succeeded: 535 passed, 11 skipped. The 16 new cases cover
+settings/defaults/safe mode/preferences/reload/rollback, Git/worktree and nested
+roots, Dired, pinned roots, Unicode paths, keyboard directory/file activation,
+plain-text files, existing dirty-buffer undo, file creation/deletion watching,
+outline restoration, error recovery and avoiding filesystem work during motion.
+The full run used three concurrent module processes. A validation-only adapter
+translated this host's outer /proc process IDs for Git child-process tests; no
+production code or distributed files contain that adapter. Light and dark tree
+captures were inspected. Python/stub syntax, ZIP integrity, original entry
+metadata and unchanged payload preservation were checked. Native Windows/macOS
+and packaged builds were not run for this change.
+
+* 0.11.8: draggable sidebar width
+
+Replaced the fixed-width sidebar's horizontal layout with a dedicated outer
+SidebarSplitter. Its eight-pixel drag target has a faint center grip and border,
+a horizontal resize cursor, a tooltip/accessibility label and theme-colored
+hover/drag feedback. This handle is separate from the Write/Read splitter.
+
+Initial sidebar width remains 248 pixels. Dragging adjusts it live. Minimum
+sidebar/editor-area widths and non-collapsible panes prevent accidental collapse.
+The editor takes remaining window space on resize. Hiding the sidebar removes
+its handle and releases its space; showing it restores the chosen width within
+the current window. Both the Org outline and project tree use the same boundary.
+README documents the interaction. The gutter layout assertion now includes only
+the intentional drag handle, without extra surrounding margins.
+
+Validation: Python 3.12.14, PySide6/Qt 6.10.2, Linux offscreen. All 552 cases across
+54 isolated modules succeeded: 541 passed and 11 skipped. Six new cases exercise
+real mouse drags in both directions, pane limits, text/selection/undo and outline
+expansion preservation, project model/buffer preservation, hide/show/window
+resizing, theme-aware visible grip/cursor, Write/Read/Split, start page and Dired.
+Existing layout/completion, top-bar/font/style, Novelist, project-tree and the
+full editor suite also pass. Light/dark outline and project-tree captures were
+inspected. Python syntax, archive integrity, original entry metadata and unchanged
+payload preservation were checked. The test harness used the existing validation-
+only PID namespace adapter for Git process tests; it is not distributed.
+Native Windows/macOS and packaged builds were not run for this UI change.

@@ -55,7 +55,8 @@ class LayoutCompletionTests(unittest.TestCase):
                 self.app.set_mode(mode); self.events()
                 widget = self.app.preview if mode == 'read' else self.app.editor
                 x = (widget if mode == 'read' else widget.gutter).mapTo(self.app, QPoint(0, 0)).x()
-                expected = self.app.sidebar.geometry().right() + 1 if visible else 0
+                # The only gap is the sidebar's draggable boundary.
+                expected = self.app.sidebar_splitter.handle(1).geometry().right() + 1 if visible else 0
                 self.assertEqual(x, expected, (visible, mode, x))
 
     def test_line_number_command_preserves_text_region_and_persists_through_reload_restart(self):

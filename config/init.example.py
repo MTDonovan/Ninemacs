@@ -8,6 +8,16 @@ from datetime import date
 
 # Public helpers for editor commands: from ninemacs.editing import Text
 
+# Hide Sidebar, Write/Split/Read and Save buttons beside the menus.
+# Menu commands and keyboard shortcuts remain available.
+# app.topbar_buttons_visible = False
+
+# Show project files in the sidebar instead of the Org heading hierarchy.
+# Uses the current file's Git root, or its directory outside Git projects.
+# app.project_tree_enabled = True
+# Optional: pin a root instead of following the current buffer.
+# app.project_directory = "~/Projects/my-project"
+
 # Shared fallback directory for Find file, Browse and unsaved-document Save As.
 # An open file's directory still takes precedence.
 # app.default_directory = r"C:\Users\YourName\Documents\Notes"

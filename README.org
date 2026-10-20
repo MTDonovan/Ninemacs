@@ -63,6 +63,58 @@ For large Org files, a visible Read view refreshes after an additional idle
 pause. Explicit =app.refresh_document()= still refreshes both views immediately.
 Custom parser/highlighter implementations retain synchronous callbacks.
 
+** Top-right buttons
+
+To hide Sidebar, Write, Split, Read and Save buttons from the menu row, add
+this to =~/.ninemacs/init.py=:
+
+#+begin_src python
+app.topbar_buttons_visible = False
+#+end_src
+
+Reload configuration or restart the app. Set it to =True= to restore the
+buttons. Menus, tabs and keyboard shortcuts remain available. The setting
+applies across the start page, file buffers, Dired, view switches and themes.
+Removing the setting and reloading restores the default (=True=). A failed
+configuration reload restores its previous value; safe mode uses the default.
+
+** Project tree sidebar
+
+Use *View → Project tree* to replace the Org heading hierarchy with a file
+and directory tree. The check mark indicates which sidebar is active; turning
+it off restores the outline. The menu choice is remembered across launches.
+The palette command is =view-toggle-project-tree= and can be bound with
+=app.bind=. Enabling it from the menu also reveals a hidden sidebar.
+
+To choose the sidebar in =~/.ninemacs/init.py=:
+
+#+begin_src python
+app.project_tree_enabled = True
+# Optional: always show a specific project instead of following the buffer.
+# app.project_directory = "~/Projects/my-project"
+#+end_src
+
+Python configuration overrides the saved menu preference. Assign =False= to
+restore the outline. This setting preserves sidebar visibility, so it can be
+combined with a closed sidebar on launch. Set =app.project_directory = None=
+to return to automatic root selection. Relative roots resolve from the config
+directory; home and environment-variable expansion are supported. A pinned
+root must be an existing directory.
+
+Automatic roots use the current file or Dired directory's nearest Git root
+(including worktrees). Outside Git, the current folder becomes the root;
+opening its descendants keeps that root. New buffers keep the current project,
+and a fresh start page uses =app.default_directory=. Switching to another
+project updates the tree. Directories load on demand in the background.
+Double-click a directory (or press Enter) to expand/collapse it; double-click
+a file (or press Enter) to open it in a regular buffer. Existing buffers and
+their unsaved edits are reused. All files are listed, including dotfiles;
+normal text-file validation applies when opening them.
+
+Removing Python settings and reloading restores the saved menu choice and
+automatic roots. Failed reloads restore the previous settings. Safe mode starts
+with the Org outline and ignores saved preferences and Python configuration.
+
 ** Existing Org Machine configuration
 
 Fresh installations use =~/.ninemacs=. If that directory does not exist and
@@ -511,8 +563,15 @@ Use the *Sidebar* button with the panel icon in the top bar,
 *View → Toggle sidebar*, or the =view-toggle-sidebar= command in the palette.
 Its tooltip says Hide sidebar or Show sidebar for the next action.
 The button remains available when the sidebar is hidden. Sidebar visibility
-is a session choice. The sidebar contains only the Org heading tree;
+is a session choice. By default the sidebar contains the Org heading tree;
 commands are available from the menus and palette.
+
+Drag the faint grip on the sidebar/editor border to adjust the sidebar width.
+The resize cursor and a brighter grip appear on hover. This works for both the
+Org outline and project tree, in Write, Read and Split modes. Hiding and showing
+the sidebar preserves its chosen width in the current window. The sidebar and
+editor have minimum widths so neither disappears while dragging.
+
 
 #+caption: Write view with the sidebar hidden
 [[file:screenshots/sidebar-hidden.png]]

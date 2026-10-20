@@ -40,6 +40,8 @@ from .macros import KeyboardMacros
 from .git_status import GitBranchStatus
 from .languages import Languages
 from .intelligence import Intelligence
+from .project_tree import ProjectTree
+from .sidebar import SidebarSplitter
 
 
 class Palette(QDialog):
@@ -187,6 +189,9 @@ class Ninemacs(QMainWindow):
         self.resize(1320, 870)
         self.config_dir = configuration_directory(config_dir)
         self._default_directory = Path.home()
+        self._topbar_buttons_visible = True
+        self._project_directory = None
+        self._project_tree_enabled = False
         self._script_stack = []
         self.safe_mode = safe_mode
         self.document = Document()
@@ -206,6 +211,8 @@ class Ninemacs(QMainWindow):
                         self.view_preferences["line_numbers"] = preferences["line_numbers"]
                     if isinstance(preferences.get("indent_guides"), bool):
                         self.view_preferences["indent_guides"] = preferences["indent_guides"]
+                    if isinstance(preferences.get("project_tree"), bool):
+                        self.view_preferences["project_tree"] = preferences["project_tree"]
                     if isinstance(preferences.get("theme"), str):
                         self.view_preferences["theme"] = preferences["theme"]
                     if isinstance(preferences.get("novelist"), dict):
@@ -219,6 +226,7 @@ class Ninemacs(QMainWindow):
         except (OSError, ValueError, TypeError):
             self.theme.load("paper")
         self.line_numbers = self.view_preferences.get("line_numbers", True)
+        self._project_tree_enabled = self.view_preferences.get("project_tree", False)
         self.indent_guides = self.view_preferences.get("indent_guides", True)
         self.novelist_settings = novelist_settings(self.view_preferences.get("novelist"))
         self.appearance = {}
@@ -291,12 +299,77 @@ class Ninemacs(QMainWindow):
             path = self.config_dir.resolve() / path
         self._default_directory = path.resolve()
 
+    @property
+    def topbar_buttons_visible(self) -> bool:
+        """Show Sidebar, Write/Split/Read and Save buttons beside the menus."""
+        return self._topbar_buttons_visible
+
+    @topbar_buttons_visible.setter
+    def topbar_buttons_visible(self, visible: bool):
+        if not isinstance(visible, bool):
+            raise TypeError("topbar_buttons_visible must be True or False")
+        self._topbar_buttons_visible = visible
+        if hasattr(self, "top_controls"):
+            self.refresh_document_controls()
+
     def file_start_directory(self):
         """Prefer the current buffer's directory, otherwise the configured default."""
         browser = self.directory_browser()
         if browser:
             return browser.directory
         return self.document.path.resolve().parent if self.document.path else self.default_directory
+
+    @property
+    def project_tree_enabled(self) -> bool:
+        """Replace the Org outline with a filesystem tree in the sidebar."""
+        return self._project_tree_enabled
+
+    @project_tree_enabled.setter
+    def project_tree_enabled(self, enabled: bool):
+        if not isinstance(enabled, bool):
+            raise TypeError("project_tree_enabled must be True or False")
+        self._project_tree_enabled = enabled
+        if hasattr(self, "project_sidebar") and not getattr(self, "_reloading_config", False):
+            self.refresh_sidebar()
+
+    @property
+    def project_directory(self):
+        """Pinned tree root, or None to follow the current file's project."""
+        return self._project_directory
+
+    @project_directory.setter
+    def project_directory(self, value):
+        if value is None:
+            path = None
+        else:
+            if value == "":
+                raise ValueError("Project directory cannot be empty")
+            path = Path(os.path.expandvars(os.fspath(value))).expanduser()
+            if not path.is_absolute():
+                path = self.config_dir.resolve() / path
+            path = path.resolve()
+            if not path.is_dir():
+                raise ValueError("Project directory does not exist: " + str(path))
+        self._project_directory = path
+        if hasattr(self, "project_sidebar") and not getattr(self, "_reloading_config", False):
+            self.project_sidebar._context = None
+            self.project_sidebar._established = False
+            self.refresh_sidebar()
+
+    def refresh_sidebar(self):
+        self.sidebar_stack.setCurrentWidget(self.project_sidebar if self.project_tree_enabled else self.outline)
+        self.project_tree_action.setChecked(self.project_tree_enabled)
+        self.project_sidebar.sync()
+
+    def toggle_project_tree(self):
+        enabled = not self.project_tree_enabled
+        if not self.safe_mode:
+            preferences = {**self.view_preferences, "project_tree": enabled}
+            save_preferences(self.config_dir / "view.json", preferences)
+            self.view_preferences = preferences
+        self.project_tree_enabled = enabled
+        if enabled and self.sidebar.isHidden():
+            self.toggle_sidebar()
 
     def directory_browser(self):
         return self.buffers.current.browser if hasattr(self, "buffers") else None
@@ -428,22 +501,24 @@ class Ninemacs(QMainWindow):
         return button
 
     def build_ui(self):
-        center = QWidget()
-        outer = QHBoxLayout(center)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
+        self.sidebar_splitter = center = SidebarSplitter(self)
         self.sidebar = sidebar = QWidget()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(248)
+        sidebar.setMinimumWidth(140)
         left = QVBoxLayout(sidebar)
         left.setContentsMargins(8, 0, 8, 8)
         self.outline = QTreeWidget()
         self.outline.setHeaderHidden(True)
         self.outline.setIndentation(12)
         self.outline.itemClicked.connect(self.outline_jump)
-        left.addWidget(self.outline, 1)
-        outer.addWidget(sidebar)
+        self.sidebar_stack = QStackedWidget()
+        self.sidebar_stack.addWidget(self.outline)
+        self.project_sidebar = ProjectTree(self)
+        self.sidebar_stack.addWidget(self.project_sidebar)
+        left.addWidget(self.sidebar_stack, 1)
+        center.addWidget(sidebar)
         main = QWidget()
+        main.setMinimumWidth(240)
         right = QVBoxLayout(main)
         self.document_layout = right
         right.setContentsMargins(0, 0, 0, 0)
@@ -532,8 +607,12 @@ class Ninemacs(QMainWindow):
         self.structure_menu = StructureTemplates(self)
         right.addWidget(self.structure_menu)
         right.addWidget(self.file_finder)
-        outer.addWidget(main, 1)
+        center.addWidget(main)
+        center.setStretchFactor(0, 0)
+        center.setStretchFactor(1, 1)
         self.setCentralWidget(center)
+        center.resize(self.width(), self.height())
+        center.setSizes([248, max(240, self.width() - 248 - center.handleWidth())])
         self.cursor_status = QLabel()
         self.macro_status = QLabel()
         self.macro_status.setObjectName("macroStatus")
@@ -546,7 +625,7 @@ class Ninemacs(QMainWindow):
         self.statusBar().addPermanentWidget(self.cursor_status)
         for title, entries in (
             ("File", [("New", "file-new"), ("Find file…", "file-open"), ("Dired…", "dired"), ("Browse…", "file-open-dialog"), ("Save", "file-save"), ("Save as…", "file-save-as"), ("Close tab", "buffer-close")]),
-            ("View", [("Toggle sidebar", "view-toggle-sidebar"), ("Toggle line numbers", "view-toggle-line-numbers"), ("Toggle indentation guides", "view-toggle-indent-guides"), ("Write", "view-source"), ("Split", "view-split"), ("Read", "view-read")]),
+            ("View", [("Toggle sidebar", "view-toggle-sidebar"), ("Project tree", "view-toggle-project-tree"), ("Toggle line numbers", "view-toggle-line-numbers"), ("Toggle indentation guides", "view-toggle-indent-guides"), ("Write", "view-source"), ("Split", "view-split"), ("Read", "view-read")]),
             ("Macros", [("Start recording", "kmacro-start-macro"), ("Finish recording", "kmacro-end-macro"), ("Play last macro", "call-last-kbd-macro"), ("Cancel macro", "kmacro-cancel")]),
             ("Org", [("Insert structure template…", "org-insert-structure-template"), ("Fill paragraph", "org-fill-paragraph"), ("Insert heading or list item", "org-meta-return"), ("Insert TODO heading or checkbox", "org-insert-todo-heading"), ("Next heading", "org-next-heading"), ("Previous heading", "org-previous-heading"), ("Cycle TODO", "org-todo"), ("Toggle checkbox", "org-check"), ("Fold subtree", "org-fold"), ("Expand all", "org-unfold-all")]),
             ("Code", [("Complete at cursor", "completion-at-point"), ("Documentation", "code-documentation"), ("Signature help", "code-signature"), ("Go to definition", "code-definition"), ("Restart language servers", "language-servers-restart")]),
@@ -556,6 +635,10 @@ class Ninemacs(QMainWindow):
             menu = self.menuBar().addMenu(title)
             for text, command in entries:
                 action = QAction(text, self)
+                if command == "view-toggle-project-tree":
+                    self.project_tree_action = action
+                    action.setCheckable(True)
+                    action.setChecked(self.project_tree_enabled)
                 action.triggered.connect(lambda checked=False, n=command: self.execute(n))
                 menu.addAction(action)
             if title == "Org":
@@ -613,6 +696,7 @@ class Ninemacs(QMainWindow):
             ("org-move-item-down", "Move list item down", lambda a: a.move_list_item(1)),
             ("org-update-checkbox-counts", "Update checkbox counters", lambda a: a.update_checkbox_counts()),
             ("view-toggle-sidebar", "Toggle sidebar", lambda a: a.toggle_sidebar()),
+            ("view-toggle-project-tree", "Toggle project tree sidebar", lambda a: a.toggle_project_tree()),
             ("view-toggle-line-numbers", "Toggle line numbers", lambda a: a.set_line_numbers(not a.line_numbers, persist=True)),
             ("view-toggle-indent-guides", "Toggle indentation guides", lambda a: a.set_indent_guides(not a.indent_guides, persist=True)),
             ("org-next-heading", "Next heading", lambda a: a.goto_heading(1)),
@@ -681,6 +765,8 @@ class Ninemacs(QMainWindow):
         previous_languages = self.languages.snapshot()
         previous_intelligence = (self.intelligence.automatic, self.intelligence.delay)
         previous_directory = self.default_directory
+        previous_topbar = self.topbar_buttons_visible
+        previous_project = self.project_tree_enabled, self.project_directory
         previous_novelist = novelist_settings(self.novelist_settings)
         previous_console_commands = self.console_commands.items.copy()
         self._reloading_config = True
@@ -690,6 +776,9 @@ class Ninemacs(QMainWindow):
                     {language: values.copy() for language, values in self.tab_settings.items()})
         try:
             self._default_directory = Path.home()
+            self._topbar_buttons_visible = True
+            self._project_tree_enabled = self.view_preferences.get("project_tree", False)
+            self._project_directory = None
             self.languages.restore(self.languages.defaults)
             self.intelligence.configure()
             self.novelist_settings = novelist_settings(self.view_preferences.get("novelist"))
@@ -737,6 +826,8 @@ class Ninemacs(QMainWindow):
             self.tab_settings = tabs
             self.console_commands.items = previous_console_commands
             self._default_directory = previous_directory
+            self._topbar_buttons_visible = previous_topbar
+            self._project_tree_enabled, self._project_directory = previous_project
             self.novelist_settings = previous_novelist
             self.apply_theme()
             self.error("Configuration failed; previous registrations restored", details)
@@ -786,6 +877,7 @@ class Ninemacs(QMainWindow):
         if self.root:
             self.render_preview()
         self.refresh_document_controls()
+        self.refresh_sidebar()
         self.update_status()
 
     def area_font(self, area):
@@ -926,7 +1018,9 @@ class Ninemacs(QMainWindow):
         # QMenuBar caches its corner widget's size. Invalidate that cache when
         # the start page hides/shows buttons or a new font changes their sizes.
         self.top_controls.layout().activate()
-        self.menuBar().setCornerWidget(self.top_controls, Qt.Corner.TopRightCorner)
+        self.top_controls.setVisible(self.topbar_buttons_visible)
+        controls = self.top_controls if self.topbar_buttons_visible else None
+        self.menuBar().setCornerWidget(controls, Qt.Corner.TopRightCorner)
         self.menuBar().updateGeometry()
         # QMainWindow permits a smaller width than the menu's full size hint.
         # Keep every menu and corner button on this row, using current native
@@ -1232,7 +1326,8 @@ class Ninemacs(QMainWindow):
     def build_outline(self):
         signature = (self.editor, tuple((h.line, h.attrs["level"], h.attrs["title"], h.attrs["todo"])
                                        for h in self.parser.headings))
-        if signature == getattr(self, "_outline_signature", None):
+        if (signature == getattr(self, "_outline_signature", None)
+                and (not self.parser.headings or self.outline.topLevelItemCount())):
             return
         self._outline_signature = signature
         # Preserve the expanded/collapsed outline state while typing.
@@ -1540,6 +1635,7 @@ class Ninemacs(QMainWindow):
             self.scroll_sync.schedule()
 
     def update_status(self):
+        self.project_sidebar.sync()
         if hasattr(self, "macros"):
             status = self.macros.status()
             self.macro_status.setText(status)

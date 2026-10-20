@@ -164,6 +164,87 @@ class MarkupTopbarTests(unittest.TestCase):
         QTest.mouseClick(self.app.sidebar_button, Qt.MouseButton.LeftButton)
         self.assertTrue(self.app.sidebar.isVisible())
 
+    def test_configured_hidden_controls_release_space_and_preserve_view_commands(self):
+        self.app.set_buffer("some text")
+        self.events()
+        source = Text(self.app.editor)
+        source.select(2, 6)
+        width_with_controls = self.app.minimumWidth()
+        self.app.topbar_buttons_visible = False
+        self.events()
+        self.assertTrue(self.app.top_controls.isHidden())
+        self.assertIsNone(self.app.menuBar().cornerWidget(Qt.Corner.TopRightCorner))
+        self.assertLess(self.app.minimumWidth(), width_with_controls)
+        self.assertTrue(self.app.tab_bar.isVisible())
+        self.app.execute("view-read")
+        self.app.execute("view-source")
+        self.events()
+        self.assertEqual((source.anchor, source.position), (2, 6))
+        self.assertTrue(self.app.editor.hasFocus())
+        for theme in ("paper", "monokai", "tron-legacy"):
+            self.app.theme.load(theme)
+            self.app.apply_theme()
+            self.app.resize(640, 800)
+            self.events()
+            self.assertTrue(self.app.top_controls.isHidden())
+            bar = self.app.menuBar()
+            for action in bar.actions():
+                self.assertTrue(bar.rect().contains(bar.actionGeometry(action)))
+        self.app.topbar_buttons_visible = True
+        self.events()
+        self.assertTrue(self.app.top_controls.isVisible())
+        self.assertIs(self.app.menuBar().cornerWidget(Qt.Corner.TopRightCorner), self.app.top_controls)
+        self.assert_all_topbar_labels_fit()
+
+    def test_button_setting_startup_reload_defaults_and_rollback(self):
+        path = self.app.config_dir / "init.py"
+        path.write_text("app.topbar_buttons_visible = False\n", encoding="utf-8")
+        self.assertTrue(self.app.reload_config(show_message=False))
+        self.assertFalse(self.app.topbar_buttons_visible)
+        errors = []
+        self.app.error = lambda *args: errors.append(args)
+        path.write_text("app.topbar_buttons_visible = True\nraise ValueError('rollback')\n", encoding="utf-8")
+        self.assertFalse(self.app.reload_config(show_message=False))
+        self.assertTrue(errors)
+        self.assertFalse(self.app.topbar_buttons_visible)
+        self.assertTrue(self.app.top_controls.isHidden())
+        path.write_text("", encoding="utf-8")
+        self.assertTrue(self.app.reload_config(show_message=False))
+        self.assertTrue(self.app.topbar_buttons_visible)
+        for invalid in ("False", 0, None):
+            with self.assertRaises(TypeError):
+                self.app.topbar_buttons_visible = invalid
+        path.write_text("app.topbar_buttons_visible = False\n", encoding="utf-8")
+        for safe in (False, True):
+            window = Ninemacs(self.app.config_dir, safe_mode=safe)
+            try:
+                window.show()
+                self.events()
+                self.assertEqual(window.topbar_buttons_visible, safe)
+                self.assertEqual(window.top_controls.isVisible(), safe)
+            finally:
+                window.document.saved_text = window.document.text
+                window.close(); window.deleteLater(); self.events()
+
+    def test_hidden_controls_remain_hidden_across_start_page_and_dired(self):
+        self.app.topbar_buttons_visible = False
+        self.app.show_start_page()
+        self.events()
+        self.assertTrue(self.app.top_controls.isHidden())
+        self.app.open_directory(Path(self.temp.name))
+        self.events()
+        self.assertIsNotNone(self.app.directory_browser())
+        self.assertTrue(self.app.top_controls.isHidden())
+        self.app.open_config_buffer()
+        self.events()
+        self.assertIsNone(self.app.directory_browser())
+        self.assertTrue(self.app.top_controls.isHidden())
+        self.app.topbar_buttons_visible = True
+        self.events()
+        self.assertTrue(self.app.top_controls.isVisible())
+        for buffer in self.app.buffers.items:
+            buffer.document.saved_text = buffer.editor.toPlainText()
+
     def assert_all_topbar_labels_fit(self):
         bar, controls = self.app.menuBar(), self.app.top_controls
         self.assertLessEqual(bar.width(), self.app.width())

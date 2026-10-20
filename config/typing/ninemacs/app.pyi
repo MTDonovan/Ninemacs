@@ -34,6 +34,9 @@ class Ninemacs:
     config_dir: Path
     default_directory: Path
     mode: str
+    topbar_buttons_visible: bool
+    project_tree_enabled: bool
+    project_directory: Path | None
     tab_settings: dict[str, Any]
     def __init__(self, config_dir=..., *, safe_mode=...) -> Any:
         ...
@@ -42,6 +45,10 @@ class Ninemacs:
         ...
     def file_start_directory(self) -> Any:
         """Prefer the current buffer's directory, otherwise the configured default."""
+        ...
+    def refresh_sidebar(self) -> Any:
+        ...
+    def toggle_project_tree(self) -> Any:
         ...
     def directory_browser(self) -> Any:
         ...
