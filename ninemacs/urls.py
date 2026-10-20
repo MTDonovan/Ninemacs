@@ -1,6 +1,7 @@
 """Plain web URLs shared by source highlighting, hit testing, and rendering."""
 import html
 import re
+from bisect import bisect_left
 
 URL = re.compile(r"(?<![\w@])(?:https?://|www\.)[^\s<>\[\]\"']+", re.I)
 
@@ -13,6 +14,13 @@ def protected_ranges(text):
 
 
 def urls(text, protected=()):
+    merged = []
+    for a, b in sorted(protected):
+        if merged and a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(b, merged[-1][1]))
+        else:
+            merged.append((a, b))
+    starts = [a for a, _ in merged]
     for match in URL.finditer(text):
         start, end = match.span()
         # Sentence punctuation is not part of the link. Keep balanced URL
@@ -24,7 +32,8 @@ def urls(text, protected=()):
                 end -= 1
             else:
                 break
-        if end > start and not any(a < end and start < b for a, b in protected):
+        index = bisect_left(starts, end) - 1
+        if end > start and (index < 0 or merged[index][1] <= start):
             yield start, end, text[start:end]
 
 

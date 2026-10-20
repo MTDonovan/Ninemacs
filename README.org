@@ -47,6 +47,22 @@ environment's Python with =-m pip install -r requirements.txt= followed
 by =-m ninemacs=. Windows uses =.venv\Scripts\python.exe=; Linux/macOS
 uses =.venv/bin/python=.
 
+** Large files
+
+Cursor movement and region operations share a source/Unicode-position cache.
+Normal typing avoids whole-file delimiter scans and reuses lexer results for
+matching brackets. Python, QSS and TOML buffers above 32 KiB are highlighted
+in a background worker after editing pauses. Large Org buffers similarly
+prepare parsing and syntax styles from a background snapshot. Results from
+superseded edits, buffer switches and explicit refreshes are discarded.
+
+Syntax colors can briefly lag behind rapid input while analysis catches up.
+Only changed syntax rows are reformatted. The hidden Read view is not rebuilt
+on each automatic refresh in Write mode; opening Read or Split makes it current.
+For large Org files, a visible Read view refreshes after an additional idle
+pause. Explicit =app.refresh_document()= still refreshes both views immediately.
+Custom parser/highlighter implementations retain synchronous callbacks.
+
 ** Existing Org Machine configuration
 
 Fresh installations use =~/.ninemacs=. If that directory does not exist and
@@ -254,8 +270,18 @@ PyInstaller app, and packages it with the Flathub runtime. Use
 =dist/ninemacs-<version>.flatpak=; install it with:
 
 #+begin_src sh
-flatpak install --bundle ./dist/ninemacs-<version>.flatpak
+flatpak install --system --reinstall --bundle ./dist/ninemacs-<version>.flatpak
 #+end_src
+
+Use =--user= instead of =--system= if Ninemacs is installed for your user.
+Check with =flatpak list --app --columns=application,installation= and close
+Ninemacs before replacing the bundle. User and system installs are separate.
+
+The shell launcher must use Unix LF line endings, without a UTF-8 BOM.
+The Git attributes keep =*.sh= files in LF format even on Windows, and the
+build script checks the launcher before starting the build. If an older source
+copy reports =bwrap: execvp ninemacs: No such file or directory=, convert
+=packaging/flatpak/launcher.sh= to LF, rebuild, and reinstall the new bundle.
 
 The app requests access to files in your home directory and uses the desktop
 display sockets. Runtime and SDK version are set in

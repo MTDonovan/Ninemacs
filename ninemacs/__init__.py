@@ -2,7 +2,7 @@
 
 Import configuration helpers directly from this package and its submodules.
 """
-__version__ = "0.11.3"
+__version__ = "0.11.5"
 
 
 def main():

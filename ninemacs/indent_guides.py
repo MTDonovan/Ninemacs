@@ -18,11 +18,13 @@ def indentation(text, width):
 def depths(widget):
     width = max(1, getattr(widget, "tab_width", 4))
     document = widget.document()
-    key = (document.revision(), document.blockCount(), document.characterCount(), width)
+    from .text_index import text_index
+    index = text_index(widget)
+    key = (index.generation, width)
     cached = getattr(widget, "_indent_guide_cache", None)
     if cached is not None and cached[0] == key:
         return cached[1]
-    lines = widget.toPlainText().split("\n")
+    lines = index.text.split("\n")
     columns = [indentation(line, width) for line in lines]
     blanks = [not line.strip(" \t") for line in lines]
     following, after = [None] * len(lines), None

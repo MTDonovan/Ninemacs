@@ -1,6 +1,7 @@
 """Tree-sitter adapter. Public models use Python character offsets, not Qt/UTF-8 offsets."""
 from dataclasses import dataclass, field
 import re
+from bisect import bisect_right
 from tree_sitter import Language, Parser
 import tree_sitter_org
 from .comments import comment_ranges
@@ -44,12 +45,23 @@ class OrgParser:
         # changes the interpretation of its entire body, not just that line.
         old, new = self._parsed_text, data.decode("utf-8")
         if self.tree is not None and old != new:
-            prefix = 0
-            while prefix < min(len(old), len(new)) and old[prefix] == new[prefix]:
-                prefix += 1
-            suffix = 0
-            while suffix < min(len(old), len(new)) - prefix and old[-suffix - 1] == new[-suffix - 1]:
-                suffix += 1
+            limit = min(len(old), len(new))
+            low, high = 0, limit
+            while low < high:
+                mid = (low + high + 1) // 2
+                if old[:mid] == new[:mid]:
+                    low = mid
+                else:
+                    high = mid - 1
+            prefix = low
+            low, high = 0, limit - prefix
+            while low < high:
+                mid = (low + high + 1) // 2
+                if old[-mid:] == new[-mid:]:
+                    low = mid
+                else:
+                    high = mid - 1
+            suffix = low
             old_end = len(old) - suffix
             new_end = len(new) - suffix
             def point(source, pos):
@@ -64,13 +76,17 @@ class OrgParser:
         self._parsed_text = new
         new = text
         self.text = new
-        offsets = [0] * (len(new.encode("utf-8")) + 1)
-        byte = 0
-        for char, value in enumerate(new):
-            for _ in value.encode("utf-8"):
-                offsets[byte] = char
-                byte += 1
-        offsets[byte] = len(new)
+        # Tree-sitter uses UTF-8 offsets. Most files are ASCII; for Unicode,
+        # index only the additional byte units rather than looping in Python
+        # over every byte of the document on every refresh.
+        extra, delta = [], 0
+        for match in re.finditer(r"[^\x00-\x7f]", new):
+            size = len(match[0].encode("utf-8"))
+            start = match.start() + delta
+            extra.extend(range(start + 1, start + size))
+            delta += size - 1
+        def character(byte):
+            return byte - bisect_right(extra, byte) if extra else byte
         self.headings, self.elements = [], []
         self.todo_states, self.done_states = self.default_todo_states[:], self.default_done_states[:]
         for match in re.finditer(r"^#\+(?:TODO|SEQ_TODO|TYP_TODO):\s*(.+)$", new, re.M | re.I):
@@ -83,7 +99,7 @@ class OrgParser:
             self.done_states = [clean(s) for s in parts[parts.index("|") + 1:]] if "|" in parts else self.todo_states[-1:]
         self.comment_ranges, _ = comment_ranges(new, self.todo_states)
         def convert(node):
-            a, b = offsets[node.start_byte], offsets[node.end_byte]
+            a, b = character(node.start_byte), character(node.end_byte)
             element = Element(node.type, a, b, node.start_point.row, new[a:b])
             self.elements.append(element)
             if node.type == "heading":

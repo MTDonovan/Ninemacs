@@ -116,29 +116,50 @@ class BlockTextEdit(QPlainTextEdit):
 
     def match_delimiters(self):
         # Positions in QTextCursor are UTF-16; Python string positions are not.
-        from .editing import Text, utf16
+        from .editing import Text
+        cursor = self.textCursor()
+        # Most keystrokes are not next to a delimiter. Inspect only the current
+        # line before asking for a document snapshot or a lexical scan.
+        line, column = cursor.block().text(), cursor.positionInBlock()
+        from .text_index import text_index
+        index = text_index(self)
+        column = len(line.encode("utf-16-le")[:column * 2].decode("utf-16-le", errors="ignore"))
+        nearby = line[column:column + 1] in "()[]{}" and column < len(line)
+        nearby = nearby or column > 0 and line[column - 1] in "()[]{}"
+        if not nearby:
+            if self.match_positions:
+                self.match_positions = ()
+                self.setExtraSelections([s for s in self.extraSelections()
+                                        if not s.format.property(QTextCharFormat.Property.UserProperty + 1)])
+            return
         source = Text(self)
         text, pos = source.value, source.position
         highlighter = getattr(self, "code_highlighter", None)
         language = getattr(highlighter, "language", None)
-        cache_key = (text, language)
+        cache_key = (index.generation, language)
         if getattr(self, "_match_cache", None) != cache_key:
-            scan = text
-            if highlighter:
-                from pygments import lex
-                from pygments.token import Token
-                scan = "".join(" " * len(value) if token in Token.String or token in Token.Comment else value
-                               for token, value in lex(text, highlighter.lexer))
-            stack, matches = [], {}
-            pairs = dict(zip("([{", ")]}"))
-            for i, char in enumerate(scan):
-                if char in "([{":
-                    stack.append((char, i))
-                elif char in ")]}":
-                    if stack and pairs.get(stack[-1][0]) == char:
+            if highlighter and hasattr(highlighter, "match_pairs"):
+                if highlighter.source_key() != highlighter._key:
+                    highlighter.schedule_rebuild()
+                    if highlighter.source_key() != highlighter._key:
+                        # Matching follows the same lexed snapshot as syntax
+                        # colors. A large pending scan must not block a key.
+                        self.match_positions = ()
+                        self.setExtraSelections([s for s in self.extraSelections()
+                                                if not s.format.property(QTextCharFormat.Property.UserProperty + 1)])
+                        return
+                matches = highlighter.match_pairs
+            else:
+                import re
+                stack, matches = [], {}
+                pairs = dict(zip("([{", ")]}"))
+                for match in re.finditer(r"[()\[\]{}]", text):
+                    char, i = match[0], match.start()
+                    if char in "([{":
+                        stack.append((char, i))
+                    elif stack and pairs.get(stack[-1][0]) == char:
                         _, opening = stack.pop()
-                        matches[opening] = i
-                        matches[i] = opening
+                        matches[opening], matches[i] = i, opening
                     else:
                         stack.clear()
             self._match_cache, self._match_pairs = cache_key, matches
@@ -150,8 +171,8 @@ class BlockTextEdit(QPlainTextEdit):
         for i in self.match_positions:
             selection = QTextEdit.ExtraSelection()
             selection.cursor = QTextCursor(self.document())
-            selection.cursor.setPosition(utf16(text, i))
-            selection.cursor.setPosition(utf16(text, i + 1), QTextCursor.MoveMode.KeepAnchor)
+            selection.cursor.setPosition(text_index(self).utf16(i))
+            selection.cursor.setPosition(text_index(self).utf16(i + 1), QTextCursor.MoveMode.KeepAnchor)
             selection.format.setBackground(QColor(theme.get("colors.selection")) if theme else QColor("#d6e9ba"))
             selection.format.setForeground(QColor(theme.get("colors.accent")) if theme else QColor("#486b12"))
             selection.format.setFontUnderline(True)

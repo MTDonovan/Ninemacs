@@ -249,7 +249,9 @@ class Ninemacs(QMainWindow):
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.setInterval(100)
-        self.timer.timeout.connect(self.refresh_document)
+        from .org_analysis import OrgAnalysis
+        self.org_analysis = OrgAnalysis(self)
+        self.timer.timeout.connect(self.org_analysis.refresh)
         self.editor.textChanged.connect(self.on_text_changed)
         self.editor.cursorPositionChanged.connect(self.update_status)
         from .buffers import Buffers
@@ -753,6 +755,7 @@ class Ninemacs(QMainWindow):
             self.bind(key, name)
 
     def apply_theme(self):
+        self.org_analysis.invalidate()
         self.line_numbers = bool(self.theme.get("editor.line_numbers", self.view_preferences.get("line_numbers", True)))
         self.indent_guides = bool(self.theme.get("editor.indent_guides", self.view_preferences.get("indent_guides", True)))
         path = self.config_dir / "custom.qss"
@@ -1005,6 +1008,7 @@ class Ninemacs(QMainWindow):
         self.macros.cancel(message=None)
         if self.buffers.confirm_all():
             self.git_status.stop()
+            self.org_analysis.stop()
             self.intelligence.stop()
             event.accept()
         else:
@@ -1117,7 +1121,8 @@ class Ninemacs(QMainWindow):
         if isinstance(sender, OrgEditor) and sender is not self.editor:
             self.buffers.changed(sender)
             return
-        text = self.editor.toPlainText()
+        from .editing import Text
+        text = Text(self.editor).value
         # Qt also emits textChanged for syntax-formatting updates. Do not let
         # rehighlight() continuously schedule another parse and render.
         if text == self.document.text:
@@ -1126,6 +1131,7 @@ class Ninemacs(QMainWindow):
             self.show_document_view()
             self.set_mode("source")
         self.document.text = text
+        self.org_analysis.preview_timer.stop()
         self.folded.clear()
         self.apply_folds()
         self.update_status()
@@ -1167,16 +1173,23 @@ class Ninemacs(QMainWindow):
         self.style_tabs(self.editor)
         self.editor.match_delimiters()
 
-    def refresh_document(self):
+    def refresh_document(self, *, update_hidden=True):
+        self.org_analysis.invalidate()
         self.timer.stop()
         try:
             self.document.text = self.editor.toPlainText()
             self.update_editor_language()
             self.root = self.parser.parse(self.document.text if self.editor.editor_language == "org" else "")
-            self.highlighter.rebuild()
+            if self.editor.editor_language == "python":
+                self.highlighter.schedule_rebuild()
+            else:
+                self.highlighter.rebuild()
             self.build_outline()
             self.apply_folds()
-            self.render_preview()
+            if self.mode != "source" or update_hidden:
+                self.render_preview()
+            else:
+                self.preview._source_dirty = True
             self.update_status()
         except Exception:
             # Keep editing available if an experimental parser/renderer fails.
@@ -1208,15 +1221,20 @@ class Ninemacs(QMainWindow):
                 self.preview.description_layouts = renderer.description_layouts
                 self.preview.pad_source_blocks()
                 self.preview.pad_description_tables()
-                self.preview.pad_description_tables()
                 self.preview.update_source_map(self.editor.blockCount())
             self.preview.update_scroll_padding()
             self.preview.verticalScrollBar().setValue(scroll)
         finally:
             self.scroll_sync.busy = False
+        self.preview._source_dirty = False
         self.scroll_sync.schedule()
 
     def build_outline(self):
+        signature = (self.editor, tuple((h.line, h.attrs["level"], h.attrs["title"], h.attrs["todo"])
+                                       for h in self.parser.headings))
+        if signature == getattr(self, "_outline_signature", None):
+            return
+        self._outline_signature = signature
         # Preserve the expanded/collapsed outline state while typing.
         expanded = set()
         def collect(item):
@@ -1297,6 +1315,9 @@ class Ninemacs(QMainWindow):
                 if heading.end and not self.document.text[:heading.end].endswith("\n"):
                     final += 1
                 hidden.append((heading.line + 1, final))
+        if not hidden and not getattr(self.editor, "_has_hidden_blocks", False):
+            return
+        self.editor._has_hidden_blocks = bool(hidden)
         block = self.editor.document().firstBlock()
         while block.isValid():
             visible = not any(a <= block.blockNumber() < b for a, b in hidden)
@@ -1496,6 +1517,15 @@ class Ninemacs(QMainWindow):
         self.editor.setVisible(mode != "read")
         self.preview.setVisible(mode != "source")
         self.view_buttons[mode].setChecked(True)
+        if mode != "source":
+            if hasattr(self, "timer") and self.timer.isActive():
+                self.refresh_document()
+            elif (getattr(self.preview, "_source_dirty", False)
+                  or self.editor.editor_language == "org" and self.document.text != self.parser.text):
+                if self.editor.editor_language == "org" and self.document.text != self.parser.text:
+                    self.refresh_document()
+                else:
+                    self.render_preview()
         if self.start_page_active:
             self.focus_content()
             return

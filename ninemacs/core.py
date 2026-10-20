@@ -96,7 +96,10 @@ class Document:
 
     @property
     def dirty(self):
-        return self.text != self.saved_text
+        cached = getattr(self, "_dirty_cache", None)
+        if cached is None or cached[0] is not self.text or cached[1] is not self.saved_text:
+            cached = self._dirty_cache = (self.text, self.saved_text, self.text != self.saved_text)
+        return cached[2]
 
     def load(self, path):
         path = Path(path).resolve()

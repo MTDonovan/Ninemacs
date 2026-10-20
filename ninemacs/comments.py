@@ -10,19 +10,20 @@ def comment_ranges(text, todo_states=()):
         value = line.rstrip("\r\n")
         if block:
             name, start = block
-            if re.match(r"^[ \t]*#\+END_" + re.escape(name) + r"[ \t]*$", value, re.I):
+            if value.strip(" \t").upper() == "#+END_" + name:
                 if name == "COMMENT":
                     ranges.append((start, offset + len(line)))
                     blocks.append((start, offset + len(line)))
                 block = None
         else:
-            begin = re.match(r"^[ \t]*#\+BEGIN_(SRC|EXAMPLE|EXPORT|COMMENT)\b", value, re.I)
+            stripped = value.lstrip(" \t")
+            begin = re.match(r"^[ \t]*#\+BEGIN_(SRC|EXAMPLE|EXPORT|COMMENT)\b", value, re.I) if stripped.startswith("#+") else None
             if begin:
                 block = (begin[1].upper(), offset)
             else:
-                if re.match(r"^[ \t]*#(?:[ \t]|$)", value):
+                if stripped.startswith("#") and (len(stripped) == 1 or stripped[1] in " \t"):
                     ranges.append((offset, offset + len(line)))
-                heading = re.match(r"^(\*+)[ \t]+(.*)$", value)
+                heading = re.match(r"^(\*+)[ \t]+(.*)$", value) if value.startswith("*") else None
                 if heading:
                     title = heading[2]
                     # TODO keywords may be separated by tabs as well as spaces.
@@ -32,10 +33,11 @@ def comment_ranges(text, todo_states=()):
                     title = re.sub(r"^\[#[A-Z0-9]+\][ \t]*", "", title)
                     commented = bool(re.match(r"COMMENT(?:[ \t]|$)", title))
                     headings.append((offset, len(heading[1]), commented))
-                literal = [m.span() for m in re.finditer(r"(?<!\S)([~=])[^\n]*?\1(?=\s|[.,;:!?)]|$)", value)]
-                ranges.extend((offset + m.start(), offset + m.end())
-                              for m in re.finditer(r"@@comment:.*?@@", value)
-                              if not any(a <= m.start() < b for a, b in literal))
+                if "@@comment:" in value:
+                    literal = [m.span() for m in re.finditer(r"(?<!\S)([~=])[^\n]*?\1(?=\s|[.,;:!?)]|$)", value)]
+                    ranges.extend((offset + m.start(), offset + m.end())
+                                  for m in re.finditer(r"@@comment:.*?@@", value)
+                                  if not any(a <= m.start() < b for a, b in literal))
         offset += len(line)
     if block and block[0] == "COMMENT":
         ranges.append((block[1], len(text)))

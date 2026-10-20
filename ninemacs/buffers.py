@@ -109,7 +109,9 @@ class Buffers:
     def changed(self, editor):
         for buffer in self.items:
             if buffer.editor is editor:
-                buffer.document.text = editor.toPlainText()
+                from .editing import Text
+                buffer.document.text = Text(editor).value
+                buffer.state["preview"]._source_dirty = True
                 break
         self.update_labels()
 

@@ -23,6 +23,17 @@ function Show-Usage {
     Write-Host 'Checks the system-installed runtime and SDK from packaging/ninemacs-flatpak.yml before building.'
 }
 
+function Assert-LinuxLauncher {
+    param([Parameter(Mandatory)][string]$Path)
+
+    $bytes = [System.IO.File]::ReadAllBytes($Path)
+    $text = [System.Text.UTF8Encoding]::new($false, $true).GetString($bytes)
+    if (-not $text.StartsWith("#!/bin/sh`n", [System.StringComparison]::Ordinal) -or
+        $text.Contains("`r")) {
+        throw "The Flatpak launcher must use Unix LF line endings with no BOM: $Path. Convert the file to LF before rebuilding; CRLF makes Linux look for /bin/sh followed by a carriage return."
+    }
+}
+
 function Assert-FlatpakDependencies {
     param(
         [Parameter(Mandatory)][string]$Executable,
@@ -97,6 +108,7 @@ if ($null -eq $flatpak -or $null -eq $flatpakBuilder) {
 
 Push-Location -LiteralPath $PSScriptRoot
 try {
+    Assert-LinuxLauncher -Path (Join-Path $PSScriptRoot 'packaging/flatpak/launcher.sh')
     $manifest = Join-Path $PSScriptRoot 'packaging/ninemacs-flatpak.yml'
     Assert-FlatpakDependencies -Executable $flatpak.Source -Manifest $manifest
 
@@ -179,6 +191,8 @@ if not image.save(sys.argv[2], "PNG"):
 
     Write-Host "PyInstaller app: $appExecutable"
     Write-Host "Flatpak bundle: $flatpakPath"
+    Write-Host "Install or replace (system): flatpak install --system --reinstall --bundle `"$flatpakPath`""
+    Write-Host 'For an existing user installation, use --user instead of --system. Close Ninemacs before replacing it.'
 }
 finally {
     Pop-Location

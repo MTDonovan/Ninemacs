@@ -92,11 +92,12 @@ class OrgEditor(BlockTextEdit):
         existing = [s for s in self.extraSelections()
                     if not s.format.property(SOURCE_BLOCK_BACKGROUND)]
         selections = []
-        text = self.toPlainText()
+        from .text_index import text_index
+        index = text_index(self)
         for element in elements:
             end = element.end - (element.text.endswith("\n"))
-            block = self.document().findBlock(qt_offset(text, element.start))
-            last = self.document().findBlock(qt_offset(text, end)).blockNumber()
+            block = self.document().findBlock(index.utf16(element.start))
+            last = self.document().findBlock(index.utf16(end)).blockNumber()
             while block.isValid() and block.blockNumber() <= last:
                 selection = QTextEdit.ExtraSelection()
                 selection.cursor = QTextCursor(block)
@@ -186,20 +187,25 @@ class OrgEditor(BlockTextEdit):
     def url_at(self, position):
         from .editing import characters
         from .urls import target
-        text = self.toPlainText()
-        point = characters(text, self.cursorForPosition(position).position())
+        from .text_index import text_index
+        point = text_index(self).characters(self.cursorForPosition(position).position())
         return next((target(value) for a, b, value in self.plain_urls() if a <= point < b), None)
 
     def plain_urls(self):
         if self.editor_language != "org":
             return []
         from .urls import urls, protected_ranges
-        text = self.toPlainText()
-        key = (text, tuple(self.app.parser.todo_states))
+        from .text_index import text_index
+        index = text_index(self)
+        text = index.text
+        key = (index.generation, tuple(self.app.parser.todo_states))
         if key != self._url_text:
             from .comments import comment_ranges
             self._url_text = key
-            comments, _ = comment_ranges(text, self.app.parser.todo_states)
+            if text == self.app.parser.text:
+                comments = self.app.parser.comment_ranges
+            else:
+                comments, _ = comment_ranges(text, self.app.parser.todo_states)
             self._url_spans = list(urls(text, protected_ranges(text) + comments))
         return self._url_spans
 
@@ -240,6 +246,122 @@ class OrgEditor(BlockTextEdit):
         self.setFocus()
 
 
+def prepare_org_highlights(parser, text, theme, font_size, plain_urls):
+    """Prepare value-type formatting data without reading any live widgets."""
+    spans, decorations = {}, {}
+    lines = text.split("\n")
+    starts, pos = [], 0
+    for line in lines:
+        starts.append(pos)
+        pos += len(line) + 1
+    def add(start, end, fmt, destination=None):
+        destination = spans if destination is None else destination
+        import bisect
+        row = max(0, bisect.bisect_right(starts, start) - 1)
+        while row < len(lines) and starts[row] < end:
+            a, b = max(start - starts[row], 0), min(end - starts[row], len(lines[row]))
+            if b > a:
+                qa, qb = qt_offset(lines[row], a), qt_offset(lines[row], b)
+                destination.setdefault(row, []).append((qa, qb - qa, fmt))
+            row += 1
+    def format(color=None, bold=False, italic=False):
+        fmt = QTextCharFormat()
+        if color:
+            fmt.setForeground(QColor(color))
+        if bold:
+            fmt.setFontWeight(QFont.Weight.Bold)
+        fmt.setFontItalic(italic)
+        return fmt
+    term_color = theme.get("org.description_term", theme.get("org.heading"))
+    description_terms = []
+    tables = []
+    code_bodies = []
+    source_blocks = []
+    horizontal_rules = []
+    for e in parser.elements:
+        if e.kind == "org_table":
+            tables.append(e)
+        if e.kind == "heading":
+            f = format(theme.get("org.heading"), True)
+            f.setFontPointSize(font_size * theme.get("org.heading_size", 1.18))
+            add(e.start, e.start + len(e.text.split("\n", 1)[0]), f)
+            if e.attrs["todo"]:
+                prefix = re.match(r"\*+[ \t]+", e.text)
+                if prefix:
+                    start = e.start + prefix.end()
+                    key = "org.done" if e.attrs["todo"] in parser.done_states else "org.todo"
+                    add(start, start + len(e.attrs["todo"]), format(theme.get(key), True))
+        elif e.kind == "horizontal_rule":
+            if not any(a < e.end and e.start < b for a, b in parser.comment_ranges):
+                horizontal_rules.append(e.line)
+                add(e.start, e.end, format(theme.get("org.directive", theme.get("colors.muted"))))
+        elif e.kind == "list_item":
+            from .lists import ITEM
+            line = e.text.split("\n", 1)[0]
+            prefix = ITEM.match(line)
+            # The grammar's item_tag scanner misses some mixed-inline
+            # terms. Stay within parsed list items, and use Org's last
+            # whitespace-delimited :: on the item's first line.
+            separators = list(re.finditer(r"[ \t]+::(?=[ \t])", line[prefix.end():])) if prefix else []
+            if separators:
+                match = separators[-1]
+                start = e.start + prefix.end()
+                separator = start + match.end() - 2
+                end = start + len(line[prefix.end():prefix.end() + match.start()].rstrip())
+                if end > start:
+                    description_terms.append((start, end))
+                    add(start, end, format(term_color, True))
+                    add(separator, separator + 2, format(theme.get("org.description_separator", theme.get("colors.muted"))))
+        elif e.kind in ("strike_through", "strikethrough"):
+            if not any(a < e.end and e.start < b for a, b in parser.comment_ranges):
+                decoration = QTextCharFormat()
+                decoration.setFontStrikeOut(True)
+                add(e.start, e.end, decoration, decorations)
+        elif e.kind in ("bold", "italic", "code", "verbatim", "regular_link", "completion_counter", "todo_keyword", "tags", "timestamp", "special_keyword", "property_drawer"):
+            colors = {"code":"org.code", "verbatim":"org.code", "regular_link":"org.link", "todo_keyword":"org.todo"}
+            color = theme.get(colors.get(e.kind, "colors.muted")) if e.kind not in ("bold", "italic") else None
+            if e.kind == "todo_keyword" and e.text.strip() in parser.done_states:
+                color = theme.get("org.done")
+            term_emphasis = e.kind in ("bold", "italic") and any(a <= e.start and e.end <= b for a, b in description_terms)
+            add(e.start, e.end, format(term_color if term_emphasis else color,
+                                      term_emphasis or e.kind in ("bold", "todo_keyword"), e.kind == "italic"))
+        elif e.kind == "src_block":
+            if not any(a <= e.start and e.end <= b for a, b in parser.comment_ranges):
+                source_blocks.append(e)
+            body = next((c for c in e.children if c.kind == "src_block_body"), None)
+            language = next((c.text for c in e.children if c.kind == "language"), "text")
+            if body:
+                code_bodies.append((body.start, body.end))
+                try:
+                    lexer = get_lexer_by_name(language, stripnl=False, ensurenl=False)
+                    tokens = lex(body.text, lexer)
+                    offset = body.start
+                    for token, value in tokens:
+                        add(offset, offset + len(value), token_format(token, theme, lexer.aliases[0]))
+                        offset += len(value)
+                except ClassNotFound:
+                    add(body.start, body.end, format(theme.get("org.code")))
+    # Org scaffolding stays at the same quiet tone as #+TITLE. Apply this
+    # after inline formats so links/emphasis do not brighten table cells.
+    for table in tables:
+        add(table.start, table.end, format(theme.get("org.table", theme.get("colors.muted"))))
+    for row, line in enumerate(lines):
+        if line.lstrip().startswith("#+") and not any(a <= starts[row] < b for a, b in code_bodies):
+            add(starts[row], starts[row] + len(line), format(theme.get("org.directive", theme.get("colors.muted"))))
+    for start, end, value in plain_urls:
+        fmt = format(theme.get("org.link"))
+        fmt.setFontUnderline(True)
+        add(start, end, fmt)
+    # Comments override every embedded Org style, including links/headings.
+    comment = format(theme.get("org.comment", theme.get("colors.muted")), italic=True)
+    comment.setFontWeight(QFont.Weight.Normal)
+    comment.setFontPointSize(font_size)
+    comment.setFontUnderline(False)
+    for start, end in parser.comment_ranges:
+        add(start, end, comment)
+    return spans, decorations, source_blocks, horizontal_rules
+
+
 class OrgHighlighter(QSyntaxHighlighter):
     def __init__(self, editor, app):
         super().__init__(editor.document())
@@ -261,7 +383,12 @@ class OrgHighlighter(QSyntaxHighlighter):
         if self.editor.editor_language == "org" and self.document() is not None:
             self._updating_rule_formats = True
             try:
-                for row in self.editor.horizontal_rules:
+                first = self.document().findBlock(cursor.selectionStart()).blockNumber()
+                last = self.document().findBlock(cursor.selectionEnd()).blockNumber()
+                current = {row for row in self.editor.horizontal_rules if first <= row <= last}
+                affected = current | getattr(self, "_active_rules", set())
+                self._active_rules = current
+                for row in affected:
                     block = self.document().findBlockByNumber(row)
                     if block.isValid():
                         self.rehighlightBlock(block)
@@ -270,126 +397,34 @@ class OrgHighlighter(QSyntaxHighlighter):
             self.editor.viewport().update()
 
     def rebuild(self):
-        self.spans = {}
-        self.decorations = {}
+        previous, self.spans = self.spans, {}
+        old_decorations, self.decorations = self.decorations, {}
         if self.editor.editor_language != "org":
             self.rehighlight()
             return
-        text = self.app.document.text
-        lines = text.split("\n")
-        starts, pos = [], 0
-        for line in lines:
-            starts.append(pos)
-            pos += len(line) + 1
-        def add(start, end, fmt, destination=None):
-            destination = self.spans if destination is None else destination
-            import bisect
-            row = max(0, bisect.bisect_right(starts, start) - 1)
-            while row < len(lines) and starts[row] < end:
-                a, b = max(start - starts[row], 0), min(end - starts[row], len(lines[row]))
-                if b > a:
-                    qa, qb = qt_offset(lines[row], a), qt_offset(lines[row], b)
-                    destination.setdefault(row, []).append((qa, qb - qa, fmt))
-                row += 1
-        def format(color=None, bold=False, italic=False):
-            fmt = QTextCharFormat()
-            if color:
-                fmt.setForeground(QColor(color))
-            if bold:
-                fmt.setFontWeight(QFont.Weight.Bold)
-            fmt.setFontItalic(italic)
-            return fmt
-        theme = self.app.theme
-        term_color = theme.get("org.description_term", theme.get("org.heading"))
-        description_terms = []
-        tables = []
-        code_bodies = []
-        source_blocks = []
-        horizontal_rules = []
-        for e in self.app.parser.elements:
-            if e.kind == "org_table":
-                tables.append(e)
-            if e.kind == "heading":
-                f = format(theme.get("org.heading"), True)
-                f.setFontPointSize(self.app.area_font("editor").pointSizeF() * theme.get("org.heading_size", 1.18))
-                add(e.start, e.start + len(e.text.split("\n", 1)[0]), f)
-                if e.attrs["todo"]:
-                    prefix = re.match(r"\*+[ \t]+", e.text)
-                    if prefix:
-                        start = e.start + prefix.end()
-                        key = "org.done" if e.attrs["todo"] in self.app.parser.done_states else "org.todo"
-                        add(start, start + len(e.attrs["todo"]), format(theme.get(key), True))
-            elif e.kind == "horizontal_rule":
-                if not any(a < e.end and e.start < b for a, b in self.app.parser.comment_ranges):
-                    horizontal_rules.append(e.line)
-                    add(e.start, e.end, format(theme.get("org.directive", theme.get("colors.muted"))))
-            elif e.kind == "list_item":
-                from .lists import ITEM
-                line = e.text.split("\n", 1)[0]
-                prefix = ITEM.match(line)
-                # The grammar's item_tag scanner misses some mixed-inline
-                # terms. Stay within parsed list items, and use Org's last
-                # whitespace-delimited :: on the item's first line.
-                separators = list(re.finditer(r"[ \t]+::(?=[ \t])", line[prefix.end():])) if prefix else []
-                if separators:
-                    match = separators[-1]
-                    start = e.start + prefix.end()
-                    separator = start + match.end() - 2
-                    end = start + len(line[prefix.end():prefix.end() + match.start()].rstrip())
-                    if end > start:
-                        description_terms.append((start, end))
-                        add(start, end, format(term_color, True))
-                        add(separator, separator + 2, format(theme.get("org.description_separator", theme.get("colors.muted"))))
-            elif e.kind in ("strike_through", "strikethrough"):
-                if not any(a < e.end and e.start < b for a, b in self.app.parser.comment_ranges):
-                    decoration = QTextCharFormat()
-                    decoration.setFontStrikeOut(True)
-                    add(e.start, e.end, decoration, self.decorations)
-            elif e.kind in ("bold", "italic", "code", "verbatim", "regular_link", "completion_counter", "todo_keyword", "tags", "timestamp", "special_keyword", "property_drawer"):
-                colors = {"code":"org.code", "verbatim":"org.code", "regular_link":"org.link", "todo_keyword":"org.todo"}
-                color = theme.get(colors.get(e.kind, "colors.muted")) if e.kind not in ("bold", "italic") else None
-                if e.kind == "todo_keyword" and e.text.strip() in self.app.parser.done_states:
-                    color = theme.get("org.done")
-                term_emphasis = e.kind in ("bold", "italic") and any(a <= e.start and e.end <= b for a, b in description_terms)
-                add(e.start, e.end, format(term_color if term_emphasis else color,
-                                          term_emphasis or e.kind in ("bold", "todo_keyword"), e.kind == "italic"))
-            elif e.kind == "src_block":
-                if not any(a <= e.start and e.end <= b for a, b in self.app.parser.comment_ranges):
-                    source_blocks.append(e)
-                body = next((c for c in e.children if c.kind == "src_block_body"), None)
-                language = next((c.text for c in e.children if c.kind == "language"), "text")
-                if body:
-                    code_bodies.append((body.start, body.end))
-                    try:
-                        lexer = get_lexer_by_name(language, stripnl=False, ensurenl=False)
-                        tokens = lex(body.text, lexer)
-                        offset = body.start
-                        for token, value in tokens:
-                            add(offset, offset + len(value), token_format(token, theme, lexer.aliases[0]))
-                            offset += len(value)
-                    except ClassNotFound:
-                        add(body.start, body.end, format(theme.get("org.code")))
-        # Org scaffolding stays at the same quiet tone as #+TITLE. Apply this
-        # after inline formats so links/emphasis do not brighten table cells.
-        for table in tables:
-            add(table.start, table.end, format(theme.get("org.table", theme.get("colors.muted"))))
-        for row, line in enumerate(lines):
-            if line.lstrip().startswith("#+") and not any(a <= starts[row] < b for a, b in code_bodies):
-                add(starts[row], starts[row] + len(line), format(theme.get("org.directive", theme.get("colors.muted"))))
-        for start, end, value in self.app.editor.plain_urls():
-            fmt = format(theme.get("org.link"))
-            fmt.setFontUnderline(True)
-            add(start, end, fmt)
-        # Comments override every embedded Org style, including links/headings.
-        comment = format(theme.get("org.comment", theme.get("colors.muted")), italic=True)
-        comment.setFontWeight(QFont.Weight.Normal)
-        comment.setFontPointSize(self.app.area_font("editor").pointSizeF())
-        comment.setFontUnderline(False)
-        for start, end in self.app.parser.comment_ranges:
-            add(start, end, comment)
+        data = prepare_org_highlights(self.app.parser, self.app.document.text,
+                                      self.app.theme, self.app.area_font("editor").pointSizeF(),
+                                      self.editor.plain_urls())
+        self.apply_prepared(data, previous, old_decorations)
+
+    def apply_prepared(self, data, previous=None, old_decorations=None):
+        previous = self.spans if previous is None else previous
+        old_decorations = self.decorations if old_decorations is None else old_decorations
+        self.spans, self.decorations, source_blocks, horizontal_rules = data
         self.editor.set_source_blocks(source_blocks)
+        old_rules = self.editor.horizontal_rules
         self.editor.set_horizontal_rules(horizontal_rules)
-        self.rehighlight()
+        rows = (previous.keys() | self.spans.keys() | old_decorations.keys()
+                | self.decorations.keys() | old_rules | self.editor.horizontal_rules)
+        from .text_index import text_index
+        with text_index(self.editor).formatting():
+            for row in rows:
+                if (previous.get(row) != self.spans.get(row)
+                        or old_decorations.get(row) != self.decorations.get(row)
+                        or row in old_rules or row in self.editor.horizontal_rules):
+                    block = self.document().findBlockByNumber(row)
+                    if block.isValid():
+                        self.rehighlightBlock(block)
 
     def highlightBlock(self, text):
         for start, length, fmt in self.spans.get(self.currentBlock().blockNumber(), []):

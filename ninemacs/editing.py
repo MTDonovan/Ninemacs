@@ -9,6 +9,7 @@ from PySide6.QtCore import QObject, QEvent, QPoint, Qt
 from PySide6.QtGui import QTextCursor, QKeySequence
 from PySide6.QtWidgets import QApplication, QPlainTextEdit, QTextEdit, QLineEdit, QFrame, QHBoxLayout, QVBoxLayout, QLabel
 from shiboken6 import isValid
+from .text_index import text_index
 
 
 def utf16(text, offset):
@@ -26,17 +27,17 @@ class Text:
 
     @property
     def value(self):
-        return self.widget.text() if self.single else self.widget.toPlainText()
+        return self.widget.text() if self.single else text_index(self.widget).text
 
     @property
     def position(self):
         offset = self.widget.cursorPosition() if self.single else self.widget.textCursor().position()
-        return characters(self.value, offset)
+        return characters(self.value, offset) if self.single else text_index(self.widget).characters(offset)
 
     @property
     def anchor(self):
         if not self.single:
-            return characters(self.value, self.widget.textCursor().anchor())
+            return text_index(self.widget).characters(self.widget.textCursor().anchor())
         start = self.widget.selectionStart()
         if start < 0:
             return self.position
@@ -51,7 +52,11 @@ class Text:
     def select(self, anchor, position):
         text = self.value
         anchor, position = max(0, min(len(text), anchor)), max(0, min(len(text), position))
-        a, b = utf16(text, anchor), utf16(text, position)
+        if self.single:
+            a, b = utf16(text, anchor), utf16(text, position)
+        else:
+            index = text_index(self.widget)
+            a, b = index.utf16(anchor), index.utf16(position)
         if self.single:
             if a == b:
                 self.widget.setCursorPosition(b)
@@ -478,7 +483,7 @@ class Editing(QObject):
             return False
         if eligible:
             source = Text(widget)
-            if self.marks.get(widget) or source.anchor != source.position:
+            if self.marks.get(widget) or (widget.hasSelectedText() if source.single else widget.textCursor().hasSelection()):
                 self.remember_mark(widget, source.anchor)
         if special_search:
             if key in ("Ctrl+S", "Ctrl+R"):
@@ -859,6 +864,12 @@ class Editing(QObject):
         source.replace(start,end,getattr(source.value[start:end],method)())
 
     def pair(self, widget, event):
+        key = event.text()
+        if (event.key() != Qt.Key.Key_Backspace and key not in self.pairs
+                and key not in self.pairs.values()
+                and not (widget is self.app.editor and widget.editor_language == "org"
+                         and key in "~=/*+" and widget.textCursor().hasSelection())):
+            return False
         source = Text(widget)
         a,b = source.selection
         pos, text = source.position, source.value
@@ -879,7 +890,10 @@ class Editing(QObject):
             self.marks.pop(widget, None)
             return True
         before, after = text[pos-1:pos], text[pos:pos+1]
-        escaped = bool(re.search(r"(?<!\\)(?:\\\\)*\\$", text[:pos]))
+        backslashes = 0
+        while pos > backslashes and text[pos - backslashes - 1] == "\\":
+            backslashes += 1
+        escaped = bool(backslashes % 2)
         if a == b and key in self.pairs.values() and after == key and not escaped:
             source.select(pos+1,pos+1)
             self.marks.pop(widget, None)
