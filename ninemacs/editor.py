@@ -1,5 +1,5 @@
 import re
-from PySide6.QtCore import Qt, QUrl, QPointF
+from PySide6.QtCore import Qt, QUrl, QPointF, QEvent
 from PySide6.QtGui import QSyntaxHighlighter, QTextCharFormat, QColor, QFont, QTextCursor, QPainter
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit
 from pygments import lex
@@ -32,6 +32,9 @@ class OrgEditor(BlockTextEdit):
         self.setTabStopDistance(32)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.list_indent_cycle = None
+        from .folding import OrgFolds
+        self.org_folds = OrgFolds(self)
+        self.fold_markers = set()
         self.applying_list_indent_cycle = False
         self.textChanged.connect(self.reset_list_indent_cycle)
         self.cursorPositionChanged.connect(self.reset_list_indent_cycle)
@@ -57,7 +60,7 @@ class OrgEditor(BlockTextEdit):
 
     def paintEvent(self, event):
         super().paintEvent(event)
-        if self.editor_language != "org" or not self.horizontal_rules:
+        if self.editor_language != "org" or not (self.horizontal_rules or self.fold_markers):
             return
         painter = QPainter(self.viewport())
         painter.setClipRect(event.rect())
@@ -68,6 +71,16 @@ class OrgEditor(BlockTextEdit):
             rect = self.blockBoundingGeometry(block).translated(self.contentOffset())
             if rect.top() > event.rect().bottom():
                 break
+            if block.isVisible() and block.blockNumber() in self.fold_markers:
+                cursor = QTextCursor(block)
+                cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+                end = self.cursorRect(cursor)
+                painter.save()
+                painter.setFont(self.font())
+                painter.setPen(QColor(theme.get("colors.muted")))
+                x = min(end.right() + 5, self.viewport().width() - self.fontMetrics().horizontalAdvance("…") - 3)
+                painter.drawText(QPointF(x, end.top() + self.fontMetrics().ascent()), "…")
+                painter.restore()
             if (block.isVisible() and rect.bottom() >= event.rect().top()
                     and block.blockNumber() in self.horizontal_rules
                     and re.fullmatch(r"[ \t]*-{5,}[ \t]*", block.text())):
@@ -141,6 +154,18 @@ class OrgEditor(BlockTextEdit):
             cursor.setPosition(position, QTextCursor.KeepAnchor if selected else QTextCursor.MoveAnchor)
         return cursor
 
+    def event(self, event):
+        # Qt routes Tab to focus navigation before keyPressEvent in read-only
+        # plain-text fields. View-only Org folding should still be available.
+        if (event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Tab
+                and event.modifiers() == Qt.KeyboardModifier.NoModifier
+                and getattr(self, "editor_language", None) == "org"
+                and self.isReadOnly() and hasattr(self, "org_folds")
+                and self.org_folds.cycle()):
+            event.accept()
+            return True
+        return super().event(event)
+
     def keyPressEvent(self, event):
         if self.editor_language != "org":
             super().keyPressEvent(event)
@@ -166,11 +191,13 @@ class OrgEditor(BlockTextEdit):
             if outdent_list(self.app):
                 return
         if event.key() == Qt.Key.Key_Tab and event.modifiers() == Qt.KeyboardModifier.NoModifier:
+            if self.org_folds.cycle():
+                return
             from .lists import tab_list
             if tab_list(self.app):
                 return
             line = self.textCursor().blockNumber()
-            if any(h.line == line for h in self.app.parser.headings):
+            if line not in self.org_folds.protected and any(h.line == line for h in self.app.parser.headings):
                 self.app.toggle_fold(line)
                 return
         before = self.textCursor().position()
@@ -237,9 +264,7 @@ class OrgEditor(BlockTextEdit):
         if not block.isValid():
             return
         if not block.isVisible():
-            self.app.folded.clear()
-            self.app.apply_folds()
-            self.app.render_preview()
+            self.app.unfold_all()
         cursor = QTextCursor(block)
         self.setTextCursor(cursor)
         self.ensureCursorVisible()

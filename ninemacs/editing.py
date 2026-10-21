@@ -5,6 +5,7 @@ Search, pairing, and kill/yank never round-trip a rich text/Org parse tree.
 """
 import re
 import weakref
+from contextlib import contextmanager
 from PySide6.QtCore import QObject, QEvent, QPoint, Qt
 from PySide6.QtGui import QTextCursor, QKeySequence
 from PySide6.QtWidgets import QApplication, QPlainTextEdit, QTextEdit, QLineEdit, QFrame, QHBoxLayout, QVBoxLayout, QLabel
@@ -295,6 +296,22 @@ class Editing(QObject):
     def eligible(self, widget):
         return isinstance(widget, (QPlainTextEdit, QTextEdit, QLineEdit)) and self.owns(widget)
 
+    def target_widget(self):
+        """The command's original text field, otherwise the currently focused one."""
+        widget = self.command_widget if self.command_widget is not None else QApplication.focusWidget()
+        return widget if self.eligible(widget) and widget.isVisible() else None
+
+    @contextmanager
+    def command_target(self, widget=None):
+        """Keep an invocation's target stable through prompts and nested commands."""
+        previous = self.command_widget
+        self.command_widget = widget if widget is not None else (
+            previous if previous is not None else QApplication.focusWidget())
+        try:
+            yield
+        finally:
+            self.command_widget = previous
+
     def binding_key(self, event):
         key = QKeySequence(event.keyCombination()).toString()
         # Shifted punctuation can arrive as Shift+( or Shift+9, depending on
@@ -513,7 +530,7 @@ class Editing(QObject):
                 if command == "file-save" and save:
                     save()
                 else:
-                    self.app.execute(command)
+                    self.app.execute(command, widget=widget)
             elif eligible and prefix == "Ctrl+X" and key == "H":
                 self.select_all(widget)
             else:
@@ -525,7 +542,7 @@ class Editing(QObject):
             self.app.message(key.replace("Ctrl+", "C-") + " …")
             return True
         if custom:
-            self.app.execute(self.app.bindings[key])
+            self.app.execute(self.app.bindings[key], widget=widget)
             return True
         if eligible and not custom and key in self.keymap:
             if key not in ("Alt+D", "Alt+Backspace", "Ctrl+K", "Ctrl+W", "Alt+K", "Alt+Shift+K"):

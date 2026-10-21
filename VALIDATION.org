@@ -2267,3 +2267,74 @@ inspected. Python syntax, archive integrity, original entry metadata and unchang
 payload preservation were checked. The test harness used the existing validation-
 only PID namespace adapter for Git process tests; it is not distributed.
 Native Windows/macOS and packaged builds were not run for this UI change.
+
+* 0.11.9: commands that edit their originating text field
+
+Added app.insert_text(value) for inserting/replacing a region in the focused
+or command-origin text field, including Find file, config dialogs, Live Python
+input and rich text fields. It supports Unicode, cursor placement after insertion,
+undo and mark deactivation across QLineEdit/QPlainTextEdit/QTextEdit. It returns
+True on insertion, False for unavailable/read-only targets, and rejects non-string
+input. Unrelated, hidden, deleted or non-text targets never fall back to the main
+buffer. app.current_editor exposes the actual originating/focused widget or None.
+
+Named command execution scopes the invoking widget through single/multi-key
+bindings, direct registry invocations, nested commands, palette dispatch and modal
+prompts. Context is restored on return or exception. Explicit targeting is
+app.execute(name, widget=field). The palette keeps invalid origins from retargeting
+to the main buffer during deferred execution. app.editor retains its existing
+main-document meaning; existing custom insertion commands must use insert_text
+for focus-aware behavior. Updated the supplied date command, configuration docs
+and generated API stubs. Existing user init.py files are not automatically edited.
+
+Validation: Python 3.12.14, PySide6/Qt 6.10.2, Linux offscreen. All 564 distinct
+current cases were verified across 55 isolated modules: 553 passed, 11 skipped.
+The complete initial run covered 563 cases; after the final palette-origin guard,
+9 affected modules (137 cases, including 12 focused-target cases) were rerun and
+all passed. The new cases cover finder/config/console/rich fields, single and
+prefix hotkeys, palette origins, Unicode region replacement, undo, mark clearing,
+read-only views, missing/hidden/deleted/unowned origins, nested commands/prompts,
+return values, errors and intentional app.editor access. A validation-only PID
+namespace adapter was used for this host's Git process tests and is not shipped.
+Python/stub syntax, ZIP integrity, original entry metadata and unchanged payload
+preservation were checked. Native Windows/macOS and packaged builds were not run.
+
+* 0.11.10: Tab folding for Org lists and blocks
+
+Reviewed the supplied 11.47-second Emacs recording. Added buffer-local,
+view-only Org list/block visibility state. Tab on a populated first item line
+with content below cycles folded -> direct children -> full subtree; a body
+without child items uses two states. Nested items and separate lists remain
+independent. Empty-item indentation cycles, ordinary leaf indentation, selected
+regions, explicit Alt-arrow indentation and custom Tab bindings retain their
+editing roles. Updated one existing Tab test to reflect the requested parent-
+item folding behavior while continuing to verify Alt-Right and leaf indentation.
+
+Matched named/dynamic blocks fold on their opening or closing delimiter,
+including the closing row. Literal blocks ignore fake headings/lists/delimiters;
+properly nested nonliteral blocks and blocks indented under list items work.
+Unmatched openers protect literal contents but do not fold the remainder of the
+buffer. Closing from an end marker relocates the cursor to the visible opener.
+
+Hidden regions are applied as merged row intervals alongside existing heading
+folds. Ellipses are painted after visible source lines, without altering text,
+undo or dirty state. Native/Emacs cursor navigation skips hidden rows; go-to-line,
+search and Expand all can reveal them. Fold state survives refreshes, themes and
+buffer switches, and resets on actual text edits/type changes. The structure scan
+is cached by source generation and is not performed on cursor-only navigation.
+Read-only source fields intercept Tab folding before Qt's focus traversal.
+List/block folds affect Write; Read retains the full document. Heading folds keep
+their existing shared Write/Read behavior. README documents the contexts.
+
+Validation: Python 3.12.14, PySide6/Qt 6.10.2, Linux offscreen. All 580 cases across
+56 isolated modules succeeded: 569 passed, 11 skipped. Sixteen new cases cover
+video-like cycles, nested/ordered/description/wrapped lists, blank/heading
+boundaries, source/example/quote/verse/export/comment/custom/dynamic blocks,
+case/indentation/EOF, literal protection, nested blocks inside lists, unmatched
+markers, region/custom-binding precedence, navigation/goto/EOF, read-only folding,
+undo/text preservation, edit resets, themes, buffers and heading composition.
+Light/dark captures of collapsed/children/full list and collapsed block states
+were inspected. Source/stub syntax, ZIP integrity, original entry metadata and
+unchanged payload preservation were checked. Git process tests used the existing
+validation-only host PID namespace adapter; it is not distributed. Native Windows,
+macOS and packaged builds were not run for this change.

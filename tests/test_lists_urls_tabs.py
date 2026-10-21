@@ -96,14 +96,19 @@ class ListsUrlsTabsTests(unittest.TestCase):
         editor = self.dialog("custom.qss").editor
         self.assertEqual(editor.tab_width, 6)
 
-    def test_org_tab_at_front_indents_subtree_at_end_inserts_two_spaces(self):
+    def test_org_tab_folds_parent_alt_right_indents_and_leaf_tab_inserts_spaces(self):
         text = "- Parent 🐈\n  - Child\n    continuation\n- Sibling\n"
         self.buffer(text)
         QTest.keyClick(self.app.editor, Qt.Key.Key_Tab)
+        self.assertEqual(self.app.editor.toPlainText(), text)
+        self.assertFalse(self.app.editor.document().findBlockByNumber(1).isVisible())
+        self.assertEqual(Text(self.app.editor).position, 0)
+        self.app.unfold_all()
+        QTest.keyClick(self.app.editor, Qt.Key.Key_Right, Qt.KeyboardModifier.AltModifier)
         self.assertEqual(self.app.editor.toPlainText(), "  - Parent 🐈\n    - Child\n      continuation\n- Sibling\n")
         self.assertEqual(Text(self.app.editor).position, 2)
         self.app.editor.undo(); self.assertEqual(self.app.editor.toPlainText(), text)
-        end = text.index("\n"); Text(self.app.editor).select(end, end)
+        end = text.index("\n", text.index("- Sibling")); Text(self.app.editor).select(end, end)
         QTest.keyClick(self.app.editor, Qt.Key.Key_Tab)
         self.assertEqual(self.app.editor.toPlainText(), text[:end] + "  " + text[end:])
         self.app.editor.undo(); self.assertEqual(self.app.editor.toPlainText(), text)

@@ -2,7 +2,8 @@
 
 Available: app, app.editor, app.document, app.commands, app.hooks,
 app.services, app.renderers, app.theme, app.command, app.bind, app.message,
-app.load_script, app.console_command, app.console_commands, app.clear_console.
+app.load_script, app.console_command, app.console_commands, app.clear_console,
+app.current_editor, app.insert_text.
 """
 from datetime import date
 
@@ -26,7 +27,7 @@ from datetime import date
 
 @app.command("insert-today", title="Insert today's Org date")
 def insert_today(app):
-    app.editor.insertPlainText(date.today().strftime("<%Y-%m-%d %a>"))
+    app.insert_text(date.today().strftime("<%Y-%m-%d %a>"))
 
 
 app.bind("Ctrl+Alt+D", "insert-today")

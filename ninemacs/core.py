@@ -42,8 +42,12 @@ class Commands(Registry):
             return fn
         return decorate
 
-    def execute(self, name):
-        return self.get(name).callback(self.app)
+    def execute(self, name, *, widget=None):
+        editing = getattr(self.app, "editing", None)
+        if editing is None:
+            return self.get(name).callback(self.app)
+        with editing.command_target(widget):
+            return self.get(name).callback(self.app)
 
 
 class ConsoleCommands(Registry):

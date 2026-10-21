@@ -416,6 +416,8 @@ Downloads folder. The archive contains a top-level =ninemacs= folder. Pass
 | Alt+X / Ctrl+Shift+P       | Command palette                            |
 | Ctrl+Down / Ctrl+Up        | Next / previous Org heading                |
 | Tab on a heading          | Fold / expand subtree                      |
+| Tab on a populated parent list item | Cycle folded / children / full list |
+| Tab on a block delimiter | Fold / expand block body |
 | Ctrl+Alt+T / Ctrl+Alt+X    | Cycle TODO / toggle checkbox               |
 | Ctrl+Alt+D                | Insert today's date (example user command) |
 | Ctrl+Alt+R                | Reload configuration                       |
@@ -927,7 +929,7 @@ registry:
 #+begin_src python
 @app.command("insert-cheese", title="Insert a very important note")
 def insert_cheese(app):
-    app.editor.insertPlainText("Remember the cheese.")
+    app.insert_text("Remember the cheese.")
 
 app.bind("Ctrl+Alt+C", "insert-cheese")
 
@@ -943,6 +945,43 @@ Buttons and shortcuts resolve command names at execution time, so
 replacing a built-in changes those controls too. The supplied =init.py=
 includes an example command to insert today's date and commented
 examples of further customization.
+
+*** Commands that edit the focused field
+
+=app.editor= refers to the main document's source editor. Use =app.insert_text=
+for commands that should edit the invoking text field, including Find file,
+configuration dialogs and Live Python input:
+
+#+begin_src python
+from datetime import date
+
+@app.command("insert-date", title="Insert today's date")
+def insert_today(app):
+    app.insert_text(date.today().strftime("%Y-%m-%d"))
+
+app.bind("Ctrl+C, D", "insert-date")
+#+end_src
+
+The helper replaces an active region or inserts at the cursor, leaves the
+cursor after the text, deactivates marking and supports undo in single-line
+and multiline fields. It returns True on insertion or False when no writable
+target exists. Read-only, hidden, deleted, unowned or non-text targets never
+fall back to editing the main document.
+
+For more complex commands, =app.current_editor= returns the command-origin
+text widget, or the focused text widget outside a command. It may be read-only
+and is None for an unsuitable target. Use =Text(app.current_editor)= for shared
+Python-character selection helpers after guarding against None; check
+=isReadOnly()= before widget-specific mutations. The widget can be a QLineEdit,
+QTextEdit or QPlainTextEdit, so insertPlainText is not universal.
+
+Hotkeys and palette commands retain the originating field through nested
+commands and modal prompts, and restore context on return or error. For an
+explicit target use =app.execute("insert-date", widget=some_field)=. The command
+registry also preserves invocation context. Main-document commands that use
+=app.editor= keep that meaning. Existing custom insertion commands must replace
+=app.editor.insertPlainText(...)= with =app.insert_text(...)= to use the focused
+field. Existing init.py files are not automatically rewritten.
 
 *** Split configuration into scripts
 
@@ -1083,6 +1122,32 @@ config reloads, and theme changes; safe mode skips them. Your existing
 #+caption: Font controls
 [[file:screenshots/fonts.png]]
 
+** List and block folding in Write
+
+Tab on the first line of a populated list item with a body or subitems cycles
+between collapsed, direct children and the full subtree. The children view
+shows the immediate item lines and hides their bodies/deeper descendants.
+Items with a continuation body but no children toggle between collapsed and
+expanded. Leaf items with nothing to hide keep their normal Tab editing behavior;
+empty new items keep their indentation cycle. Alt-Right/Alt-Left remain the
+explicit indentation commands for populated list parents.
+
+Tab on a matched #+BEGIN_... or #+END_... delimiter toggles the block, hiding its
+body and closing delimiter while collapsed. Source, example, quote, verse,
+export, comment, custom named and #+BEGIN:/#+END: dynamic blocks are supported.
+Literal source text cannot create fake list/heading folds. Tab within a block
+body retains editing behavior. An unmatched opener is not folded to end-of-file.
+
+A visual ellipsis marks hidden rows without changing the source text. Cursor
+navigation skips hidden rows. Go-to-line and search can reveal hidden text;
+Org -> Expand all (org-unfold-all) expands headings, lists and blocks together.
+Read-only source views can fold without editing. Each buffer keeps its own fold
+state through switching, parsing refreshes and theme changes. Editing text clears
+folds so stale row numbers cannot conceal unrelated content. Fold state is not
+written into files or undo history. List/block folds affect the Write view;
+Read continues displaying the full rendered document. Existing heading folds
+retain their shared Write/Read behavior. Custom Tab bindings take precedence.
+
 ** Tabs, list movement, and checkbox counters
 
 In Python configuration, Live Python input, TOML, and QSS editors, Tab inserts
@@ -1119,11 +1184,12 @@ parent bullet width. An item with no legal structural move stays put.
 Typing, moving the cursor, other commands, undo, a mouse click, and switching
 focus/buffers interrupt the cycle. Each Tab is one undoable edit, including
 checkbox-counter updates. Only empty items at the end of their first line
-cycle; existing item text, selected regions, and source blocks keep their
-previous Tab behavior.
+cycle; selected regions and source-block body text keep their previous
+Tab editing behavior.
 
-Tab before/on a list bullet indents the item and its children by two spaces.
-Tab after the marker on an item containing text inserts two spaces at point.
+For ordinary leaf items with no continuation body or children, Tab before/on
+the bullet indents the item and Tab after the marker inserts indentation.
+Alt-Right/Alt-Left explicitly indent/unindent items that also support folding.
 Shift-Tab anywhere on a list item unindents the item,
 its children and continuation lines by one configured level (two spaces by
 default). Alt-Right indents and Alt-Left unindents the current list item by

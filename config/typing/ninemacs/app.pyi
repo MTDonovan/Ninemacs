@@ -1,6 +1,7 @@
 from typing import Any, Callable
 from pathlib import Path
 from dataclasses import dataclass
+from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QLineEdit
 from .editing import Editing
 from .core import Commands, Hooks, Registry, Document
 from .theme import Theme
@@ -24,6 +25,7 @@ class Ninemacs:
     editor: Editor
     document: Document
     editing: Editing
+    current_editor: QPlainTextEdit | QTextEdit | QLineEdit | None
     commands: Commands
     hooks: Hooks
     services: Registry
@@ -60,6 +62,9 @@ class Ninemacs:
         ...
     def command(self, name, **kwargs) -> Any:
         ...
+    def insert_text(self, value) -> Any:
+        """Replace the focused field's region, or insert at its cursor. Undoable."""
+        ...
     def console_command(self, name, *, replace=...) -> Any:
         """Export a config function into Live Python; call it with normal arguments."""
         ...
@@ -74,7 +79,7 @@ class Ninemacs:
         ...
     def bind(self, key, command) -> Any:
         ...
-    def execute(self, name) -> Any:
+    def execute(self, name, *, widget=...) -> Any:
         ...
     def message(self, text) -> Any:
         ...

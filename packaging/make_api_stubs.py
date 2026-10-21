@@ -6,6 +6,7 @@ from pathlib import Path
 
 ATTRIBUTES = {
     "Ninemacs": {"editor": "Editor", "document": "Document", "editing": "Editing",
+                 "current_editor": "QPlainTextEdit | QTextEdit | QLineEdit | None",
                  "commands": "Commands", "hooks": "Hooks", "services": "Registry",
                  "renderers": "Registry", "theme": "Theme", "languages": "Languages",
                  "intelligence": "Intelligence", "config_dir": "Path", "default_directory": "Path",
@@ -43,7 +44,8 @@ def generate(project):
         tree = ast.parse((project / "ninemacs" / (module + ".py")).read_text(encoding="utf-8"))
         lines = [HEADER]
         if module == "app":
-            lines += ["from .editing import Editing\nfrom .core import Commands, Hooks, Registry, Document\n",
+            lines += ["from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QLineEdit\n",
+                      "from .editing import Editing\nfrom .core import Commands, Hooks, Registry, Document\n",
                       "from .theme import Theme\nfrom .languages import Languages\nfrom .intelligence import Intelligence\n", EDITOR]
         for cls in (node for node in tree.body if isinstance(node, ast.ClassDef)):
             if cls.name.startswith("_") or module == "app" and cls.name != "Ninemacs":

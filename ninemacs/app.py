@@ -48,7 +48,8 @@ class Palette(QDialog):
     def __init__(self, app):
         super().__init__(app)
         self.app = app
-        self.origin_widget = QApplication.focusWidget()
+        self.origin_widget = (app.editing.command_widget if app.editing.command_widget is not None
+                              else QApplication.focusWidget())
         self.setWindowTitle("Command palette")
         self.setProperty("ninemacsCommandPalette", True)
         self.resize(600, 420)
@@ -94,12 +95,15 @@ class Palette(QDialog):
                 previous = editing.command_widget
                 # Native focus restoration can lag behind closing the modal.
                 # Editing commands still target the field that opened it.
-                editing.command_widget = self.origin_widget if self.origin_widget is not None and isValid(self.origin_widget) else None
+                editing.command_widget = self.origin_widget
                 try:
-                    if editing.command_widget is not None and editing.command_widget.isVisible():
+                    if (editing.command_widget is not None and isValid(editing.command_widget)
+                            and editing.command_widget.isVisible()):
                         editing.command_widget.window().activateWindow()
                         editing.command_widget.setFocus()
-                    self.app.execute(name)
+                    # A missing/deleted origin must not retarget insertion to
+                    # whatever Qt happens to focus after the palette closes.
+                    self.app.execute(name, widget=self.origin_widget if self.origin_widget is not None else self)
                 finally:
                     editing.command_widget = previous
             QTimer.singleShot(0, execute)
@@ -420,6 +424,28 @@ class Ninemacs(QMainWindow):
     def command(self, name, **kwargs):
         return self.commands.command(name, **kwargs)
 
+    @property
+    def current_editor(self) -> QPlainTextEdit | QTextEdit | QLineEdit | None:
+        """Command-origin/focused text widget, or None for a non-text control."""
+        return self.editing.target_widget()
+
+    def insert_text(self, value: str) -> bool:
+        """Replace the focused field's region, or insert at its cursor. Undoable."""
+        if not isinstance(value, str):
+            raise TypeError("insert_text expects a string")
+        widget = self.current_editor
+        if widget is None:
+            self.message("No text field is focused")
+            return False
+        if widget.isReadOnly():
+            self.message("This text field is read-only")
+            return False
+        source = Text(widget)
+        source.replace(*source.selection, value)
+        self.editing.marks.pop(widget, None)
+        self.editing.last_kill = self.editing.yank = None
+        return True
+
     def console_command(self, name, *, replace=False):
         """Export a config function into Live Python; call it with normal arguments."""
         return self.console_commands.command(name, replace=replace)
@@ -473,7 +499,7 @@ class Ninemacs(QMainWindow):
         shortcut.activated.connect(lambda name=command: self.execute(name))
         self.shortcuts[canonical] = shortcut
 
-    def execute(self, name):
+    def execute(self, name, *, widget=None):
         try:
             self.macros.command(name)
             builtin = getattr(self, "base_commands", {}).get(name)
@@ -481,7 +507,7 @@ class Ninemacs(QMainWindow):
                     and (name.startswith("org-") or name in ("view-source", "view-read", "view-split"))):
                 self.message("Open a file to use document commands")
                 return
-            self.commands.execute(name)
+            return self.commands.execute(name, widget=widget)
         except Exception:
             if self.macros.playing:
                 self.macros.cancel("Keyboard macro stopped: command failed")
@@ -703,8 +729,8 @@ class Ninemacs(QMainWindow):
             ("org-previous-heading", "Previous heading", lambda a: a.goto_heading(-1)),
             ("org-todo", "Cycle TODO state", lambda a: a.cycle_todo()),
             ("org-check", "Toggle checkbox", lambda a: a.toggle_checkbox() if QApplication.focusWidget() is a.editor else None),
-            ("org-fold", "Fold or expand subtree", lambda a: a.fold_current()),
-            ("org-unfold-all", "Expand every heading", lambda a: a.unfold_all()),
+            ("org-fold", "Fold or expand Org element", lambda a: a.fold_current()),
+            ("org-unfold-all", "Expand all headings, lists and blocks", lambda a: a.unfold_all()),
             ("theme-toggle", "Select an installed theme", lambda a: ThemeDialog(a).exec()),
             ("config-reload", "Reload Python and theme configuration", lambda a: a.reload_config()),
             ("config-edit", "Edit Python configuration", lambda a: a.edit_config("init.py")),
@@ -1152,6 +1178,7 @@ class Ninemacs(QMainWindow):
         self.timer.stop()
         self.editing.clear_mark(self.editor)
         self.folded.clear()
+        self.editor.org_folds.clear()
         self.editor.blockSignals(True)
         self.editor.setPlainText(text)
         self.editor.blockSignals(False)
@@ -1227,6 +1254,7 @@ class Ninemacs(QMainWindow):
         self.document.text = text
         self.org_analysis.preview_timer.stop()
         self.folded.clear()
+        self.editor.org_folds.clear()
         self.apply_folds()
         self.update_status()
         self.timer.start()
@@ -1250,6 +1278,7 @@ class Ninemacs(QMainWindow):
         self.editor.set_horizontal_rules([])
         self.editor.editor_language = language
         self.folded.clear()
+        self.editor.org_folds.clear()
         if language == "python":
             if self.main_python_highlighter is None:
                 self.main_python_highlighter = PythonHighlighter(self.editor, self)
@@ -1376,6 +1405,8 @@ class Ninemacs(QMainWindow):
 
     def fold_current(self):
         self.refresh_document()
+        if self.editor.org_folds.cycle():
+            return
         heading = self.heading_at(self.editor.textCursor().blockNumber())
         if heading:
             self.editor.goto_line(heading.line)
@@ -1398,24 +1429,41 @@ class Ninemacs(QMainWindow):
 
     def unfold_all(self):
         self.folded.clear()
+        self.editor.org_folds.clear()
         self.apply_folds()
         self.render_preview()
 
     def apply_folds(self):
-        hidden = []
+        hidden = self.editor.org_folds.ranges()
         for heading in self.parser.headings:
             if heading.line in self.folded:
                 # Final heading can end partway through the last text block.
-                final = self.document.text[:heading.end].count("\n")
-                if heading.end and not self.document.text[:heading.end].endswith("\n"):
+                from .text_index import text_index
+                final = self.editor.document().findBlock(text_index(self.editor).utf16(heading.end)).blockNumber()
+                if heading.end and self.document.text[heading.end - 1] != "\n":
                     final += 1
                 hidden.append((heading.line + 1, final))
         if not hidden and not getattr(self.editor, "_has_hidden_blocks", False):
+            self.editor.fold_markers.clear()
             return
-        self.editor._has_hidden_blocks = bool(hidden)
+        merged = []
+        for low, high in sorted(hidden):
+            if low >= high:
+                continue
+            if merged and low <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(high, merged[-1][1]))
+            else:
+                merged.append((low, high))
+        self.editor._has_hidden_blocks = bool(merged)
+        self.editor.fold_markers = {low - 1 for low, high in merged}
+        intervals = iter(merged)
+        interval = next(intervals, None)
         block = self.editor.document().firstBlock()
         while block.isValid():
-            visible = not any(a <= block.blockNumber() < b for a, b in hidden)
+            row = block.blockNumber()
+            while interval is not None and row >= interval[1]:
+                interval = next(intervals, None)
+            visible = interval is None or row < interval[0]
             block.setVisible(visible)
             if not visible:
                 block.setLineCount(0)
