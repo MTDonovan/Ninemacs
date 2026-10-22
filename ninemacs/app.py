@@ -42,6 +42,7 @@ from .languages import Languages
 from .intelligence import Intelligence
 from .project_tree import ProjectTree
 from .sidebar import SidebarSplitter
+from .babel import Babel
 
 
 class Palette(QDialog):
@@ -268,6 +269,7 @@ class Ninemacs(QMainWindow):
         self.editor.cursorPositionChanged.connect(self.update_status)
         from .buffers import Buffers
         self.buffers = Buffers(self)
+        self.babel = Babel(self)
         self.install_builtins()
         self.base_commands = self.commands.items.copy()
         self.base_services = self.services.items.copy()
@@ -653,7 +655,7 @@ class Ninemacs(QMainWindow):
             ("File", [("New", "file-new"), ("Find file…", "file-open"), ("Dired…", "dired"), ("Browse…", "file-open-dialog"), ("Save", "file-save"), ("Save as…", "file-save-as"), ("Close tab", "buffer-close")]),
             ("View", [("Toggle sidebar", "view-toggle-sidebar"), ("Project tree", "view-toggle-project-tree"), ("Toggle line numbers", "view-toggle-line-numbers"), ("Toggle indentation guides", "view-toggle-indent-guides"), ("Write", "view-source"), ("Split", "view-split"), ("Read", "view-read")]),
             ("Macros", [("Start recording", "kmacro-start-macro"), ("Finish recording", "kmacro-end-macro"), ("Play last macro", "call-last-kbd-macro"), ("Cancel macro", "kmacro-cancel")]),
-            ("Org", [("Insert structure template…", "org-insert-structure-template"), ("Fill paragraph", "org-fill-paragraph"), ("Insert heading or list item", "org-meta-return"), ("Insert TODO heading or checkbox", "org-insert-todo-heading"), ("Next heading", "org-next-heading"), ("Previous heading", "org-previous-heading"), ("Cycle TODO", "org-todo"), ("Toggle checkbox", "org-check"), ("Fold subtree", "org-fold"), ("Expand all", "org-unfold-all")]),
+            ("Org", [("Insert structure template…", "org-insert-structure-template"), ("Execute Python block", "org-babel-execute-src-block"), ("Cancel Python block", "org-babel-cancel"), ("Fill paragraph", "org-fill-paragraph"), ("Insert heading or list item", "org-meta-return"), ("Insert TODO heading or checkbox", "org-insert-todo-heading"), ("Next heading", "org-next-heading"), ("Previous heading", "org-previous-heading"), ("Cycle TODO", "org-todo"), ("Toggle checkbox", "org-check"), ("Fold subtree", "org-fold"), ("Expand all", "org-unfold-all")]),
             ("Code", [("Complete at cursor", "completion-at-point"), ("Documentation", "code-documentation"), ("Signature help", "code-signature"), ("Go to definition", "code-definition"), ("Restart language servers", "language-servers-restart")]),
             ("Help", [("About " + APP_NAME, "about")]),
             ("Customize", [("Command palette", "command-palette"), ("Live Python", "python-console"), ("Font && sizes", "appearance-fonts"), ("Edit Python configuration", "config-edit"), ("Edit widget QSS", "qss-edit"), ("Edit Org theme values", "theme-edit"), ("Reload configuration", "config-reload"), ("Switch theme", "theme-toggle")]),
@@ -729,6 +731,9 @@ class Ninemacs(QMainWindow):
             ("org-previous-heading", "Previous heading", lambda a: a.goto_heading(-1)),
             ("org-todo", "Cycle TODO state", lambda a: a.cycle_todo()),
             ("org-check", "Toggle checkbox", lambda a: a.toggle_checkbox() if QApplication.focusWidget() is a.editor else None),
+            ("org-ctrl-c-ctrl-c", "Execute Python block or toggle checkbox", lambda a: a.org_context_action()),
+            ("org-babel-execute-src-block", "Execute Python source block", lambda a: a.babel.execute_current()),
+            ("org-babel-cancel", "Cancel Python source block", lambda a: a.babel.cancel()),
             ("org-fold", "Fold or expand Org element", lambda a: a.fold_current()),
             ("org-unfold-all", "Expand all headings, lists and blocks", lambda a: a.unfold_all()),
             ("theme-toggle", "Select an installed theme", lambda a: ThemeDialog(a).exec()),
@@ -757,7 +762,7 @@ class Ninemacs(QMainWindow):
             "Ctrl+X, (":"kmacro-start-macro", "Ctrl+X, )":"kmacro-end-macro",
             "Ctrl+X, E":"kmacro-end-and-call-macro",
             "Ctrl+X, N":"file-new", "Ctrl+X, Ctrl+F":"file-open", "Ctrl+X, Ctrl+S":"file-save", "Ctrl+X, Ctrl+W":"file-save-as",
-            "Ctrl+C, Ctrl+C":"org-check", "Ctrl+X, Ctrl+C":"context-close",
+            "Ctrl+C, Ctrl+C":"org-ctrl-c-ctrl-c", "Ctrl+X, Ctrl+C":"context-close",
             "Ctrl+C, Ctrl+,":"org-insert-structure-template",
             "Alt+/":"org-complete",
             "Ctrl+Alt+I":"completion-at-point", "F1":"code-documentation",
@@ -788,6 +793,7 @@ class Ninemacs(QMainWindow):
                 path.write_text(contents, encoding="utf-8")
 
     def reload_config(self, show_message=True):
+        previous_babel = self.babel.snapshot()
         previous_languages = self.languages.snapshot()
         previous_intelligence = (self.intelligence.automatic, self.intelligence.delay)
         previous_directory = self.default_directory
@@ -807,6 +813,7 @@ class Ninemacs(QMainWindow):
             self._project_directory = None
             self.languages.restore(self.languages.defaults)
             self.intelligence.configure()
+            self.babel.configure()
             self.novelist_settings = novelist_settings(self.view_preferences.get("novelist"))
             self.console_commands.items = self.base_console_commands.copy()
             self.commands.items = self.base_commands.copy()
@@ -843,6 +850,7 @@ class Ninemacs(QMainWindow):
             details = traceback.format_exc()
             self.languages.restore(previous_languages)
             self.intelligence.configure(automatic=previous_intelligence[0], delay=previous_intelligence[1])
+            self.babel.configure(**previous_babel)
             commands, services, renderers, hooks, bindings, theme, editing, tabs = previous
             self.commands.items, self.services.items, self.renderers.items = commands, services, renderers
             self.hooks.items = defaultdict(list, hooks)
@@ -1127,6 +1135,7 @@ class Ninemacs(QMainWindow):
     def closeEvent(self, event):
         self.macros.cancel(message=None)
         if self.buffers.confirm_all():
+            self.babel.stop()
             self.git_status.stop()
             self.org_analysis.stop()
             self.intelligence.stop()
@@ -1254,7 +1263,6 @@ class Ninemacs(QMainWindow):
         self.document.text = text
         self.org_analysis.preview_timer.stop()
         self.folded.clear()
-        self.editor.org_folds.clear()
         self.apply_folds()
         self.update_status()
         self.timer.start()
@@ -1538,6 +1546,12 @@ class Ninemacs(QMainWindow):
         edit.insertText((new + " ") if new else "")
         edit.endEditBlock()
         self.refresh_document()
+
+    def org_context_action(self):
+        """C-c C-c executes Python source blocks or toggles Org checkboxes."""
+        if self.current_editor is self.editor and self.editor.editor_language == "org" and not self.editor.isReadOnly():
+            if not self.babel.execute_current(quiet=True):
+                self.toggle_checkbox()
 
     def toggle_checkbox(self, line=None):
         if self.editor.editor_language != "org":

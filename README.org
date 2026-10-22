@@ -913,8 +913,9 @@ shown explicitly and does not modify the document.
 #+caption: Incremental search
 [[file:screenshots/isearch.png]]
 
-Folds expand after a source edit so changed line numbers cannot hide the
-wrong range. Outline items can be expanded/collapsed independently.
+List and block folds stay collapsed as you edit; their positions follow
+inserted and deleted lines. Heading folds expand after a source edit.
+Outline items can be expanded/collapsed independently.
 
 ** Your Python is part of the application
 
@@ -1122,11 +1123,104 @@ config reloads, and theme changes; safe mode skips them. Your existing
 #+caption: Font controls
 [[file:screenshots/fonts.png]]
 
+** Python source-block execution (basic Babel)
+
+Place point on a Python block's opening line, body or closing line and press
+C-c C-c. Ninemacs runs the block asynchronously, then inserts its printed output
+as fixed-width Org results immediately below it. For example:
+
+#+begin_example
+#+begin_src python :results output
+for number in range(3):
+    print(f"Result: {number}")
+#+end_src
+
+#+RESULTS:
+: Result: 0
+: Result: 1
+: Result: 2
+#+end_example
+
+Use Org -> Execute Python block, or the org-babel-execute-src-block command,
+for the same action. C-c C-c continues toggling checkboxes outside source blocks.
+Org -> Cancel Python block (org-babel-cancel) stops the current buffer's run.
+Different buffers can run concurrently; each buffer has at most one running block.
+
+Re-running replaces the adjacent #+RESULTS header and colon-prefixed output;
+other text is preserved. Each results replacement is one undoable edit and
+preserves the cursor/selection. Empty output produces an empty fixed-width
+result. Standard error, syntax errors and tracebacks appear with the results;
+tracebacks identify the Org filename and source line. Source files are not saved
+automatically. Opening, rendering or saving a document never executes its code.
+
+A run uses a fresh external Python process and the Org file's directory as its
+working directory, so relative file reads/imports work. Unsaved buffers use
+app.default_directory. In development the default is Ninemacs's current Python;
+packaged builds discover an installed Python on PATH (python/python3, or py -3
+on Windows). Configure a virtual environment or another executable in init.py:
+
+#+begin_src python
+# Linux example; use "python" or a full python.exe path on Windows.
+app.babel.configure(python="python3", timeout=30)
+
+# A virtual environment, with a platform-appropriate executable:
+# app.babel.configure(python="~/venvs/notes/bin/python", timeout=60)
+# app.babel.configure(python=r"C:\venvs\notes\Scripts\python.exe", timeout=60)
+
+# An executable plus launcher arguments:
+# app.babel.configure(python=["py", "-3.14"], timeout=30)
+#+end_src
+
+For a project-specific environment, add :venv to the block instead:
+
+#+begin_example
+#+begin_src python :venv ".venv" :results output
+import sys
+print(sys.executable)
+#+end_src
+#+end_example
+
+:venv takes an environment directory, not a Python executable. Relative paths
+start from the Org file's directory; unsaved buffers use app.default_directory.
+Absolute paths and ~ are accepted. Quote directories containing spaces; Windows
+backslashes are preserved literally. Ninemacs selects Scripts/python.exe on
+Windows and bin/python on Linux/macOS, including symlinked venv interpreters.
+The block's :venv overrides app.babel.configure(python=...) for that run only.
+A missing environment/interpreter reports an error without falling back to a
+different Python or changing results. The child process receives VIRTUAL_ENV
+and the environment's executable directory first on PATH; Ninemacs's own
+process environment is unchanged. No activation script or shell is needed.
+Blocks without :venv continue using the configured/default Python.
+
+Paths with spaces are passed directly, without a shell. No additional Ninemacs
+Python dependencies are required; imports in a block come from the selected
+interpreter's environment. Configuration reload resets Babel settings to defaults
+before init.py runs and restores prior settings if reloading fails.
+
+This first version collects output (also the default when :results is omitted).
+It accepts :results output replace and honors :eval no / :eval never. Sessions,
+variables, noweb, value results and other execution headers are rejected with a
+message rather than silently ignored. Existing non-fixed-width result forms
+must be converted or removed before running. Blocks inside literal examples or
+Org comments do not execute. Execution is explicit in the editable Org Write
+view and uses ordinary Python access to your computer; it is not a sandbox.
+
+The default timeout is 30 seconds, configurable up to one day. Captured output
+is limited to 64 KiB; hitting the limit or timeout stops the Python process and
+records the reason. Input is noninteractive. Cancellation or closing the buffer
+or app stops its run without inserting partial results. Switching tabs does not
+cancel: results go to the original buffer without changing focus. If the source
+block or its existing results are edited during execution, results are not
+inserted over those changes; the captured text remains in app.babel.last_output.
+
 ** List and block folding in Write
 
 Tab on the first line of a populated list item with a body or subitems cycles
 between collapsed, direct children and the full subtree. The children view
 shows the immediate item lines and hides their bodies/deeper descendants.
+Tab on a collapsed child opens that child independently, even while its parent
+is in the children view; sibling lists keep their current visibility. Further
+Tab presses cycle that child through its own children/full/collapsed states.
 Items with a continuation body but no children toggle between collapsed and
 expanded. Leaf items with nothing to hide keep their normal Tab editing behavior;
 empty new items keep their indentation cycle. Alt-Right/Alt-Left remain the
@@ -1142,9 +1236,12 @@ A visual ellipsis marks hidden rows without changing the source text. Cursor
 navigation skips hidden rows. Go-to-line and search can reveal hidden text;
 Org -> Expand all (org-unfold-all) expands headings, lists and blocks together.
 Read-only source views can fold without editing. Each buffer keeps its own fold
-state through switching, parsing refreshes and theme changes. Editing text clears
-folds so stale row numbers cannot conceal unrelated content. Fold state is not
-written into files or undo history. List/block folds affect the Write view;
+state through switching, parsing refreshes and theme changes. List/block folds
+stay in their chosen state while editing, including undo and redo, and follow
+their source markers when lines are inserted or removed. Removing a folded
+element or making its markup invalid releases that fold without folding a
+neighbouring item. Tab and Expand all explicitly reveal the contents. Fold state
+is not written into files or undo history. List/block folds affect the Write view;
 Read continues displaying the full rendered document. Existing heading folds
 retain their shared Write/Read behavior. Custom Tab bindings take precedence.
 

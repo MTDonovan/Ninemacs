@@ -7,6 +7,7 @@ from .core import Commands, Hooks, Registry, Document
 from .theme import Theme
 from .languages import Languages
 from .intelligence import Intelligence
+from .babel import Babel
 
 class Editor:
     def toPlainText(self) -> str: ...
@@ -33,6 +34,7 @@ class Ninemacs:
     theme: Theme
     languages: Languages
     intelligence: Intelligence
+    babel: Babel
     config_dir: Path
     default_directory: Path
     mode: str
@@ -184,6 +186,9 @@ class Ninemacs:
         """Shift-arrow: level on stars, state elsewhere; never edit body text."""
         ...
     def cycle_todo(self, line=..., direction=...) -> Any:
+        ...
+    def org_context_action(self) -> Any:
+        """C-c C-c executes Python source blocks or toggles Org checkboxes."""
         ...
     def toggle_checkbox(self, line=...) -> Any:
         ...

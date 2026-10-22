@@ -9,13 +9,14 @@ ATTRIBUTES = {
                  "current_editor": "QPlainTextEdit | QTextEdit | QLineEdit | None",
                  "commands": "Commands", "hooks": "Hooks", "services": "Registry",
                  "renderers": "Registry", "theme": "Theme", "languages": "Languages",
-                 "intelligence": "Intelligence", "config_dir": "Path", "default_directory": "Path",
+                 "intelligence": "Intelligence", "babel": "Babel", "config_dir": "Path", "default_directory": "Path",
                  "mode": "str", "topbar_buttons_visible": "bool", "project_tree_enabled": "bool",
                  "project_directory": "Path | None", "tab_settings": "dict[str, Any]"},
     "Document": {"path": "Path | None", "text": "str", "saved_text": "str", "encoding": "str", "dirty": "bool"},
     "Text": {"value": "str", "position": "int", "anchor": "int", "selection": "tuple[int, int]"},
     "Editing": {"keymap": "dict[str, Any]", "marks": "dict[Any, Any]"},
     "Intelligence": {"automatic": "bool", "delay": "int"},
+    "Babel": {"python": "list[str] | None", "timeout": "float", "last_output": "str"},
 }
 HEADER = "from typing import Any, Callable\nfrom pathlib import Path\nfrom dataclasses import dataclass\n"
 EDITOR = '''
@@ -40,13 +41,13 @@ def generate(project):
     destination = project / "config" / "typing" / "ninemacs"
     destination.mkdir(parents=True, exist_ok=True)
     (destination / "__init__.pyi").write_text("__version__: str\ndef main() -> int: ...\n", encoding="utf-8")
-    for module in ("app", "editing", "core", "theme", "languages", "intelligence"):
+    for module in ("app", "editing", "core", "theme", "languages", "intelligence", "babel"):
         tree = ast.parse((project / "ninemacs" / (module + ".py")).read_text(encoding="utf-8"))
         lines = [HEADER]
         if module == "app":
             lines += ["from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QLineEdit\n",
                       "from .editing import Editing\nfrom .core import Commands, Hooks, Registry, Document\n",
-                      "from .theme import Theme\nfrom .languages import Languages\nfrom .intelligence import Intelligence\n", EDITOR]
+                      "from .theme import Theme\nfrom .languages import Languages\nfrom .intelligence import Intelligence\nfrom .babel import Babel\n", EDITOR]
         for cls in (node for node in tree.body if isinstance(node, ast.ClassDef)):
             if cls.name.startswith("_") or module == "app" and cls.name != "Ninemacs":
                 continue

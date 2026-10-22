@@ -304,6 +304,7 @@ class Buffers:
             if highlighter:
                 highlighter.timer.stop()
         self.app.editing.clear_mark(buffer.editor)
+        self.app.babel.cancel(buffer)
         page.deleteLater()
         self.update_labels()
         return True

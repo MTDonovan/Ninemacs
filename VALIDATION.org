@@ -2338,3 +2338,123 @@ were inspected. Source/stub syntax, ZIP integrity, original entry metadata and
 unchanged payload preservation were checked. Git process tests used the existing
 validation-only host PID namespace adapter; it is not distributed. Native Windows,
 macOS and packaged builds were not run for this change.
+
+* 0.11.11: Preserve collapsed lists and blocks during edits
+
+Removed the unconditional list/block fold reset from source edits and structure
+cache rebuilds. Buffer-local fold anchors now track the marker through Qt text
+edits, then reconcile its row with the current Org structure. Folded and children
+states survive typing, line insertions/deletions, ordinary undo/redo, refreshes
+and edits to inactive buffers. Marker replacements on the same live source block
+retain its fold. Deleted or invalid structures release their own fold without
+transferring it to a neighbouring element; stale Qt block handles are rejected.
+Tab cycles and Expand all remain explicit visibility controls. Heading-fold edit
+behavior is unchanged. No fold state is inserted into source or undo history.
+Unfolded typing avoids a fold-structure scan; cursor-only navigation retains the
+cached path. README now describes preservation instead of the old edit reset.
+
+Validation: Python 3.12.14 and PySide6/Qt 6.10.2 on Linux offscreen. All 592 cases
+across 56 isolated modules succeeded: 581 passed, 11 skipped (141.58 seconds).
+The 28 list/block folding cases include 12 added regressions and the updated
+edit/undo/redo expectation. They exercise edits before/inside/after folds,
+Unicode/newline row shifts, multiple/nested folds and children state, marker and
+checkbox commands, grouped block-marker edits, inactive buffers, deleted and
+invalid structures, explicit expansion, and the unfolded typing fast path.
+The existing navigation, large-file, buffer, macro and layout suites also pass.
+Git process tests used a validation-only adapter for this host's PID namespace;
+it is not distributed. All Python/stub syntax, ZIP integrity, original entry
+metadata and unchanged payload preservation were checked. Native Windows/macOS
+and packaged builds were not run for this change.
+
+* 0.11.12: Expand child lists independently from the children view
+
+Reproduced the reported failure against 0.11.11 with a keyboard-driven regression:
+opening a child under a parent in children view left its descendants hidden.
+List folds now retain their direct parent's row, treat the parent's implicit collapsed
+child as the starting cycle state, and delegate visibility to explicit child
+states. An explicitly expanded child overrides its parent's default hiding;
+siblings and the parent's own continuation body keep their existing visibility.
+Deeper descendants cycle independently in the same way. Expanding a full parent
+still clears descendant folds and Expand all clears every fold state.
+
+Expanded-child overrides use the existing source anchors, survive edits, undo,
+refreshes and buffer switches, and are removed when reparenting makes them
+unnecessary. Folding remains view-only and works from read-only source and the
+org-fold command. README documents the independent child workflow.
+
+Validation: Python 3.12.14 and PySide6/Qt 6.10.2 on Linux offscreen. All
+598 cases across 56 isolated modules succeeded: 587 passed,
+11 skipped (330.63 seconds). The folding module has 34 passing cases,
+including six added regressions covering first-Tab child expansion, continuation
+bodies, siblings, multiple nested children states, repeat cycles, markers,
+cursor/source/undo preservation, edits/undo/refresh/buffer switching, reparenting,
+read-only navigation and the command path. The pre-fix visibility failure was
+also reproduced without changing production files. Existing folding/navigation,
+list indentation, large-file, macro, buffer and layout regressions passed.
+The final row-only parent links avoid object reference cycles; all 34 folding
+cases were repeated successfully after that representation change (7.500 seconds).
+The validation-only Git PID namespace adapter is not shipped. Python/stub
+syntax, ZIP integrity, original entry metadata and unchanged payload preservation
+were checked. Native Windows/macOS and packaged builds were not run.
+
+* 0.11.13: Basic asynchronous Python Babel execution
+
+C-c C-c now dispatches to Python source execution inside editable Org source
+blocks, retaining checkbox toggling elsewhere. Added Execute Python block and
+Cancel Python block to Org and the command palette. Each run uses a fresh
+external Python process with configurable executable/launcher arguments and
+ timeout; packaged builds discover an installed external interpreter instead of
+launching the Ninemacs GUI as Python. The working directory is the Org file's
+directory or the configured fallback for an untitled buffer. Tracebacks use
+the Org filename and source line. Standard output/error are merged as UTF-8.
+
+Printed output replaces adjacent fixed-width #+RESULTS in one undoable edit.
+Cursor/selection and unrelated source are retained, output cannot introduce Org
+headings or executable blocks, and opening/rendering/saving never executes code.
+Supported output/replace and eval no/never headers are documented; unsupported
+execution headers/result forms are rejected before launching a process.
+Async results use tracked source anchors: edits before a block and switching
+buffers are supported, while edited/replaced/deleted blocks/results, read-only
+or language changes and closed buffers cannot receive stale output. Different
+buffers run independently. Cancellation, timeout, 64-KiB output limiting, launch
+errors, buffer close and app shutdown are covered. Captured output remains
+available as app.babel.last_output. Settings reset/reload/rollback and generated
+configuration-API typing stubs are included, together with README/init examples.
+No new third-party dependencies were added.
+
+Validation: Python 3.12.14, PySide6/Qt 6.10.2, Linux offscreen. The complete suite
+passed all 615 cases across 57 isolated modules: 604 passed, 11 skipped, in
+149.05 seconds. After the final language/read-only completion guards, all 18
+Babel tests passed in a separate 5.147-second run (including one added regression).
+Checks include real C-c C-c, palette/menu/duplicate handling, output replacement,
+undo/redo, Unicode, BOM/CRLF save preservation, file-relative imports, command
+prefix arguments, heartbeat responsiveness, concurrent/inactive buffers, active
+selections, source/results replacement races, cancellation/timeout/close,
+unsupported/commented/literal contexts, empty output, syntax/runtime errors,
+missing Python, output limiting, frozen command discovery and config rollback.
+All Python/stub syntax, ZIP integrity, original entry metadata and unchanged
+payload preservation were checked. The validation-only Git PID namespace adapter
+is not distributed. Native Windows/macOS and packaged builds were not run.
+
+* 0.11.14: Per-block Python virtual environments
+
+Python source blocks accept :venv with one quoted or unquoted environment
+directory. Paths resolve relative to the Org document, or app.default_directory
+for an unsaved buffer. Absolute/home paths and literal Windows backslashes are
+supported. Windows selects Scripts/python.exe; Linux/macOS select bin/python.
+The Python symlink itself is preserved so the interpreter recognizes its venv.
+This overrides the global Python command for one run only. The child receives
+VIRTUAL_ENV and an updated PATH with PYTHONHOME removed; application environment
+and global Babel configuration are unchanged. Missing interpreters and malformed
+headers are rejected before launch without changing source/results.
+
+Validation: all 22 Babel tests passed on Linux offscreen (Python 3.12.14, Qt
+6.10.2) in 6.155 seconds. Includes execution/imports using a real venv in a
+Unicode/space-containing directory, saved-file and unsaved-buffer resolution,
+per-block overrides/fallback, unchanged parent environment, invalid paths and
+headers, quoted Windows paths, absolute/home paths and simulated Windows/macOS
+interpreter layouts. Existing output, editing/undo, async cancellation/race and
+config reload/rollback tests also passed. Configuration stubs were regenerated
+and remained unchanged. All Python/stub syntax, ZIP integrity, original entry
+metadata and unrelated entry contents were checked. Native Windows/macOS and
+packaged builds were not run. No dependencies were added.

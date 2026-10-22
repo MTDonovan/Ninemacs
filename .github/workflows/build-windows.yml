@@ -1,0 +1,34 @@
+name: Build Ninemacs Windows executables
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Build Ninemacs installer
+        shell: pwsh
+        run: ./build-windows.ps1
+
+      - name: Upload Windows executables
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ninemacs-windows
+          path: dist/
+          if-no-files-found: error

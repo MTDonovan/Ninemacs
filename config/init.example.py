@@ -3,7 +3,7 @@
 Available: app, app.editor, app.document, app.commands, app.hooks,
 app.services, app.renderers, app.theme, app.command, app.bind, app.message,
 app.load_script, app.console_command, app.console_commands, app.clear_console,
-app.current_editor, app.insert_text.
+app.current_editor, app.insert_text, app.babel.
 """
 from datetime import date
 
@@ -89,3 +89,10 @@ app.bind("Ctrl+Alt+D", "insert-today")
 # Future languages can use any separately installed stdio LSP server:
 # app.languages.register("javascript", extensions=[".js"],
 #                        lsp=["typescript-language-server", "--stdio"])
+
+# Per-block project venv: #+begin_src python :venv ".venv"
+# Paths are relative to the Org file; Windows/Linux Python is selected automatically.
+# Python source blocks: C-c C-c executes and updates #+RESULTS output.
+# The default finds an installed Python in packaged builds. Optional override:
+# app.babel.configure(python="python3", timeout=30)
+# app.babel.configure(python=r"C:\venvs\notes\Scripts\python.exe", timeout=60)
