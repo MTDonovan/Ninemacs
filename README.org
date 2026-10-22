@@ -300,10 +300,9 @@ The detected compiler path/version are printed at startup. For a custom location
 .\build-windows.ps1 -InnoCompiler "D:\Tools\Inno Setup 7\ISCC.exe"
 #+end_src
 Use =-SkipInstaller= to produce just the app folder and portable ZIP.
-
-The GitHub Actions Windows workflow also exposes these options when started
-manually with =workflow_dispatch=: Python executable, skip tests, skip installer,
-and Inno Setup compiler. Push-triggered builds continue to use the defaults.
+The GitHub Actions Windows workflow installs Inno Setup 7 through Winget before
+running the build, since the hosted runner's preinstalled Inno Setup 6 is not
+compatible with this build.
 
 Packaging reference: https://pyinstaller.org/en/stable/runtime-information.html
 
@@ -1198,7 +1197,9 @@ Blocks without :venv continue using the configured/default Python.
 
 Paths with spaces are passed directly, without a shell. No additional Ninemacs
 Python dependencies are required; imports in a block come from the selected
-interpreter's environment. Configuration reload resets Babel settings to defaults
+interpreter's environment. Standard input/output/error use UTF-8, including with
+isolated (-I) or environment-ignoring (-E) Python commands on Windows.
+Configuration reload resets Babel settings to defaults
 before init.py runs and restores prior settings if reloading fails.
 
 This first version collects output (also the default when :results is omitted).

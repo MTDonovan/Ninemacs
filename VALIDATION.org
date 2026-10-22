@@ -2458,3 +2458,20 @@ config reload/rollback tests also passed. Configuration stubs were regenerated
 and remained unchanged. All Python/stub syntax, ZIP integrity, original entry
 metadata and unrelated entry contents were checked. Native Windows/macOS and
 packaged builds were not run. No dependencies were added.
+
+* 0.11.15: UTF-8 Babel output with isolated Windows Python
+
+The subprocess bootstrap configures standard input/output/error as UTF-8
+directly. Previously only PYTHONIOENCODING/PYTHONUTF8 environment variables
+requested UTF-8; Python -I and -E ignore those variables, so redirected output
+on Windows could use cp1252 and fail on emoji or corrupt Unicode diagnostics.
+Interpreter/launcher arguments and per-block venv selection are unchanged.
+
+Validation: reproduced the same UnicodeEncodeError before the fix using real
+child processes with cp1252 streams. The regression exercises ordinary Python,
+-E and -I and checks Unicode stdout, stderr and traceback messages. All 23
+Babel tests then passed in 5.964 seconds (Linux offscreen, Python 3.12.14, Qt
+6.10.2), including the originally reported isolated-command/directory test and
+real virtual environment coverage. All Python/stub syntax, ZIP integrity,
+original entry metadata and unrelated entry contents were checked. Native
+Windows and the complete build/suite were not run. No dependencies were added.

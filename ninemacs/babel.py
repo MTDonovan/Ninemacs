@@ -25,6 +25,10 @@ RESULT = re.compile(r"[ \t]*#\+RESULTS(?:\[[^\]\n]*\])?:[^\n]*(?:\n|$)", re.I)
 OUTPUT = re.compile(r"[ \t]*:(?:[ \t][^\n]*)?(?:\n|$)")
 LIMIT = 64 * 1024
 RUNNER = '''import json, sys
+# Isolated Python (-I/-E) ignores PYTHONIOENCODING and PYTHONUTF8.
+sys.stdin.reconfigure(encoding="utf-8")
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
 data = json.loads(sys.stdin.read())
 sys.argv = [data["filename"]]
 namespace = {"__name__": "__main__", "__file__": data["filename"]}

@@ -41,6 +41,12 @@ jobs:
         with:
           python-version: '3.14'
 
+      - name: Install Inno Setup 7
+        shell: pwsh
+        run: >
+          winget install --id JRSoftware.InnoSetup.7 --exact --source winget
+          --silent --accept-package-agreements --accept-source-agreements
+
       - name: Build Ninemacs installer
         shell: pwsh
         env:

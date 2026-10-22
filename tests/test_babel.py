@@ -14,7 +14,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QProcess, QTimer, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from ninemacs.app import Ninemacs, Palette
-from ninemacs.babel import LIMIT, check_headers, source_block, venv_interpreter
+from ninemacs.babel import LIMIT, RUNNER, check_headers, source_block, venv_interpreter
 from ninemacs.editing import Text
 
 
@@ -119,6 +119,26 @@ class BabelTests(unittest.TestCase):
         self.app.babel.configure(python=[sys.executable, '-I'], timeout=5)
         self.run_current(); self.wait()
         self.assertIn(': local data 🐈\n: note.org\n', self.editor.toPlainText())
+
+    def test_runner_normalizes_legacy_stdio_even_with_environment_ignored(self):
+        # Reproduce Windows redirected-pipe defaults on every test platform.
+        legacy_stdio = ('import sys\n'
+                        'for stream in (sys.stdin, sys.stdout, sys.stderr):\n'
+                        '    stream.reconfigure(encoding="cp1252", errors="strict")\n')
+        original = block('import sys\nprint("out café 🐈", flush=True)\n'
+                         'print("err café 🐈", file=sys.stderr, flush=True)\n'
+                         'raise RuntimeError("failure café 🐈")')
+        for flags in ([], ['-E'], ['-I']):
+            with self.subTest(flags=flags):
+                source = self.load(original)
+                self.app.babel.configure(python=[sys.executable, *flags], timeout=5)
+                with patch('ninemacs.babel.RUNNER', legacy_stdio + RUNNER):
+                    self.run_current(); self.wait()
+                self.assertIn(': out café 🐈\n', source.value)
+                self.assertIn(': err café 🐈\n', source.value)
+                self.assertIn('RuntimeError: failure café 🐈', source.value)
+                self.assertNotIn('UnicodeEncodeError', source.value)
+                self.assertEqual(self.app.babel.python, [sys.executable, *flags])
 
     def test_venv_header_runs_real_environment_relative_to_saved_or_unsaved_buffer(self):
         directory = self.root / 'Café 🐈 notes'; directory.mkdir()

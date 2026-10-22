@@ -30,6 +30,12 @@ class BuildScriptTests(unittest.TestCase):
         self.assertIn("Exec=ninemacs %f", desktop)
         self.assertIn("Icon=io.github.MTDonovan.Ninemacs", desktop)
 
+    def test_windows_workflow_installs_required_inno_setup_version(self):
+        root = Path(__file__).resolve().parent.parent
+        workflow = (root / ".github" / "workflows" / "build-windows.yml").read_text(encoding="utf-8")
+        self.assertIn("name: Install Inno Setup 7", workflow)
+        self.assertIn("winget install --id JRSoftware.InnoSetup.7 --exact --source winget", workflow)
+
 
 @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 is required for build-tool checks")
 class CompilerVersionTests(unittest.TestCase):
