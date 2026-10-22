@@ -6,6 +6,25 @@ on:
       - main
       - master
   workflow_dispatch:
+    inputs:
+      python:
+        description: Optional Python executable or path used to create the build environment
+        required: false
+        type: string
+      skip_tests:
+        description: Skip the test suite
+        required: false
+        default: false
+        type: boolean
+      skip_installer:
+        description: Build only the app bundle and portable ZIP
+        required: false
+        default: false
+        type: boolean
+      inno_compiler:
+        description: Optional path or command name for Inno Setup's ISCC.exe
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -24,7 +43,18 @@ jobs:
 
       - name: Build Ninemacs installer
         shell: pwsh
-        run: ./build-windows.ps1
+        env:
+          BUILD_PYTHON: ${{ inputs.python }}
+          SKIP_TESTS: ${{ inputs.skip_tests }}
+          SKIP_INSTALLER: ${{ inputs.skip_installer }}
+          INNO_COMPILER: ${{ inputs.inno_compiler }}
+        run: |
+          $buildArguments = @{}
+          if ($env:BUILD_PYTHON) { $buildArguments.Python = $env:BUILD_PYTHON }
+          if ($env:SKIP_TESTS -eq 'true') { $buildArguments.SkipTests = $true }
+          if ($env:SKIP_INSTALLER -eq 'true') { $buildArguments.SkipInstaller = $true }
+          if ($env:INNO_COMPILER) { $buildArguments.InnoCompiler = $env:INNO_COMPILER }
+          ./build-windows.ps1 @buildArguments
 
       - name: Upload Windows executables
         uses: actions/upload-artifact@v4

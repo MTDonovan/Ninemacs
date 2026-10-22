@@ -301,6 +301,10 @@ The detected compiler path/version are printed at startup. For a custom location
 #+end_src
 Use =-SkipInstaller= to produce just the app folder and portable ZIP.
 
+The GitHub Actions Windows workflow also exposes these options when started
+manually with =workflow_dispatch=: Python executable, skip tests, skip installer,
+and Inno Setup compiler. Push-triggered builds continue to use the defaults.
+
 Packaging reference: https://pyinstaller.org/en/stable/runtime-information.html
 
 ** Build a Linux app on Ubuntu
