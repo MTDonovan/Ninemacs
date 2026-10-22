@@ -1,10 +1,6 @@
 name: Build Ninemacs Windows executables
 
 on:
-  push:
-    branches:
-      - main
-      - master
   workflow_dispatch:
     inputs:
       python:
