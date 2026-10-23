@@ -2583,3 +2583,68 @@ processes disabled unrelated Git polling; no Git behavior is claimed.
 All Python/stub syntax, ZIP integrity, existing entry metadata and unrelated
 contents were checked. No dependencies were added. The full suite, native
 Windows and packaged builds were not rerun.
+
+
+* 0.11.20 Org command responsiveness
+
+Profiled the supplied 490-line Org document locally. Structural navigation
+previously ran refresh_document and then unfold_all, rebuilding the hidden
+Read document twice for each M-{ / M-} keystroke. Meta-Return rebuilt the
+whole presentation both before and after inserting an item.
+
+Org navigation, fill and insertion now ensure fresh structural offsets
+without rebuilding highlighting or rendering Read on the preflight path.
+Unchanged source reuses its parse, including its TODO configuration. Custom
+parser overrides still run. List, heading and checkbox edits refresh a
+visible Read view, and defer a hidden one until needed. Expanding folds
+avoids a redraw when nothing is folded. Parser-only commands preserve the
+pending highlighting/outline update even when an older background job
+finishes after the debounce has elapsed.
+
+The new regression module uses generated Org text, not the private supplied
+document. It covers repeated structural hotkeys without parse/highlight/
+render work; fresh Unicode offsets immediately after edits; configured
+Ctrl+Alt+Return insertion plus child indentation; checkbox/caret/undo;
+source-to-Read refresh; split-view redraw counts; fold visibility; custom
+parser callbacks and changed TODO settings; plain-text navigation; and
+pending background highlighting after synchronous command parsing.
+
+Validation results follow below.
+
+309 distinct regression checks passed (no skips) across the focused and
+broader runs. The focused run passed 141 checks; the final 10 new checks
+supersede its 9-check development version. A separate 167-check run covered
+buffers, command targets, keyboard macros, shared editing, region indent,
+Babel, comments, list wrapping, descriptions, structure templates, tables,
+strikethrough, rules and block styles. All new Python sources and existing
+API stubs also parsed successfully; generated public stubs are unchanged.
+
+The UI tests used the declared dependencies, Python 3.12 and Qt 6.10.2 on
+Linux with the offscreen platform. Git branch refresh was disabled in the
+private test runner because this host exposes a parent PID namespace;
+Git subprocess handling was not changed or tested in this update. Native
+Windows execution and Windows/Flatpak packaging were not run.
+
+Median synchronous QTest keyClick time on the supplied file, 7 warmed
+samples, source mode, automatic language intelligence and Git polling off:
+
+| Command                       | 0.11.19 | 0.11.20 |
+|-------------------------------+---------+---------|
+| M-} forward element            | 201 ms  | 2 ms    |
+| M-{ backward element           | 191 ms  | 2 ms    |
+| M-Return insertion             | 255 ms  | 63 ms   |
+| Configured child insertion    | 319 ms  | 83 ms   |
+
+The child-insertion benchmark binds Ctrl+Alt+Return to meta_return(todo=True)
+followed by indent_list. The user's actual init.py was not supplied; no
+built-in binding was changed. These are local comparative measurements,
+not native Windows timings. An earlier post-fix run measured 44 ms for
+insertion and 94 ms for the compound child command; timings vary with host
+load. Profiling confirms the structural keys no longer rebuild highlights
+or render either view for unchanged, unfolded source. A later repeat of
+the original baseline benchmark exceeded its 60-second cap while repeatedly
+rebuilding the hidden Read document; the successful baseline run above is
+retained. The final-version benchmark completed.
+
+The source ZIP preserves unrelated files and their archive metadata from
+0.11.19. The private attachment, profiling scripts and logs are excluded.

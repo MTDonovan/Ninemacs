@@ -132,4 +132,5 @@ class OrgParser:
             block = Element("comment_block", start, end, new.count("\n", 0, start),
                             new[start:end], [body])
             self.elements.extend([block, body])
+        self._settings = (tuple(self.default_todo_states), tuple(self.default_done_states))
         return root

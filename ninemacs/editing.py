@@ -661,7 +661,7 @@ class Editing(QObject):
         source = Text(widget)
         if widget is self.app.editor and widget.editor_language == "org":
             from .navigation import element_target
-            self.app.refresh_document()
+            self.app._ensure_org_parsed()
             target = element_target(self.app.root, source.position, direction, len(source.value))
             self.app.unfold_all()
         else:

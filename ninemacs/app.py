@@ -1303,6 +1303,20 @@ class Ninemacs(QMainWindow):
         self.style_tabs(self.editor)
         self.editor.match_delimiters()
 
+    def _ensure_org_parsed(self):
+        """Update command offsets without rebuilding presentation on navigation."""
+        text = Text(self.editor).value if self.editor.editor_language == "org" else ""
+        if (self.root is None or self.parser.text != text or type(self.parser) is not OrgParser
+                or "parse" in self.parser.__dict__ or getattr(self.parser, "_settings", None) !=
+                (tuple(self.parser.default_todo_states), tuple(self.parser.default_done_states))):
+            # An older analysis worker must not replace this command's snapshot.
+            self.org_analysis.invalidate()
+            self.document.text = Text(self.editor).value
+            self.root = self.parser.parse(text)
+            self.preview._source_dirty = True
+            self.org_analysis.command_pending = True
+            self.timer.start()
+
     def refresh_document(self, *, update_hidden=True):
         self.org_analysis.invalidate()
         self.timer.stop()
@@ -1314,6 +1328,7 @@ class Ninemacs(QMainWindow):
                 self.highlighter.schedule_rebuild()
             else:
                 self.highlighter.rebuild()
+            self.org_analysis.command_pending = False
             self.build_outline()
             self.apply_folds()
             if self.mode != "source" or update_hidden:
@@ -1401,7 +1416,7 @@ class Ninemacs(QMainWindow):
         self.preview.scrollToAnchor(f"line-{line}")
 
     def goto_heading(self, direction):
-        self.refresh_document()
+        self._ensure_org_parsed()
         line = self.editor.textCursor().blockNumber()
         candidates = [h.line for h in self.parser.headings if (h.line - line) * direction > 0]
         if candidates:
@@ -1411,7 +1426,7 @@ class Ninemacs(QMainWindow):
         return next((h for h in reversed(self.parser.headings) if h.line <= line), None)
 
     def fold_current(self):
-        self.refresh_document()
+        self._ensure_org_parsed()
         if self.editor.org_folds.cycle():
             return
         heading = self.heading_at(self.editor.textCursor().blockNumber())
@@ -1421,7 +1436,7 @@ class Ninemacs(QMainWindow):
 
     def toggle_fold(self, line):
         if self.timer.isActive():
-            self.refresh_document()
+            self._ensure_org_parsed()
         if line in self.folded:
             self.folded.remove(line)
         else:
@@ -1433,13 +1448,22 @@ class Ninemacs(QMainWindow):
             cursor.clearSelection()
             self.editor.setTextCursor(self.editor.visible_cursor(cursor, -1))
             self.editor.ensureCursorVisible()
-        self.render_preview()
+        if self.mode != "source":
+            self.render_preview()
+        else:
+            self.preview._source_dirty = True
 
     def unfold_all(self):
+        if (not self.folded and not self.editor.org_folds.states
+                and not getattr(self.editor, "_has_hidden_blocks", False)):
+            return
         self.folded.clear()
         self.editor.org_folds.clear()
         self.apply_folds()
-        self.render_preview()
+        if self.mode != "source":
+            self.render_preview()
+        else:
+            self.preview._source_dirty = True
 
     def apply_folds(self):
         hidden = self.editor.org_folds.ranges()
@@ -1485,14 +1509,14 @@ class Ninemacs(QMainWindow):
             cursor.setPosition(block.position())
             cursor.setPosition(block.position() + qt_offset(old, len(old)), QTextCursor.MoveMode.KeepAnchor)
             cursor.insertText(new)
-            self.refresh_document()
+            self.refresh_document(update_hidden=False)
 
     def shift_heading(self, direction):
         """Shift-arrow: level on stars, state elsewhere; never edit body text."""
         cursor = self.editor.textCursor()
         if cursor.hasSelection():
             return False
-        self.refresh_document()
+        self._ensure_org_parsed()
         heading = next((h for h in self.parser.headings if h.line == cursor.blockNumber()), None)
         if not heading:
             return False
@@ -1511,13 +1535,13 @@ class Ninemacs(QMainWindow):
             point = QTextCursor(self.editor.document().findBlockByNumber(heading.line))
             point.setPosition(point.position() + min(column, level + direction - 1))
             self.editor.setTextCursor(point)
-            self.refresh_document()
+            self.refresh_document(update_hidden=False)
         else:
             self.cycle_todo(heading.line, direction)
         return True
 
     def cycle_todo(self, line=None, direction=1):
-        self.refresh_document()
+        self._ensure_org_parsed()
         line = self.editor.textCursor().blockNumber() if line is None else line
         heading = self.heading_at(line)
         if not heading:
@@ -1538,7 +1562,7 @@ class Ninemacs(QMainWindow):
         edit.beginEditBlock()
         edit.insertText((new + " ") if new else "")
         edit.endEditBlock()
-        self.refresh_document()
+        self.refresh_document(update_hidden=False)
 
     def org_context_action(self):
         """C-c C-c executes Python source blocks or toggles Org checkboxes."""

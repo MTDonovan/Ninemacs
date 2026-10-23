@@ -92,7 +92,7 @@ def apply_edits(app, edits, caret=None):
     from .tabs import replace_edits
     replace_edits(app.editor, statistics(app.editor.toPlainText()))
     cursor.endEditBlock()
-    app.refresh_document()
+    app.refresh_document(update_hidden=False)
     app.editor.setFocus()
 
 
@@ -148,7 +148,7 @@ def filled_item(content, column, marker):
 def fill_paragraph(app):
     if app.editor.isReadOnly():
         return
-    app.refresh_document()
+    app._ensure_org_parsed()
     source=Text(app.editor);text=source.value
     column=max(20,int(app.editor.fill_column))
     candidates=[]
@@ -211,7 +211,7 @@ def fill_paragraph(app):
 def meta_return(app, todo=False):
     if app.editor.isReadOnly():
         return
-    app.refresh_document()
+    app._ensure_org_parsed()
     source=Text(app.editor);text=source.value;point=source.position
     # Never interpret example/code contents as actual Org headings or list items.
     if any(a<=point<b for a,b in block_ranges(text)) or any(e.start<=point<e.end and (e.kind.endswith('_block') or e.kind in ('org_table','property_drawer')) for e in app.parser.elements):

@@ -36,6 +36,7 @@ class OrgAnalysis(QObject):
         super().__init__(app)
         self.app, self.job = app, None
         self.epoch, self.closed = 0, False
+        self.command_pending = False
         self.preview_timer = QTimer(self)
         self.preview_timer.setSingleShot(True)
         self.preview_timer.setInterval(350)
@@ -84,7 +85,8 @@ class OrgAnalysis(QObject):
         if key != self.key():
             # A newer edit or tab/command invalidated this snapshot. Let the
             # edit debounce request the latest source, with only one job live.
-            if app.editor.editor_language == "org" and app.document.text != app.parser.text:
+            if (app.editor.editor_language == "org"
+                    and (app.document.text != app.parser.text or self.command_pending)):
                 app.timer.start()
             return
         if data is None:
@@ -97,6 +99,7 @@ class OrgAnalysis(QObject):
         app.editor._url_text = (text_index(app.editor).generation, tuple(parser.todo_states))
         app.editor._url_spans = links
         app.highlighter.apply_prepared(formats)
+        self.command_pending = False
         app.build_outline()
         app.apply_folds()
         app.preview._source_dirty = True

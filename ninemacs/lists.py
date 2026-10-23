@@ -93,7 +93,7 @@ def statistics(text, items=None, overrides=None):
 def refresh_statistics(app):
     changed = replace_edits(app.editor, statistics(app.editor.toPlainText()))
     if changed:
-        app.refresh_document()
+        app.refresh_document(update_hidden=False)
     return changed
 
 
@@ -113,7 +113,7 @@ def toggle(app, row):
     elif not item.cookies:
         return
     if replace_edits(app.editor, statistics(text, items, overrides)):
-        app.refresh_document()
+        app.refresh_document(update_hidden=False)
 
 
 def indent_item(app, item):
@@ -129,7 +129,7 @@ def indent_item(app, item):
     replace_edits(app.editor, edits)
     replace_edits(app.editor, statistics(app.editor.toPlainText()))
     cursor.endEditBlock()
-    app.refresh_document()
+    app.refresh_document(update_hidden=False)
 
 
 def indent_list(app):
@@ -205,7 +205,7 @@ def cycle_empty_item(app, item, items, source):
     try:
         source.replace(item.start, end, prefix + body)
         replace_edits(editor, statistics(source.value))
-        app.refresh_document()
+        app.refresh_document(update_hidden=False)
     finally:
         cursor.endEditBlock()
         editor.applying_list_indent_cycle = False
@@ -260,7 +260,7 @@ def outdent_list(app):
     replace_edits(app.editor, edits)
     replace_edits(app.editor, statistics(app.editor.toPlainText()))
     cursor.endEditBlock()
-    app.refresh_document()
+    app.refresh_document(update_hidden=False)
     return True
 
 
@@ -287,7 +287,7 @@ def cycle_bullet(app, direction):
         edits.append((node.start + node.match.start("bullet"),
                       node.start + node.match.end("bullet"), replacement))
     replace_edits(app.editor, edits)
-    app.refresh_document()
+    app.refresh_document(update_hidden=False)
     return True
 
 
@@ -331,5 +331,5 @@ def move_item(app, direction):
     replace_edits(app.editor, edits)
     replace_edits(app.editor, statistics(source.value))
     cursor.endEditBlock()
-    app.refresh_document(); app.editor.setFocus()
+    app.refresh_document(update_hidden=False); app.editor.setFocus()
     return True
