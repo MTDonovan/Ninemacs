@@ -1,5 +1,6 @@
 """Exercise compiler version detection in real PowerShell, without Windows PE metadata."""
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -30,11 +31,23 @@ class BuildScriptTests(unittest.TestCase):
         self.assertIn("Exec=ninemacs %f", desktop)
         self.assertIn("Icon=io.github.MTDonovan.Ninemacs", desktop)
 
+class WindowsWorkflowTests(unittest.TestCase):
     def test_windows_workflow_installs_required_inno_setup_version(self):
+        # Inspecting the workflow does not require PowerShell or Windows.
         root = Path(__file__).resolve().parent.parent
         workflow = (root / ".github" / "workflows" / "build-windows.yml").read_text(encoding="utf-8")
-        self.assertIn("name: Install Inno Setup 7", workflow)
-        self.assertIn("winget install --id JRSoftware.InnoSetup.7 --exact --source winget", workflow)
+        install = re.search(r"(?ms)^      - name: Install Inno Setup[^\n]*\n(.*?)(?=^      - name:|\Z)", workflow)
+        self.assertIsNotNone(install, "Missing Inno Setup installation step")
+        step = install[1]
+        release = re.search(r"https://github\.com/jrsoftware/issrc/releases/download/is-(\d+)_(\d+)_(\d+)/innosetup-(\d+)\.(\d+)\.(\d+)-x64\.exe", step)
+        self.assertIsNotNone(release, "Expected a pinned installer from the official Inno Setup releases")
+        version = tuple(map(int, release.groups()[:3]))
+        self.assertEqual(version, tuple(map(int, release.groups()[3:])), "Release tag and installer version must match")
+        self.assertGreaterEqual(version[0], 7, "The Windows build requires Inno Setup 7 or newer")
+        for expected in ("shell: pwsh", "Invoke-WebRequest", "-OutFile $installer",
+                         "Start-Process", "-FilePath $installer", "/VERYSILENT", "/NORESTART", "-Wait", "-PassThru",
+                         "$process.ExitCode -ne 0", "throw"):
+            self.assertIn(expected, step)
 
 
 @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 is required for build-tool checks")

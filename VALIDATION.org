@@ -2516,3 +2516,19 @@ finder, script-loading and file-type failures.
 All Python/stub syntax, ZIP integrity, original entry metadata and unrelated
 entry contents were checked. The validation-only PID namespace adapter is not
 distributed. Native Windows, GitHub Actions and packaged builds were not run.
+
+* 0.11.17: Direct-download Inno Setup workflow regression check
+
+Updated the workflow snapshot to the direct Inno Setup 7.1.0 download shown in
+the reported Linux failure. The workflow regression no longer requires a
+winget command. It checks a pinned official release URL, matching release/file
+versions, major version 7 or newer, silent installer execution and nonzero exit
+handling. The workflow test is independent of the PowerShell-only test class,
+so it runs on Linux even when pwsh is unavailable. No dependencies were added.
+
+Validation: reproduced the old assertion failure against the reported download
+step, then ran tests/test_build_tools.py: one workflow check passed and four
+PowerShell-dependent tests were skipped because pwsh is unavailable here. All
+Python/stub syntax, ZIP integrity, original entry metadata and unrelated entry
+contents were checked. The complete suite, native Windows installer and Linux
+packaging build were not rerun for this workflow/test-only change.
