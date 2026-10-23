@@ -197,7 +197,7 @@ class OrgEditor(BlockTextEdit):
             if tab_list(self.app):
                 return
             line = self.textCursor().blockNumber()
-            if line not in self.org_folds.protected and any(h.line == line for h in self.app.parser.headings):
+            if line in self.org_folds.headings:
                 self.app.toggle_fold(line)
                 return
         before = self.textCursor().position()

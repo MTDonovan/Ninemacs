@@ -146,3 +146,114 @@ class FoldNavigationTests(unittest.TestCase):
         self.app.toggle_fold(0); self.point(0, end=True)
         self.app.editing.move(self.editor, QTextCursor.NextCharacter)
         self.assertEqual(self.editor.textCursor().blockNumber(), 1)
+
+    def test_editing_another_section_preserves_fold_after_refresh_undo_and_redo(self):
+        for mode in ('source', 'split'):
+            with self.subTest(mode=mode):
+                self.app.set_buffer(self.value)
+                self.app.document.saved_text = self.value
+                self.app.toggle_fold(0)
+                self.app.set_mode(mode)
+                self.point(6, end=True)
+                QTest.keyClicks(self.editor, ' edited')
+                point = Text(self.editor).position
+                self.events()
+                self.assertEqual(self.app.folded, {0})
+                self.assertFalse(self.editor.document().findBlockByNumber(1).isVisible())
+                self.app.refresh_document()
+                self.assertEqual(self.app.folded, {0})
+                self.assertFalse(self.editor.document().findBlockByNumber(3).isVisible())
+                self.assertEqual(Text(self.editor).position, point)
+                self.assertNotIn('hidden one', self.app.preview.toPlainText())
+                self.editor.undo(); self.events()
+                self.assertEqual(self.editor.toPlainText(), self.value)
+                self.assertEqual(self.app.folded, {0})
+                self.editor.redo(); self.events()
+                self.assertEqual(self.app.folded, {0})
+                self.app.unfold_all()
+                self.assertTrue(self.editor.document().findBlockByNumber(1).isVisible())
+
+    def test_newlines_above_nested_headings_track_folds_through_undo_and_redo(self):
+        self.app.toggle_fold(2)
+        source = Text(self.editor)
+        source.replace(0, 0, 'Before 🐈\n\n')
+        self.assertEqual(self.app.folded, {2, 4})
+        self.assertFalse(self.editor.document().findBlockByNumber(3).isVisible())
+        self.assertTrue(self.editor.document().findBlockByNumber(7).isVisible())
+        self.app.refresh_document()
+        self.editor.undo(); self.events()
+        self.assertEqual(self.app.folded, {0, 2})
+        self.editor.redo(); self.events()
+        self.assertEqual(self.app.folded, {2, 4})
+        self.app.toggle_fold(2)
+        self.assertTrue(self.editor.document().findBlockByNumber(4).isVisible())
+        self.assertFalse(self.editor.document().findBlockByNumber(5).isVisible())
+
+    def test_tab_can_reopen_a_moved_heading_before_background_parse_finishes(self):
+        Text(self.editor).replace(0, 0, 'Intro 🐈\n')
+        self.app.timer.stop()
+        self.assertNotIn(1, [heading.line for heading in self.app.parser.headings])
+        value = self.editor.toPlainText()
+        self.point(1)
+        QTest.keyClick(self.editor, Qt.Key_Tab)
+        self.assertFalse(self.app.folded)
+        self.assertTrue(self.editor.document().findBlockByNumber(2).isVisible())
+        self.assertEqual(self.editor.toPlainText(), value)
+
+    def test_hidden_body_edits_and_new_sibling_recompute_heading_boundaries(self):
+        source = Text(self.editor)
+        point = source.value.index('hidden one')
+        source.replace(point, point, 'new hidden 🐈\n')
+        self.assertEqual(self.app.folded, {0})
+        self.assertFalse(self.editor.document().findBlockByNumber(1).isVisible())
+        self.assertFalse(self.editor.document().findBlockByNumber(5).isVisible())
+        self.assertTrue(self.editor.document().findBlockByNumber(6).isVisible())
+        point = source.value.index('hidden one')
+        source.replace(point, point, '* New sibling\n')
+        self.assertFalse(self.editor.document().findBlockByNumber(1).isVisible())
+        self.assertTrue(self.editor.document().findBlockByNumber(2).isVisible())
+        self.assertTrue(self.editor.document().findBlockByNumber(3).isVisible())
+        self.app.refresh_document()
+        self.assertNotIn('new hidden 🐈', self.app.preview.toPlainText())
+        self.assertIn('hidden one', self.app.preview.toPlainText())
+
+    def test_editing_heading_title_retains_fold_but_removing_heading_drops_it(self):
+        source = Text(self.editor)
+        source.replace(2, len('* Café 🐈'), 'Renamed 🦊')
+        self.assertEqual(self.app.folded, {0})
+        self.assertFalse(self.editor.document().findBlockByNumber(1).isVisible())
+        source.replace(0, source.value.index('* Next'), '')
+        self.assertFalse(self.app.folded)
+        self.assertTrue(self.editor.document().findBlockByNumber(1).isVisible())
+
+    def test_heading_folds_are_buffer_local_and_track_edits_in_inactive_buffer(self):
+        first = self.app.buffers.current
+        self.app.new_document()
+        second = self.app.buffers.current
+        self.app.set_buffer('* Other\nother body\n* Open\nvisible\n')
+        self.app.toggle_fold(0)
+        Text(first.editor).replace(0, 0, 'Intro 🐈\n')
+        self.assertEqual(self.app.folded, {0})
+        self.app.buffers.activate(first)
+        self.editor = self.app.editor
+        self.assertEqual(self.app.folded, {1})
+        self.assertFalse(self.editor.document().findBlockByNumber(2).isVisible())
+        self.app.buffers.activate(second)
+        self.assertEqual(self.app.folded, {0})
+        self.assertFalse(self.app.editor.document().findBlockByNumber(1).isVisible())
+
+    def test_heading_list_and_block_folds_survive_the_same_edit(self):
+        value = '* Parent\n- List\n  - child\n#+begin_src python\nprint(1)\n#+end_src\n* Next\nvisible'
+        self.app.set_buffer(value)
+        self.point(1); self.assertTrue(self.editor.org_folds.cycle())
+        self.point(3); self.assertTrue(self.editor.org_folds.cycle())
+        self.app.toggle_fold(0)
+        Text(self.editor).replace(0, 0, 'Intro 🐈\n')
+        self.app.refresh_document()
+        self.assertEqual(self.app.folded, {1})
+        self.assertEqual(self.editor.org_folds.states, {2: 'folded', 4: 'folded'})
+        self.app.toggle_fold(1)
+        self.assertTrue(self.editor.document().findBlockByNumber(2).isVisible())
+        self.assertFalse(self.editor.document().findBlockByNumber(3).isVisible())
+        self.assertTrue(self.editor.document().findBlockByNumber(4).isVisible())
+        self.assertFalse(self.editor.document().findBlockByNumber(5).isVisible())

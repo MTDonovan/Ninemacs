@@ -1,4 +1,4 @@
-"""View-only folding for Org list items and matched block delimiters."""
+"""View-only folding for Org headings, list items and matched block delimiters."""
 from dataclasses import dataclass, field
 import re
 
@@ -32,7 +32,10 @@ class OrgFolds:
         self.editor = editor
         self.states = {}
         self._anchors = {}
+        self._heading_anchors = {}
+        self._heading_generation = None
         self.generation = None
+        self.headings = {}
         self.items = {}
         self.blocks = {}
         self.block_markers = {}
@@ -41,6 +44,50 @@ class OrgFolds:
     def clear(self):
         self.states.clear()
         self._anchors.clear()
+        self._heading_anchors.clear()
+        self._heading_generation = None
+
+    def _anchor_row(self, anchor):
+        # A surviving marker follows inserts before it. If the marker itself
+        # was replaced, retain its fold only while the original block survives.
+        block = (self.editor.document().findBlock(anchor.marker.selectionStart())
+                 if anchor.marker.hasSelection() else anchor.block)
+        if not block.isValid():
+            return None
+        row = block.blockNumber()
+        # Removed QTextBlock handles can still report isValid().
+        if block != self.editor.document().findBlockByNumber(row):
+            return None
+        return row
+
+    def remember_headings(self, folded):
+        self.prepare()
+        folded.intersection_update(self.headings)
+        self._heading_anchors = {}
+        for row in folded:
+            block = self.editor.document().findBlockByNumber(row)
+            marker = QTextCursor(block)
+            marker.movePosition(QTextCursor.MoveOperation.NextCharacter, QTextCursor.MoveMode.KeepAnchor)
+            self._heading_anchors[row] = _FoldAnchor(marker, block, 'heading')
+        self._heading_generation = self.generation
+
+    def heading_ranges(self, folded):
+        if not folded:
+            self._heading_anchors.clear()
+            self._heading_generation = None
+            return []
+        self.prepare()
+        if self._heading_generation != self.generation:
+            rows = set()
+            for row in folded:
+                anchor = self._heading_anchors.get(row)
+                current = self._anchor_row(anchor) if anchor is not None else row
+                if current in self.headings:
+                    rows.add(current)
+            folded.clear()
+            folded.update(rows)
+            self.remember_headings(folded)
+        return [(row + 1, self.headings[row]) for row in folded if row in self.headings]
 
     def _remember(self):
         """Qt cursors follow source edits, unlike cached source row numbers."""
@@ -57,18 +104,8 @@ class OrgFolds:
         states = {}
         for row, state in self.states.items():
             anchor = self._anchors[row]
-            # A surviving marker tracks inserts at the start of its line and
-            # joins with the previous line. Replacing the marker itself may
-            # collapse the selection; retain that fold only if its original
-            # text block survived (e.g. changing '-' to '+' or a block name).
-            block = (self.editor.document().findBlock(anchor.marker.selectionStart())
-                     if anchor.marker.hasSelection() else anchor.block)
-            if not block.isValid():
-                continue
-            row = block.blockNumber()
-            # A removed block's handle can still report isValid() in Qt;
-            # never let it identify an unrelated block at the same row.
-            if block != self.editor.document().findBlockByNumber(row):
+            row = self._anchor_row(anchor)
+            if row is None:
                 continue
             if ((anchor.kind == "block" and row in self.blocks)
                     or (anchor.kind == "list" and row in self.items)):
@@ -115,6 +152,19 @@ class OrgFolds:
             for row in range(start, end):
                 owners[row] = start
         self.protected = set(owners)
+        # Recompute subtree boundaries from current source, even while the
+        # asynchronous Org parser still describes the previous document.
+        self.headings, heading_stack = {}, []
+        for row, line in enumerate(self.lines):
+            heading = re.match(r'^(\*+)[ \t]+', line) if row not in self.protected else None
+            if heading:
+                level = len(heading[1])
+                while heading_stack and heading_stack[-1][1] >= level:
+                    self.headings[heading_stack.pop()[0]] = row
+                heading_stack.append((row, level))
+        final = len(self.lines) - (self.lines[-1] == '')
+        for row, _ in heading_stack:
+            self.headings[row] = final
         stack, blanks = [], 0
         for row, line in enumerate(self.lines):
             if row in owners and owners[row] != row:

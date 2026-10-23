@@ -1262,7 +1262,6 @@ class Ninemacs(QMainWindow):
             self.set_mode("source")
         self.document.text = text
         self.org_analysis.preview_timer.stop()
-        self.folded.clear()
         self.apply_folds()
         self.update_status()
         self.timer.start()
@@ -1427,6 +1426,7 @@ class Ninemacs(QMainWindow):
             self.folded.remove(line)
         else:
             self.folded.add(line)
+        self.editor.org_folds.remember_headings(self.folded)
         self.apply_folds()
         cursor = self.editor.textCursor()
         if not cursor.block().isVisible():
@@ -1443,14 +1443,7 @@ class Ninemacs(QMainWindow):
 
     def apply_folds(self):
         hidden = self.editor.org_folds.ranges()
-        for heading in self.parser.headings:
-            if heading.line in self.folded:
-                # Final heading can end partway through the last text block.
-                from .text_index import text_index
-                final = self.editor.document().findBlock(text_index(self.editor).utf16(heading.end)).blockNumber()
-                if heading.end and self.document.text[heading.end - 1] != "\n":
-                    final += 1
-                hidden.append((heading.line + 1, final))
+        hidden.extend(self.editor.org_folds.heading_ranges(self.folded))
         if not hidden and not getattr(self.editor, "_has_hidden_blocks", False):
             self.editor.fold_markers.clear()
             return

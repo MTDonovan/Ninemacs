@@ -48,8 +48,8 @@ def replace_edits(widget, edits, anchor=None, point=None):
 def indent(widget, outdent=False):
     source = Text(widget)
     start, end = source.selection
-    width = widget.tab_width
-    unit = " " * width if widget.insert_spaces else "\t"
+    width = getattr(widget, 'tab_width', 4)
+    unit = " " * width if getattr(widget, 'insert_spaces', True) else "\t"
     if start == end and not outdent:
         source.replace(start, end, unit)
         return
@@ -68,4 +68,4 @@ def indent(widget, outdent=False):
         else:
             edits.append((offset, offset, unit))
         offset += len(line) + 1
-    replace_edits(widget, edits)
+    return replace_edits(widget, edits)

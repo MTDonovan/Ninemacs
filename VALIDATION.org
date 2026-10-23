@@ -2532,3 +2532,54 @@ PowerShell-dependent tests were skipped because pwsh is unavailable here. All
 Python/stub syntax, ZIP integrity, original entry metadata and unrelated entry
 contents were checked. The complete suite, native Windows installer and Linux
 packaging build were not rerun for this workflow/test-only change.
+
+* 0.11.18: Preserve collapsed headings while editing
+
+Removed the text-change handler's unconditional heading-fold reset. Heading
+folds now retain Qt cursor/block anchors and follow insertions/deletions before
+them, while current-source heading levels determine their subtree boundaries.
+This avoids using stale parser line/end positions during the asynchronous
+analysis delay. The existing list/block anchor validity check is shared with
+heading anchors; replacing a document or expanding all clears the anchors.
+Tab also uses the current folding snapshot so a moved heading can be reopened
+immediately, before background parsing completes, without inserting a tab.
+
+Validation: reproduced seven failing edit-preservation scenarios before the
+heading fix, and a separate immediate-Tab regression before its fix. All 130
+targeted tests passed on Linux offscreen (Python 3.12.14, Qt 6.10.2): heading
+navigation/preservation 13, list/block folding 34, buffers 16, Org features 12,
+Org workflows 22, large-file behavior 10 and Babel 23. Checks cover editing in
+another section in Write/Split modes, read rendering, Unicode/newlines before
+nested headings, undo/redo, title edits and removed headings, updated subtree
+boundaries, inactive-buffer edits, and combined heading/list/block folds.
+These focused subprocess runs disabled unrelated Git status polling; no Git
+process behavior is claimed. No dependencies or public API signatures changed.
+All Python/stub syntax, ZIP integrity, original entry metadata and unrelated
+entry contents were checked. The full suite, native Windows and packaged builds
+were not rerun for this change.
+
+* 0.11.19: Alt-arrow indentation of selected regions
+
+M-Right indents every selected line; M-Left unindents it in the focused
+multiline field. Selection direction and active marking remain intact for
+repeated presses. An endpoint at the next line's start excludes that line,
+and list descendants outside the selection do not move. Each press, including
+any resulting Org checkbox-statistics changes, is one undoable operation.
+The operation follows the editor's configured width and spaces/tabs policy.
+Org/Python/text buffers, Python/TOML/QSS configuration editors, Live Python and
+other multiline fields are supported. Read-only fields do not mutate; single
+line fields retain their previous handling. Explicit app.bind/keymap overrides
+retain precedence. Existing Org list/subtree Alt-arrow behavior remains when
+there is no selection. README and configuration API stubs were updated.
+
+Validation: all 151 targeted tests passed on Linux offscreen (Python 3.12.14,
+Qt 6.10.2): seven new region checks and existing list/URL/tab 31, list indentation
+cycle 10, editing 20, command targets 12, heading folds 13, buffers 16, macros
+26, exchange-point-and-mark nine and public API/icon seven. Cases include
+forward/backward partial regions, Unicode, real C-SPC marking, repeated shifts,
+blank lines, EOF, tabs and partial outdents, focus isolation in dialogs/console,
+read-only protection, custom hotkeys and list-counter/undo behavior. Focused
+processes disabled unrelated Git polling; no Git behavior is claimed.
+All Python/stub syntax, ZIP integrity, existing entry metadata and unrelated
+contents were checked. No dependencies were added. The full suite, native
+Windows and packaged builds were not rerun.

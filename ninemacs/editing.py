@@ -491,8 +491,10 @@ class Editing(QObject):
         custom = key in self.app.bindings and "," not in key
         # Default heading jumps become paragraph jumps in other text editors.
         dialog_navigation = eligible and (widget is not self.app.editor or widget.editor_language != "org") and self.app.bindings.get(key) in ("org-next-heading", "org-previous-heading") and key in ("Ctrl+Down", "Ctrl+Up")
+        region_indent = (isinstance(widget, (QPlainTextEdit, QTextEdit)) and eligible
+                         and key in ("Alt+Left", "Alt+Right") and widget.textCursor().hasSelection())
         prefix_start = key == "Ctrl+X" or any(name.startswith(key + ", ") for name in self.app.bindings)
-        handled = special_search or dialog_navigation or custom or self.prefix is not None or (not custom and ((eligible or key == "Ctrl+Z") and key in self.keymap or prefix_start))
+        handled = special_search or dialog_navigation or region_indent or custom or self.prefix is not None or (not custom and ((eligible or key == "Ctrl+Z") and key in self.keymap or prefix_start))
         if kind == QEvent.Type.ShortcutOverride:
             if handled:
                 event.accept()
@@ -550,6 +552,10 @@ class Editing(QObject):
             if key not in ("Ctrl+Y", "Alt+Y"):
                 self.yank = None
             self.keymap[key](widget)
+            return True
+        if region_indent:
+            self.last_kill = self.yank = None
+            self.indent_region(widget, outdent=key == "Alt+Left")
             return True
         self.last_kill = self.yank = None
         if not eligible:
@@ -616,6 +622,24 @@ class Editing(QObject):
                 self.remember_mark(widget, source.anchor)
             source.select(source.position, source.position)
             self.marks.pop(widget, None)
+
+    def indent_region(self, widget, *, outdent=False):
+        """Shift selected lines one configured level, retaining point and mark."""
+        if (not self.eligible(widget) or isinstance(widget, QLineEdit)
+                or widget.isReadOnly() or not widget.textCursor().hasSelection()):
+            return False
+        from .tabs import indent, replace_edits
+        cursor = widget.textCursor()
+        cursor.beginEditBlock()
+        try:
+            changed = indent(widget, outdent=outdent)
+            # Indenting Org list lines can change their checkbox parentage.
+            if changed and widget is self.app.editor and widget.editor_language == 'org':
+                from .lists import statistics
+                replace_edits(widget, statistics(Text(widget).value))
+        finally:
+            cursor.endEditBlock()
+        return changed
 
     def org_command(self, widget, command):
         callback = getattr(widget, "orgmachine_meta_return", None)

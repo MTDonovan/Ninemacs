@@ -1289,6 +1289,15 @@ checkbox-counter updates. Only empty items at the end of their first line
 cycle; selected regions and source-block body text keep their previous
 Tab editing behavior.
 
+When a region is selected in a multiline editor, =M-Right= indents every
+selected line one configured level and =M-Left= unindents it. This works in
+Org, Python and other text buffers, the configuration dialogs, and Live Python.
+The selection and its direction stay intact for repeated presses; each press
+is one undoable change. An endpoint at the start of the next line leaves that
+line untouched. Only the selected lines move, including when they are part of
+a list. Org defaults to two spaces and code editors to four; =configure_tabs=
+controls the indentation width and whether spaces or tabs are inserted.
+
 For ordinary leaf items with no continuation body or children, Tab before/on
 the bullet indents the item and Tab after the marker inserts indentation.
 Alt-Right/Alt-Left explicitly indent/unindent items that also support folding.
