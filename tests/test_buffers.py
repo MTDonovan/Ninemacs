@@ -21,7 +21,7 @@ class BufferTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.app = Ninemacs(self.root / "config", safe_mode=True)
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.show()

@@ -19,7 +19,7 @@ class FoldNavigationTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name) / "config")
+        self.app = Ninemacs(Path(self.temp.name).resolve() / "config")
         self.app.show(); self.app.activateWindow(); self.app.set_mode("source")
         self.editor = self.app.editor
         self.value = "* Café 🐈\nhidden one\n** Child\nhidden two\n-----\n* Next\nvisible\n"

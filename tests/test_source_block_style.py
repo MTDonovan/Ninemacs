@@ -23,7 +23,7 @@ class SourceBlockStyleTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name)/'config')
+        self.app = Ninemacs(Path(self.temp.name).resolve()/'config')
         self.app.error = lambda title, detail: self.fail(title + ': ' + detail)
         self.app.resize(1100, 700)
         self.app.show()
@@ -129,7 +129,7 @@ class SourceBlockStyleTests(unittest.TestCase):
         self.assertTrue(editor.document().findBlockByNumber(4).isVisible())
 
     def test_refresh_keeps_selection_delimiter_overlays_undo_and_original_file_bytes(self):
-        path = Path(self.temp.name)/'code.org'
+        path = Path(self.temp.name).resolve()/'code.org'
         raw = b'\xef\xbb\xbf'+SOURCE.replace('\n','\r\n').encode('utf-8')
         path.write_bytes(raw)
         self.app.open_document(path, check_unsaved=False)
@@ -169,7 +169,7 @@ class SourceBlockStyleTests(unittest.TestCase):
         self.assertFalse(self.shaded())
         self.source(SOURCE)
         first = self.app.buffers.current
-        path = Path(self.temp.name)/'script.py'
+        path = Path(self.temp.name).resolve()/'script.py'
         path.write_text('print("hello")\n', encoding='utf-8')
         self.app.open_document(path, check_unsaved=False); self.events()
         self.assertFalse(self.shaded())

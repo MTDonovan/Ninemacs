@@ -23,7 +23,7 @@ class LayoutCompletionTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.directory = Path(self.temp.name)
+        self.directory = Path(self.temp.name).resolve()
         self.app = Ninemacs(self.directory / 'config')
         self.app.show(); self.app.activateWindow(); self.app.editor.setFocus()
         self.windows = []

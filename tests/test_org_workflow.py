@@ -19,7 +19,7 @@ class WorkflowTests(unittest.TestCase):
     def setUpClass(cls):cls.qt=QApplication.instance() or QApplication([])
 
     def setUp(self):
-        self.temp=tempfile.TemporaryDirectory();self.app=Ninemacs(Path(self.temp.name))
+        self.temp=tempfile.TemporaryDirectory();self.app=Ninemacs(Path(self.temp.name).resolve())
         self.app.error=lambda title,detail:self.fail(title+': '+detail)
         self.app.show();self.app.activateWindow();self.app.editor.setFocus();self.qt.processEvents()
         self.dialogs=[]
@@ -265,7 +265,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(self.app.sidebar_button.isVisible())
 
     def test_open_dialog_uses_current_file_folder_and_home_for_unsaved_document(self):
-        file=Path(self.temp.name)/'notes'/'note.org';file.parent.mkdir();file.write_text('* Open', encoding="utf-8")
+        file=Path(self.temp.name).resolve()/'notes'/'note.org';file.parent.mkdir();file.write_text('* Open', encoding="utf-8")
         self.app.open_document(file,check_unsaved=False)
         with patch.object(QFileDialog,'getOpenFileName',return_value=('','')) as dialog:
             self.app.open_dialog();self.assertEqual(dialog.call_args.args[2],str(file.parent))

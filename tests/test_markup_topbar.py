@@ -21,7 +21,7 @@ class MarkupTopbarTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name))
+        self.app = Ninemacs(Path(self.temp.name).resolve())
         self.app.set_mode("source")
         self.app.show(); self.app.activateWindow(); self.app.editor.setFocus()
         self.events()
@@ -94,7 +94,7 @@ class MarkupTopbarTests(unittest.TestCase):
             dialog.reject(); dialog.deleteLater(); self.events()
 
     def test_python_buffer_plus_replaces_region_normally(self):
-        path = Path(self.temp.name) / "script.py"
+        path = Path(self.temp.name).resolve() / "script.py"
         path.write_text("value", encoding="utf-8")
         self.app.open_document(path)
         Text(self.app.editor).select(0, 5)
@@ -231,7 +231,7 @@ class MarkupTopbarTests(unittest.TestCase):
         self.app.show_start_page()
         self.events()
         self.assertTrue(self.app.top_controls.isHidden())
-        self.app.open_directory(Path(self.temp.name))
+        self.app.open_directory(Path(self.temp.name).resolve())
         self.events()
         self.assertIsNotNone(self.app.directory_browser())
         self.assertTrue(self.app.top_controls.isHidden())

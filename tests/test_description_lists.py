@@ -24,7 +24,7 @@ class DescriptionListTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name) / "config")
+        self.app = Ninemacs(Path(self.temp.name).resolve() / "config")
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.show()
         self.events()
@@ -289,7 +289,7 @@ class DescriptionListTests(unittest.TestCase):
         self.assertEqual(self.description_tables(), [])
 
     def test_live_edits_undo_and_python_documents_preserve_source_and_caret(self):
-        path = Path(self.temp.name) / "notes.org"
+        path = Path(self.temp.name).resolve() / "notes.org"
         original = b"\xef\xbb\xbf- Caf\xc3\xa9 :: Description\r\n"
         path.write_bytes(original)
         self.app.open_document(path)
@@ -309,7 +309,7 @@ class DescriptionListTests(unittest.TestCase):
         self.app.refresh_document()
         self.assert_term(0, 2, 6)
         self.app.document.saved_text = self.app.document.text
-        python = Path(self.temp.name) / "script.py"
+        python = Path(self.temp.name).resolve() / "script.py"
         python.write_text('value = "- Term :: description"\n', encoding="utf-8")
         self.app.open_document(python)
         self.assertEqual(self.app.editor.editor_language, "python")

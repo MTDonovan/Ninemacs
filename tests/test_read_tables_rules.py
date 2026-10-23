@@ -33,7 +33,7 @@ class ReadTableRuleTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name) / "config")
+        self.app = Ninemacs(Path(self.temp.name).resolve() / "config")
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.resize(1200, 800)
         self.app.show()
@@ -151,7 +151,7 @@ class ReadTableRuleTests(unittest.TestCase):
         self.assertIn("| A | B |", read)
         self.assertNotIn("Automatic card shuffler", read)
         self.app.document.saved_text = self.app.document.text
-        path = Path(self.temp.name) / "script.py"
+        path = Path(self.temp.name).resolve() / "script.py"
         text = 'value = "-----"\n# | A | B |\n# |---+---|\n'
         path.write_text(text, encoding="utf-8")
         self.app.open_document(path)
@@ -160,7 +160,7 @@ class ReadTableRuleTests(unittest.TestCase):
         self.assertEqual(self.tables(), [])
 
     def test_read_styling_preserves_bytes_caret_undo_and_updates_after_source_edits(self):
-        path = Path(self.temp.name) / "notes.org"
+        path = Path(self.temp.name).resolve() / "notes.org"
         text = "| Header | Gift |\n|---+---|\n| Dad | A |\n\n-----\n"
         original = b"\xef\xbb\xbf" + text.replace("\n", "\r\n").encode("utf-8")
         path.write_bytes(original)

@@ -16,7 +16,7 @@ class DefaultDirectoryTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.notes = self.root / "Café 🐈 Notes"
         self.notes.mkdir()
         self.config = self.root / "config"

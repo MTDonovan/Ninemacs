@@ -29,7 +29,7 @@ class MacroTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name) / "config")
+        self.app = Ninemacs(Path(self.temp.name).resolve() / "config")
         self.errors = []
         self.app.error = lambda title, detail: self.errors.append((title, detail))
         self.app.show(); self.app.activateWindow()
@@ -464,7 +464,7 @@ class MacroTests(unittest.TestCase):
         self.assertEqual(self.editor.toPlainText(), "z")
 
     def test_find_file_and_new_buffer_focus_follow_replayed_keys(self):
-        path = Path(self.temp.name) / "notes.org"
+        path = Path(self.temp.name).resolve() / "notes.org"
         path.write_text("body", encoding="utf-8")
         self.app.set_buffer("source")
         origin = self.app.buffers.current

@@ -23,7 +23,7 @@ class SidebarResizeTests(unittest.TestCase):
         self.git = patch("ninemacs.git_status.GitBranchStatus.refresh", lambda self: None)
         self.git.start()
         self.addCleanup(self.git.stop)
-        self.app = Ninemacs(Path(self.temp.name) / "config")
+        self.app = Ninemacs(Path(self.temp.name).resolve() / "config")
         self.app.intelligence.configure(automatic=False)
         self.app.set_buffer("* Heading\nCafé 🐈 body\n** Child\n")
         self.app.set_mode("source")
@@ -71,7 +71,7 @@ class SidebarResizeTests(unittest.TestCase):
         self.assertNotIn("test ", self.app.editor.toPlainText())
 
     def test_project_tree_uses_same_boundary_and_keeps_model_and_buffer(self):
-        root = Path(self.temp.name)
+        root = Path(self.temp.name).resolve()
         file = root / "notes.org"
         file.write_text("* Project\n", encoding="utf-8")
         self.app.open_document(file)
@@ -148,7 +148,7 @@ class SidebarResizeTests(unittest.TestCase):
         self.drag(20)
         self.assertAlmostEqual(self.app.sidebar.width(), previous + 20, delta=2)
         self.assertTrue(self.app.start_page_active)
-        browser = self.app.open_directory(Path(self.temp.name))
+        browser = self.app.open_directory(Path(self.temp.name).resolve())
         self.events()
         previous = self.app.sidebar.width()
         self.drag(-20)

@@ -22,7 +22,7 @@ class IndentGuideTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.directory = Path(self.temp.name)
+        self.directory = Path(self.temp.name).resolve()
         self.app = Ninemacs(self.directory / "config")
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.dialogs = []

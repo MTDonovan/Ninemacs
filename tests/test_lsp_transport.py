@@ -7,7 +7,7 @@ import tempfile
 import time
 import unittest
 
-from PySide6.QtCore import QCoreApplication, QEvent, QProcess, QTimer
+from PySide6.QtCore import QCoreApplication, QEvent, QProcess, QSignalBlocker, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from ninemacs.lsp_client import LspClient
@@ -73,7 +73,7 @@ class LspTransportTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         script = self.root / 'fake_server.py'
         # Raw fixture string keeps escapes readable in this source file.
         script.write_text(SERVER.replace('\\\\r', '\\r').replace('\\\\n', '\\n'), encoding='utf-8')
@@ -169,6 +169,16 @@ class LspTransportTests(unittest.TestCase):
         self.client.stop()
         self.assertLess(time.monotonic() - started, 4)
         self.assertEqual(self.client.process.state(), QProcess.ProcessState.NotRunning)
+
+    def test_stop_drives_shutdown_and_exit_without_ready_read_signal_delivery(self):
+        self.wait_ready()
+        # Blocking waits must drain replies explicitly; platform signal delivery
+        # must not decide whether the server receives its final exit notification.
+        with QSignalBlocker(self.client.process):
+            self.client.stop()
+        self.assertEqual(self.client.process.state(), QProcess.ProcessState.NotRunning)
+        self.assertTrue((self.root / 'shutdown-complete').exists(), self.diagnostic())
+        self.assertTrue((self.root / 'exit-received').exists(), self.diagnostic())
 
     def test_slow_cold_start_uses_initialization_budget_and_keeps_qt_responsive(self):
         self.client.stop()

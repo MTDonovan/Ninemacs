@@ -19,7 +19,7 @@ class CompletionTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name), safe_mode=True)
+        self.app = Ninemacs(Path(self.temp.name).resolve(), safe_mode=True)
         self.app.show()
         self.app.set_mode("source")
         self.app.activateWindow()

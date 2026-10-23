@@ -187,7 +187,9 @@ class Intelligence(QObject):
                     break
         language = language or self.app.languages.items["text"]
         path = Path(path) if path else self.app.config_dir / f".ninemacs-buffer-{id(widget):x}.{language.extensions[0].lstrip('.') if language.extensions else 'txt'}"
-        if language.name == "python" and (path.is_relative_to(self.app.config_dir.absolute()) or widget.objectName() == "consoleInput"):
+        # Documents are canonicalized on open; config_dir may retain a Windows
+        # short name or directory alias supplied by the caller.
+        if language.name == "python" and (path.resolve().is_relative_to(self.app.config_dir.resolve()) or widget.objectName() == "consoleInput"):
             prefix = "from ninemacs.app import Ninemacs as __Ninemacs\napp: __Ninemacs\n"
         metadata = {"todo_states": tuple(self.app.parser.todo_states), "directory": self.app.file_start_directory(),
                     "languages": tuple(dict.fromkeys((*self.app.languages.items, "sh", "emacs-lisp", "json", "css", "toml")))}

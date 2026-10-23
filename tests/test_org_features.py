@@ -20,7 +20,7 @@ class OrgFeatureTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name))
+        self.app = Ninemacs(Path(self.temp.name).resolve())
         self.errors = []
         self.app.error = lambda title,details:self.errors.append((title,details))
         self.app.show()

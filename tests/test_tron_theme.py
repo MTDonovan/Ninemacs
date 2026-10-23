@@ -18,7 +18,7 @@ class TronThemeTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name) / "config")
+        self.app = Ninemacs(Path(self.temp.name).resolve() / "config")
         self.app.error = lambda title, details: self.fail(title + ": " + details)
         self.app.show()
 

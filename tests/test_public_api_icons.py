@@ -30,7 +30,7 @@ class PublicApiIconTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.windows = []
 
     def tearDown(self):

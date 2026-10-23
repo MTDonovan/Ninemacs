@@ -21,7 +21,7 @@ class ReadListWrappingTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name) / "config")
+        self.app = Ninemacs(Path(self.temp.name).resolve() / "config")
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.show()
         self.app.sidebar.hide()
@@ -168,6 +168,6 @@ class ReadListWrappingTests(unittest.TestCase):
             self.assertEqual((Text(self.app.editor).anchor, Text(self.app.editor).position), (22, 4))
             self.assertFalse(self.app.document.dirty)
             self.assertFalse(self.app.editor.document().isUndoAvailable())
-        target = Path(self.temp.name) / "wrapped.org"
+        target = Path(self.temp.name).resolve() / "wrapped.org"
         self.app.document.save(target)
         self.assertEqual(target.read_bytes(), text.encode("utf-8"))

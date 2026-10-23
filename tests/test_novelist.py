@@ -26,7 +26,7 @@ class NovelistTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.config = Path(self.temp.name) / "config"
+        self.config = Path(self.temp.name).resolve() / "config"
         self.app = Ninemacs(self.config)
         self.errors = []
         self.app.error = lambda title, detail: self.errors.append((title, detail))
@@ -199,7 +199,7 @@ class NovelistTests(unittest.TestCase):
         second = self.app.buffers.current
         self.assertIsNot(second, first)
         self.centered(self.app.editor, "write")
-        path = Path(self.temp.name) / "script.py"
+        path = Path(self.temp.name).resolve() / "script.py"
         path.write_text("print('hello')\n", encoding="utf-8")
         self.app.open_document(path)
         self.events()

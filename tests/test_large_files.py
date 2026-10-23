@@ -25,7 +25,7 @@ class LargeFileTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name) / "config")
+        self.app = Ninemacs(Path(self.temp.name).resolve() / "config")
         self.app.show(); self.app.activateWindow(); self.app.editor.setFocus()
         self.app.intelligence.configure(automatic=False)
         self.qt.processEvents()

@@ -25,7 +25,7 @@ class EditingTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name))
+        self.app = Ninemacs(Path(self.temp.name).resolve())
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.show()
         self.app.activateWindow()
@@ -268,7 +268,7 @@ class EditingTests(unittest.TestCase):
         self.assertEqual(w.toPlainText(),"CAFÉ ")
 
     def test_document_save_prefix_and_prefix_cancel(self):
-        path = Path(self.temp.name)/"saved.org"
+        path = Path(self.temp.name).resolve()/"saved.org"
         path.write_text("* Old\n", encoding="utf-8")
         self.app.open_document(path,check_unsaved=False)
         w = self.app.editor
@@ -295,7 +295,7 @@ class EditingTests(unittest.TestCase):
             editor.window().reject()
         QTimer.singleShot(10,interact)
         self.app.edit_config("custom.qss")
-        self.assertEqual((Path(self.temp.name)/"custom.qss").read_text(encoding="utf-8"),"# Saved through C-x C-s\n")
+        self.assertEqual((Path(self.temp.name).resolve()/"custom.qss").read_text(encoding="utf-8"),"# Saved through C-x C-s\n")
 
     def test_incremental_search_repeats_backwards_wraps_and_never_edits_source(self):
         w = self.app.editor
@@ -386,7 +386,7 @@ class EditingTests(unittest.TestCase):
         dialog.controls["reading"][1].setValue(15)
         dialog.controls["interface"][1].setValue(12)
         dialog.accept()
-        values=json.loads((Path(self.temp.name)/"appearance.json").read_text(encoding="utf-8"))
+        values=json.loads((Path(self.temp.name).resolve()/"appearance.json").read_text(encoding="utf-8"))
         self.assertEqual(values["editor"]["size"],17)
         self.app.toggle_theme()
         self.app.reload_config()
@@ -395,14 +395,14 @@ class EditingTests(unittest.TestCase):
         self.app.show_console()
         self.assertEqual(self.app.console.input.font().pointSize(),17)
         self.assertEqual(self.app.console.output.font().pointSize(),17)
-        restarted=Ninemacs(Path(self.temp.name))
+        restarted=Ninemacs(Path(self.temp.name).resolve())
         self.assertEqual(restarted.area_font("editor").pointSize(),17)
         self.assertEqual(restarted.area_font("reading").pointSize(),15)
         restarted.close()
         restarted.deleteLater()
 
     def test_editing_customization_reloads_and_failed_config_rolls_back(self):
-        config=Path(self.temp.name)/"init.py"
+        config=Path(self.temp.name).resolve()/"init.py"
         config.write_text('app.editing.keymap["Ctrl+F"] = lambda widget: widget.insertPlainText("changed")\n', encoding="utf-8")
         self.app.reload_config()
         self.reset(self.app.editor)

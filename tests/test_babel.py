@@ -30,7 +30,7 @@ class BabelTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='babel-')
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         guard = patch('ninemacs.git_status.GitBranchStatus.refresh', lambda self: None)
         guard.start(); self.addCleanup(guard.stop)
         self.app = Ninemacs(self.root / 'config')

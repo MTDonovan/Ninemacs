@@ -21,7 +21,7 @@ class ExchangeMarkTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name))
+        self.app = Ninemacs(Path(self.temp.name).resolve())
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.set_mode("source")
         self.app.show()

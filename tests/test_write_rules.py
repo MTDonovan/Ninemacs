@@ -17,7 +17,7 @@ class WriteRuleTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name) / "config")
+        self.app = Ninemacs(Path(self.temp.name).resolve() / "config")
         self.app.error = lambda title, detail: self.fail(title + ": " + detail)
         self.app.resize(1000, 700)
         self.app.show()
@@ -111,7 +111,7 @@ class WriteRuleTests(unittest.TestCase):
         self.assertEqual(self.app.editor.toPlainText(), value)
 
     def test_typing_undo_and_file_saving_keep_literal_source_bytes(self):
-        path = Path(self.temp.name) / "rules.org"
+        path = Path(self.temp.name).resolve() / "rules.org"
         value = "Before\n-----\nAfter\n"
         raw = b"\xef\xbb\xbf" + value.replace("\n", "\r\n").encode("utf-8")
         path.write_bytes(raw)
@@ -135,7 +135,7 @@ class WriteRuleTests(unittest.TestCase):
         self.assertFalse(self.app.editor.document().findBlockByNumber(1).isVisible())
         self.app.unfold_all(); self.events()
         self.assertTrue(self.app.editor.document().findBlockByNumber(1).isVisible())
-        path = Path(self.temp.name) / "script.py"
+        path = Path(self.temp.name).resolve() / "script.py"
         path.write_text('-----\nvalue = "-----"\n', encoding="utf-8")
         self.app.open_document(path, check_unsaved=False); self.events()
         self.assertEqual(self.app.editor.horizontal_rules, set())

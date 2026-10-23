@@ -240,9 +240,9 @@ class LspClient(QObject):
         self.closing = True
         self.timer.stop()
         self.pending.clear(); self.queue.clear()
-        # Ask servers to release their workspaces and interpreter children
-        # before terminating. waitForFinished also dispatches QProcess's
-        # readyRead signals, so the shutdown reply can send the exit notice.
+        # Ask servers to release their workspaces and interpreter children.
+        # Flush writes and drain replies explicitly: blocking waits do not
+        # deliver readyRead consistently on every Qt platform backend.
         if self.process.state() == QProcess.ProcessState.Starting:
             self.process.waitForStarted(250)
         if self.process.state() == QProcess.ProcessState.Running:
@@ -253,7 +253,23 @@ class LspClient(QObject):
                 self.request("shutdown", {}, exited)
             else:
                 self.process.closeWriteChannel()
-            self.process.waitForFinished(1500)
+            deadline = time.monotonic() + 1.5
+            while self.process.state() == QProcess.ProcessState.Running:
+                remaining = int((deadline - time.monotonic()) * 1000)
+                if remaining <= 0:
+                    break
+                if self.process.bytesToWrite():
+                    self.process.waitForBytesWritten(min(remaining, 50))
+                if self.process.bytesAvailable():
+                    self._read()
+                if self.process.state() != QProcess.ProcessState.Running:
+                    break
+                remaining = int((deadline - time.monotonic()) * 1000)
+                if remaining <= 0:
+                    break
+                self.process.waitForReadyRead(min(remaining, 50))
+                self._read()
+                self.process.waitForFinished(0)
         if self.process.state() != QProcess.ProcessState.NotRunning:
             self.process.kill()
             self.process.waitForFinished(2000)

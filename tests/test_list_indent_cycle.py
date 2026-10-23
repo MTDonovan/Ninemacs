@@ -22,7 +22,7 @@ class ListIndentCycleTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = Ninemacs(Path(self.temp.name))
+        self.app = Ninemacs(Path(self.temp.name).resolve())
         self.app.error = lambda title, details: self.fail(title + ": " + details)
         self.app.show()
         self.app.activateWindow()

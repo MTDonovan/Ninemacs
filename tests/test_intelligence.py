@@ -77,7 +77,7 @@ class IntelligenceTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.app = Ninemacs(self.root / 'config')
         self.errors = []
         self.app.error = lambda title, detail: self.errors.append((title, detail))
@@ -193,6 +193,26 @@ class IntelligenceTests(unittest.TestCase):
         labels = self.complete(console.input)
         self.assertTrue(any(label.startswith('set_novelist_mode') for label in labels), labels)
         self.engine.dismiss()
+
+    def test_config_api_injection_recognizes_a_configuration_directory_alias(self):
+        original_directory = self.app.config_dir
+        alias = self.root / 'config-alias'
+        try:
+            alias.symlink_to(original_directory, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(f'Directory aliases unavailable: {error}')
+        try:
+            # The document is canonicalized on open, while config retains the
+            # caller's spelling (e.g. Windows RUNNER~1 versus runneradmin).
+            self.app.config_dir = alias
+            path = alias / 'custom.py'
+            path.write_text('app.set_n', encoding='utf-8')
+            self.app.open_document(path)
+            Text(self.app.editor).select(9, 9)
+            snapshot = self.engine.snapshot(self.app.editor)
+            self.assertIn('app: __Ninemacs', snapshot.text)
+        finally:
+            self.app.config_dir = original_directory
 
     def test_embedded_python_completion_preserves_org_block_and_unicode_offsets(self):
         source = '* Café 🐈\n#+begin_src python\nimport os\nos.pa\n#+end_src\nAfter\n'

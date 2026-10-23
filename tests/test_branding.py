@@ -21,7 +21,7 @@ class BrandingTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.home = Path(self.temp.name)
+        self.home = Path(self.temp.name).resolve()
         self.windows = []
 
     def tearDown(self):

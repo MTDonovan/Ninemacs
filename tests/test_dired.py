@@ -22,7 +22,7 @@ class DiredTests(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.directory = self.root / "Café 🐈"
         self.directory.mkdir()
         self.org = self.directory / "notes.org"

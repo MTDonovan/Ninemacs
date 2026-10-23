@@ -32,7 +32,7 @@ class ListBlockFoldingTests(unittest.TestCase):
         self.git = patch('ninemacs.git_status.GitBranchStatus.refresh', lambda self: None)
         self.git.start()
         self.addCleanup(self.git.stop)
-        self.app = Ninemacs(Path(self.temp.name) / 'config')
+        self.app = Ninemacs(Path(self.temp.name).resolve() / 'config')
         self.app.error = lambda title, detail: self.fail(title + ': ' + detail)
         self.app.intelligence.configure(automatic=False)
         self.app.show()

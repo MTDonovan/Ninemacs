@@ -24,7 +24,7 @@ class CommandTargetTests(unittest.TestCase):
         self.git = patch('ninemacs.git_status.GitBranchStatus.refresh', lambda self: None)
         self.git.start()
         self.addCleanup(self.git.stop)
-        self.app = Ninemacs(Path(self.temp.name) / 'config')
+        self.app = Ninemacs(Path(self.temp.name).resolve() / 'config')
         self.app.intelligence.configure(automatic=False)
         self.app.set_buffer('Primary document')
         self.app.set_mode('source')
