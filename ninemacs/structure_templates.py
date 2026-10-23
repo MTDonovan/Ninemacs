@@ -2,8 +2,9 @@
 import re
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QTextCursor
-from PySide6.QtWidgets import QFrame, QVBoxLayout, QGridLayout, QLabel, QPushButton, QLineEdit
+from PySide6.QtWidgets import QFrame, QVBoxLayout, QLabel, QLineEdit
 from .editing import Text, characters
+from .key_menu import KeyChoices
 
 
 TEMPLATES = {"a": "export ascii", "c": "center", "C": "comment",
@@ -73,15 +74,7 @@ class StructureTemplates(QFrame):
         layout.setContentsMargins(16, 8, 16, 10)
         self.title = QLabel("Insert structure template · Select a key", self)
         layout.addWidget(self.title)
-        self.choices = QFrame(self)
-        grid = QGridLayout(self.choices)
-        grid.setContentsMargins(0, 0, 0, 0)
-        for index, (key, name) in enumerate(TEMPLATES.items()):
-            button = QPushButton(f"[{key}]   {name}", self.choices)
-            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            button.setStyleSheet("QPushButton { text-align: left; background: transparent; border: none; padding: 3px; }")
-            button.clicked.connect(lambda checked=False, value=name: self.choose(value))
-            grid.addWidget(button, index % 5, index // 5)
+        self.choices = KeyChoices(self, TEMPLATES.items(), lambda key: self.choose(TEMPLATES[key]))
         layout.addWidget(self.choices)
         self.hint = QLabel("Tab / Enter / Space: type a block name    ·    C-g / Esc: cancel", self)
         self.hint.setWordWrap(True)

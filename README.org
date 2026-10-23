@@ -862,6 +862,67 @@ https://orgmode.org/manual/Structure-Templates.html.
 This adds block insertion; existing Read rendering and code execution rules
 are unchanged. Merely inserting a source block does not execute it.
 
+** Custom keyboard menus
+
+The key-and-label grid used by =C-c C-,= is also available for arbitrary
+operations. Register a menu command in =~/.ninemacs/init.py=, then bind its
+name like any other command:
+
+#+begin_src python
+from datetime import date
+
+app.key_menu("notes-menu", {
+    "d": ("Insert date", lambda app: app.insert_text(date.today().isoformat())),
+    "f": ("Find file", "file-open"),
+    "p": ("Live Python", "python-console"),
+}, title="Notes")
+app.bind("Ctrl+C, N", "notes-menu")
+#+end_src
+
+Press =C-c n=, then =d=, =f= or =p=. The menu closes before the chosen
+operation runs. Each mapping entry is =key: (label, action)=; the action
+is either a registered command name or a callable receiving =app=.
+Command names are resolved when selected, so later command replacements
+are respected. Registering a menu copies the choices; modify its definition
+by registering again with =replace=True=.
+
+Single characters are case-sensitive (=d= and =D= are separate choices).
+Single Qt shortcuts such as =Ctrl+J=, =F6= and =Return= also work. Use
+=app.bind= for the multi-key sequence that opens the menu. =Esc= and =C-g=
+are reserved for canceling it. Unknown ordinary keys show a hint without
+editing the document. Clicking a choice runs it; clicking outside cancels.
+
+The popup opens at the bottom of the invoking window, including dialogs.
+Cancellation preserves the selection and mark. Actions receive the original
+command target: use =app.current_editor= or =app.insert_text(...)= to work
+in that field. =app.editor= continues to mean the main document editor.
+Read-only checks and undo behave as they do for the selected command.
+Switching buffers, changing Write/Read mode, or reloading config dismisses
+the menu. Menus participate in keyboard macro recording and playback.
+
+Menus can open other menus by using their registered names as actions:
+
+#+begin_src python
+app.key_menu("view-menu", {
+    "w": ("Write", "view-source"),
+    "r": ("Read", "view-read"),
+    "s": ("Split", "view-split"),
+}, title="View")
+
+app.key_menu("tools-menu", {
+    "v": ("View options", "view-menu"),
+    "p": ("Live Python", "python-console"),
+}, title="Tools")
+app.bind("Ctrl+C, T", "tools-menu")
+#+end_src
+
+For choices computed on demand, call =app.show_key_menu(title, choices)=
+inside a command instead of registering a separate menu. Both APIs validate
+all choices before changing anything. Config reload removes old user menu
+commands and restores defaults; a failed reload restores the previous
+registrations. These general menus do not change the Org structure-template
+choices or the =C-c C-,= binding.
+
 ** Element navigation, sentence killing, and recentering
 
 M-{ / M-} move backward/forward through structural Org elements in the

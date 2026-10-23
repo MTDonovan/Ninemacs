@@ -420,6 +420,14 @@ class Editing(QObject):
             return True
         macros = getattr(self.app, "macros", None)
         if macros and macros.filter_event(widget, event):
+            menu = getattr(self.app, "_active_key_menu", None)
+            if (event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_G
+                    and event.modifiers() == Qt.ControlModifier
+                    and menu is not None and isValid(menu) and menu.active):
+                menu.dismiss()
+            return True
+        menu = getattr(self.app, "_active_key_menu", None)
+        if menu is not None and isValid(menu) and menu.filter_event(widget, event):
             return True
         intelligence = getattr(self.app, "intelligence", None)
         if intelligence and intelligence.filter_event(widget, event):

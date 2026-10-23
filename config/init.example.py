@@ -3,7 +3,7 @@
 Available: app, app.editor, app.document, app.commands, app.hooks,
 app.services, app.renderers, app.theme, app.command, app.bind, app.message,
 app.load_script, app.console_command, app.console_commands, app.clear_console,
-app.current_editor, app.insert_text, app.babel.
+app.current_editor, app.insert_text, app.key_menu, app.show_key_menu, app.babel.
 """
 from datetime import date
 
@@ -31,6 +31,14 @@ def insert_today(app):
 
 
 app.bind("Ctrl+Alt+D", "insert-today")
+
+# Reuse the structure-template menu layout for any commands or callbacks.
+# app.key_menu("notes-menu", {
+#     "d": ("Insert date", "insert-today"),
+#     "f": ("Find file", "file-open"),
+#     "p": ("Live Python", lambda app: app.show_console()),
+# }, title="Notes")
+# app.bind("Ctrl+C, N", "notes-menu")
 
 # Replace a built-in with precisely the same API:
 # @app.command("org-next-heading", replace=True, title="Next heading, my way")

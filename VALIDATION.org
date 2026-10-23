@@ -2648,3 +2648,45 @@ retained. The final-version benchmark completed.
 
 The source ZIP preserves unrelated files and their archive metadata from
 0.11.19. The private attachment, profiling scripts and logs are excluded.
+
+
+* 0.11.21 General keyboard menus for Python configuration
+
+Added app.key_menu(name, choices, title=..., replace=False) to register a
+command opening a keyboard-choice popup. Entries map single printable keys
+or single Qt shortcuts to (label, command name or callback). Named commands
+resolve at selection time; callbacks receive app with current_editor set
+to the invoking field. app.show_key_menu(title, choices) provides an ad hoc
+version for choices computed on demand. Registered menu commands use the
+normal command palette, binding and config-reset/rollback machinery.
+
+Org structure templates and general menus now share the KeyChoices grid.
+The Org menu's default choices, custom block prompt and binding are retained.
+General popups are parented to the invoking window, including modal dialogs,
+and restore its focus/selection before executing an action. Nested menus,
+mouse choices, case-sensitive characters, modifier/function keys, unknown
+key hints, C-g/Esc cancellation and keyboard macro playback are supported.
+C-x C-c dismisses an open menu. Buffer/mode changes and config reload close
+it; failed reload also closes any uncommitted popup. Late/deleted dialog
+origins cannot run actions. C-g during live macro playback cancels both the
+macro and its popup.
+
+105 regression checks passed without skips on Python 3.12, Linux,
+PySide6/Qt 6.10.2, offscreen platform. The 65-check focused run covers the
+17 new menu checks plus existing structure templates, command targets,
+macros and dialog lifetime. The separate 40-check integration run covers
+buffers, Org command responsiveness, script loading and public API/icons.
+Tests assert region preservation and undo, named/callback actions, nested
+menus, finder/dialog/console/read-only targets, case/modifier/function keys,
+mouse clicks, cancellation, closed contexts, validation without partial
+registration, copied definitions, replacement, config reset/rollback, macro
+record/replay and cancellation. All Python sources and API stubs parse;
+README code examples parse. The generated app stub exposes both APIs.
+
+The private test runner disables Git-branch refresh because this host's
+process IDs are namespaced; Git process handling was not modified or tested.
+Native Windows runtime/build and Flatpak packaging were not run.
+
+README.org and init.example.py include usage examples. The source ZIP
+preserves unrelated payloads, entry order and metadata from 0.11.20, and
+excludes private helpers, logs, temporary scripts and bytecode caches.

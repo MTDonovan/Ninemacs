@@ -152,6 +152,7 @@ class Buffers:
 
     def prepare_switch(self):
         app = self.app
+        app._dismiss_key_menu()
         app.timer.stop()
         app.scroll_sync.timer.stop()
         if app.editing.search:

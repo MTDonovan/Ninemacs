@@ -36,6 +36,7 @@ from .config_dialog import ConfigDialog
 from .reading import NumberedBrowser, ScrollSync
 from .find_file import FindFile
 from .structure_templates import StructureTemplates
+from .key_menu import KeyMenu, menu_choices
 from .macros import KeyboardMacros
 from .git_status import GitBranchStatus
 from .languages import Languages
@@ -198,6 +199,7 @@ class Ninemacs(QMainWindow):
         self._project_directory = None
         self._project_tree_enabled = False
         self._script_stack = []
+        self._active_key_menu = None
         self.safe_mode = safe_mode
         self.document = Document()
         self.commands = Commands(self)
@@ -425,6 +427,50 @@ class Ninemacs(QMainWindow):
 
     def command(self, name, **kwargs):
         return self.commands.command(name, **kwargs)
+
+    def key_menu(self, name, choices, *, title=None, replace=False):
+        """Register a command opening key: (label, command name or callback) choices.
+
+        Callbacks receive app; app.current_editor is the menu's original field.
+        Bind the registered name with app.bind. Reload resets registrations.
+        """
+        title = name if title is None else title
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("A key menu needs a nonempty title")
+        entries = menu_choices(choices)
+        return self.commands.register(name, lambda app: app._open_key_menu(title, entries),
+                                      title=title, replace=replace)
+
+    def show_key_menu(self, title, choices):
+        """Open an ad hoc key menu, preserving the current command's origin."""
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("A key menu needs a nonempty title")
+        return self._open_key_menu(title, menu_choices(choices))
+
+    def _dismiss_key_menu(self):
+        menu = self._active_key_menu
+        if menu is not None and isValid(menu):
+            menu.dismiss(focus=False)
+
+    def _open_key_menu(self, title, choices):
+        origin = self.editing.command_widget or QApplication.focusWidget() or self
+        if not isValid(origin) or not self.editing.owns(origin):
+            return False
+        # Capture the origin before an existing menu is hidden or replaced.
+        menu = self._active_key_menu
+        if menu is not None and isValid(menu) and menu.active and origin is menu:
+            origin = menu.origin
+        self._dismiss_key_menu()
+        self.structure_menu.dismiss(focus=False)
+        if origin is None or not isValid(origin) or not origin.isVisible():
+            return False
+        parent = origin.window()
+        if menu is None or not isValid(menu) or menu.parentWidget() is not parent:
+            if menu is not None and isValid(menu):
+                menu.deleteLater()
+            menu = self._active_key_menu = KeyMenu(self, parent)
+        menu.start(title, choices, origin)
+        return True
 
     @property
     def current_editor(self) -> QPlainTextEdit | QTextEdit | QLineEdit | None:
@@ -793,6 +839,7 @@ class Ninemacs(QMainWindow):
                 path.write_text(contents, encoding="utf-8")
 
     def reload_config(self, show_message=True):
+        self._dismiss_key_menu()
         previous_babel = self.babel.snapshot()
         previous_languages = self.languages.snapshot()
         previous_intelligence = (self.intelligence.automatic, self.intelligence.delay)
@@ -848,6 +895,7 @@ class Ninemacs(QMainWindow):
             return True
         except Exception:
             details = traceback.format_exc()
+            self._dismiss_key_menu()
             self.languages.restore(previous_languages)
             self.intelligence.configure(automatic=previous_intelligence[0], delay=previous_intelligence[1])
             self.babel.configure(**previous_babel)
@@ -1108,6 +1156,10 @@ class Ninemacs(QMainWindow):
         return replace_string(self)
 
     def close_context(self):
+        menu = self._active_key_menu
+        if menu is not None and isValid(menu) and menu.active:
+            menu.dismiss()
+            return
         active = QApplication.activeWindow()
         if self.structure_menu.active and not (isinstance(active, QDialog) and active.isVisible() and self.editing.owns(active)):
             self.structure_menu.dismiss()
@@ -1133,6 +1185,7 @@ class Ninemacs(QMainWindow):
         return True
 
     def closeEvent(self, event):
+        self._dismiss_key_menu()
         self.macros.cancel(message=None)
         if self.buffers.confirm_all():
             self.babel.stop()
@@ -1180,6 +1233,7 @@ class Ninemacs(QMainWindow):
         self.update_status()
 
     def set_buffer(self, text):
+        self._dismiss_key_menu()
         self.show_document_view()
         self.editor.org_completion = None
         if self.structure_menu.active:
@@ -1682,6 +1736,7 @@ class Ninemacs(QMainWindow):
             self.editor.setFocus()
 
     def set_mode(self, mode):
+        self._dismiss_key_menu()
         if self.directory_browser():
             self.focus_content()
             return
