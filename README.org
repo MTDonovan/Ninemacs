@@ -433,7 +433,9 @@ by the Emacs defaults above.
 
 These editing keys apply to the Org editor, config editors, Python
 console input, and editable single-line fields. C-p/C-n also move
-through command-palette results. In a config editor, C-x C-s saves
+through command-palette results. In the command palette, C-g or Escape
+closes it without executing a command and restores focus and selection to
+the field that opened it. In a config editor, C-x C-s saves
 and reloads that configuration file while keeping the dialog open.
 The Save & Reload button does the same. Close exits the dialog and prompts
 to save, discard, or cancel if there are unsaved edits. Python configuration
@@ -1505,11 +1507,13 @@ Scrolling preserves the source caret and region.
 
 ** Novelist Mode
 
-Use =Org > Novelist Mode= to independently center the Write and Read views.
+Use =View > Novelist Mode= to independently center the Write and Read views.
 The mode starts disabled. Each enabled pane gets a centered text column;
 its margins adapt when resizing the window, sidebar or split panes. Line
 numbers follow the writing column. Narrow panes give space back to the text.
-Python documents and configuration/console editors retain their normal layout.
+The same settings apply to all open document buffers, including Org, Python,
+Markdown and other plain-text files, and to new buffers as they open.
+Python and plain-text Read views continue to display literal source.
 Each centered column has a thin outline using the theme's =colors.border=
 color, including the Write gutter. The outline follows the column width and
 vanishes when Novelist Mode is disabled.
@@ -1518,7 +1522,7 @@ vanishes when Novelist Mode is disabled.
 side margins for both views. Body widths are approximate character counts,
 scaled with each view's font; margins are pixels per side. Defaults are 80
 characters and 24 pixels. Save keeps the choices across restarts; Cancel,
-Escape or =C-x C-c= restores the previous settings. The Org menu toggles also
+Escape or =C-x C-c= restores the previous settings. The View menu toggles also
 save their changes. All three commands are available in the command palette.
 
 In =~/.ninemacs/init.py=:

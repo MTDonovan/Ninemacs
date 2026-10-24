@@ -422,9 +422,11 @@ class Editing(QObject):
         if macros and macros.filter_event(widget, event):
             menu = getattr(self.app, "_active_key_menu", None)
             if (event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_G
-                    and event.modifiers() == Qt.ControlModifier
-                    and menu is not None and isValid(menu) and menu.active):
-                menu.dismiss()
+                    and event.modifiers() == Qt.ControlModifier):
+                if menu is not None and isValid(menu) and menu.active:
+                    menu.dismiss()
+                if widget.window().property("ninemacsCommandPalette"):
+                    widget.window().reject()
             return True
         menu = getattr(self.app, "_active_key_menu", None)
         if menu is not None and isValid(menu) and menu.filter_event(widget, event):
@@ -486,6 +488,11 @@ class Editing(QObject):
         if event.key() in (Qt.Key.Key_Control, Qt.Key.Key_Shift, Qt.Key.Key_Alt, Qt.Key.Key_Meta, Qt.Key.Key_AltGr):
             return False
         key = self.binding_key(event)
+        if key == "Ctrl+G" and widget.window().property("ninemacsCommandPalette"):
+            event.accept()
+            if kind == QEvent.Type.KeyPress:
+                widget.window().reject()
+            return True
         if kind == QEvent.Type.KeyPress and self.app.bindings.get(key) != "org-complete":
             self.app.editor.org_completion = None
         # Close prefixes must work on dialog buttons and other non-text controls.

@@ -2690,3 +2690,59 @@ Native Windows runtime/build and Flatpak packaging were not run.
 README.org and init.example.py include usage examples. The source ZIP
 preserves unrelated payloads, entry order and metadata from 0.11.20, and
 excludes private helpers, logs, temporary scripts and bytecode caches.
+
+
+* 0.11.22 Command palette C-g cancellation
+
+C-g now rejects the command palette from its query or results list, including
+when an unfinished prefix is active. The shared dispatcher claims the key
+before ordinary field editing. Rejecting also clears pending prefix state
+and queues focus restoration to the valid, visible origin field. Escape
+uses the same focus-restoration path. No command is executed on cancellation;
+the origin's region and mark remain intact. Live C-g during macro playback
+cancels both playback and the palette.
+
+61 focused regression checks passed without skips on Python 3.12, Linux,
+Qt/PySide6 6.10.2, offscreen platform: 16 command-target tests (including four
+new cancellation regressions), 26 macro tests, 17 custom-menu tests and two
+dialog-lifetime tests. New cases cover query/results focus, C-g and Escape,
+unchanged selected Unicode source, pending prefixes, finder/console origin
+focus and marks, missing/deleted origins and live macro cancellation. All
+Python source and typing stub files parse. Native Windows execution and
+installer/Flatpak builds were not run.
+
+The private runner disables Git-branch refresh because process IDs on this
+host are namespaced; Git process handling is unchanged and was not tested.
+README documents palette cancellation. Unrelated archive payloads, entry
+order and metadata are preserved from 0.11.21; private runners and logs
+are excluded.
+
+
+* 0.11.23 Novelist Mode for all document buffers
+
+Removed the Org-language gate from Novelist layout application. The existing
+independent Write/Read settings now apply to Org, Python and every plain-text
+document type, including Markdown and extensionless files, for current,
+existing and newly opened document buffers. Moved the Novelist Mode submenu
+from Org to View and generalized the dialog label and API documentation.
+Existing preferences, commands, Python configuration and column borders
+continue to use the same settings. README and init.example.py document the
+expanded scope; the generated app typing stub has the updated method docs.
+
+49 focused regression checks passed without skips on Python 3.12, Linux,
+PySide6/Qt 6.10.2, offscreen platform: Novelist layout, Python documents,
+plain-text documents and buffer management. Coverage includes visible Write
+and Read centering/borders, all plain-text extensions, menu/palette toggles,
+existing/new buffers, saved preferences after restart, Save As changes
+between Org/Python/text, source/selection/mark/undo preservation, independent
+view settings, font/resize/gutter behavior, source mapping and synchronized
+scrolling. Two existing tests were updated to expect centering rather than
+Org-only exclusion; two new regression methods cover general document
+menus/borders and Save As language changes. All Python sources and typing
+stubs parse successfully.
+
+The private runner disables Git-branch refresh because host process IDs are
+namespaced; Git process handling was not changed or tested. Native Windows
+execution, Windows installer and Flatpak builds were not run. The archive
+preserves unrelated source payloads, entry order and metadata from 0.11.22;
+private helpers, logs and bytecode caches are excluded.

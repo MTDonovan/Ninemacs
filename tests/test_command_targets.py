@@ -274,3 +274,94 @@ class CommandTargetTests(unittest.TestCase):
             self.assertIsNone(self.targets[-1])
             self.assertIsNone(self.app.editing.command_widget)
         self.assertFalse(self.errors)
+
+
+    def cancel_palette(self, palette, target, key=Qt.Key_G, modifiers=Qt.ControlModifier, *, prefix=False):
+        closed = []
+        def cancel():
+            target.setFocus()
+            if prefix:
+                QTest.keyClick(target, Qt.Key_X, Qt.ControlModifier)
+            QTest.keyClick(target, key, modifiers)
+            closed.append(not palette.isVisible())
+        watchdog = QTimer(palette)
+        watchdog.setSingleShot(True)
+        watchdog.timeout.connect(palette.reject)
+        watchdog.start(1000)
+        QTimer.singleShot(0, cancel)
+        result = palette.exec()
+        watchdog.stop()
+        self.events()
+        self.assertEqual(closed, [True], "Cancellation key did not close the palette")
+        self.assertEqual(result, QDialog.DialogCode.Rejected)
+
+    def test_palette_control_g_and_escape_cancel_from_query_and_results(self):
+        source = self.reset(self.app.editor)
+        original = source.value
+        for results in (False, True):
+            for key, modifiers in ((Qt.Key_G, Qt.ControlModifier), (Qt.Key_Escape, Qt.NoModifier)):
+                with self.subTest(results=results, key=key):
+                    palette = Palette(self.app)
+                    self.dialogs.append(palette)
+                    palette.query.setText('insert-date')
+                    self.cancel_palette(palette, palette.results if results else palette.query, key, modifiers)
+                    self.assertEqual(source.value, original)
+                    self.assertEqual((source.anchor, source.position), (7, 13))
+                    self.assertIn(self.app.editor, self.app.editing.marks)
+                    self.assertTrue(self.app.editor.hasFocus())
+        self.assertFalse(self.targets)
+        self.assertFalse(self.errors)
+
+    def test_palette_control_g_cancels_pending_prefix_and_restores_finder_console(self):
+        self.app.file_finder.start()
+        finder = self.app.file_finder.input
+        self.app.show_console()
+        for field in (finder, self.app.console.input):
+            source = self.reset(field)
+            original = source.value
+            palette = Palette(self.app)
+            self.dialogs.append(palette)
+            palette.query.setText('insert-date')
+            self.cancel_palette(palette, palette.query, prefix=True)
+            self.assertIsNone(self.app.editing.prefix)
+            self.assertIsNone(self.app.editing.prefix_widget)
+            self.assertEqual(source.value, original)
+            self.assertEqual((source.anchor, source.position), (7, 13))
+            self.assertTrue(field.hasFocus())
+            self.assertIn(field, self.app.editing.marks)
+            self.assertEqual(self.app.editor.toPlainText(), 'Primary document')
+        self.assertFalse(self.targets)
+        self.assertFalse(self.errors)
+
+    def test_palette_cancel_with_deleted_or_missing_origin_is_safe(self):
+        for deleted in (True, False):
+            field = QLineEdit(self.app)
+            field.show(); self.focus(field)
+            palette = Palette(self.app)
+            self.dialogs.append(palette)
+            if deleted:
+                field.deleteLater()
+                QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            else:
+                palette.origin_widget = None
+                field.hide()
+            self.cancel_palette(palette, palette.query)
+            self.assertEqual(self.app.editor.toPlainText(), 'Primary document')
+        self.assertFalse(self.targets)
+        self.assertFalse(self.errors)
+
+    def test_live_control_g_cancels_macro_and_palette_together(self):
+        from ninemacs.macros import Key
+        palette = Palette(self.app)
+        self.dialogs.append(palette)
+        def start_playback():
+            palette.query.setFocus()
+            self.app.macros.last = (Key(QEvent.KeyPress, Qt.Key_A, Qt.NoModifier, 'a', False, 1),)
+            self.app.macros.play()
+            self.app.macros.timer.stop()
+        QTimer.singleShot(0, start_playback)
+        self.cancel_palette(palette, palette.query)
+        self.assertEqual(self.app.macros.outcome, 'canceled')
+        self.assertFalse(self.app.macros.playing)
+        self.assertTrue(self.app.editor.hasFocus())
+        self.assertEqual(self.app.editor.toPlainText(), 'Primary document')

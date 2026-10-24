@@ -1,4 +1,4 @@
-"""Independent, centered Org writing and reading columns."""
+"""Independent, centered document writing and reading columns."""
 from PySide6.QtCore import Qt, QRect
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QWidget, QDialog, QVBoxLayout, QLabel, QGridLayout, QCheckBox, QSpinBox, QDialogButtonBox
@@ -110,7 +110,7 @@ class NovelistDialog(QDialog):
         self.setWindowTitle("Novelist Mode · margins and width")
         self.resize(570, 260)
         layout = QVBoxLayout(self)
-        label = QLabel("Center Org text in each pane. Changes preview immediately.")
+        label = QLabel("Center document text in each pane. Changes preview immediately.")
         label.setWordWrap(True)
         layout.addWidget(label)
         grid = QGridLayout()

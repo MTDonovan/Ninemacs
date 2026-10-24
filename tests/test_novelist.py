@@ -1,4 +1,4 @@
-"""Centered Org columns, independent settings and native layout behavior."""
+"""Centered document columns, independent settings and native layout behavior."""
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import copy
@@ -11,7 +11,7 @@ from unittest.mock import patch
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 from ninemacs.app import Ninemacs
 from ninemacs.config_dialog import ConfigDialog
@@ -138,6 +138,13 @@ class NovelistTests(unittest.TestCase):
         self.assertEqual(self.app.novelist_settings, saved)
         restarted = Ninemacs(self.config); self.windows.append(restarted)
         self.assertEqual(restarted.novelist_settings, saved)
+        restarted.show()
+        for name in ("restart.py", "restart.txt"):
+            path = Path(self.temp.name) / name
+            path.write_text("value = 'persisted'\n", encoding="utf-8")
+            restarted.open_document(path)
+            self.centered(restarted.editor, "write")
+            self.centered(restarted.preview, "read")
         safe = Ninemacs(self.config, safe_mode=True); self.windows.append(safe)
         self.assertFalse(safe.novelist_settings["write"]["enabled"])
         self.assertFalse(safe.novelist_settings["read"]["enabled"])
@@ -204,8 +211,14 @@ class NovelistTests(unittest.TestCase):
         self.app.open_document(path)
         self.events()
         self.assertEqual(self.app.editor.editor_language, "python")
-        self.assertEqual(self.app.editor.viewportMargins().right(), 0)
-        self.assertEqual(self.app.preview.viewportMargins().right(), 0)
+        self.centered(self.app.editor, "write")
+        self.centered(self.app.preview, "read")
+        text_path = path.with_suffix(".txt")
+        text_path.write_text("Plain text in another buffer.\n", encoding="utf-8")
+        self.app.open_document(text_path)
+        self.assertEqual(self.app.editor.editor_language, "text")
+        self.centered(self.app.editor, "write")
+        self.centered(self.app.preview, "read")
         config = ConfigDialog(self.app, "init.py"); self.windows.append(config)
         self.assertEqual(config.editor.viewportMargins().right(), 0)
         self.app.buffers.activate(first)
@@ -254,3 +267,68 @@ class NovelistTests(unittest.TestCase):
             self.assertEqual(self.app.novelist_settings, original)
         cleaned = settings({"write": {"width": True, "margin": -2, "enabled": "yes"}, "read": []})
         self.assertEqual(cleaned, original)
+
+
+    def test_view_menu_toggles_center_python_and_all_plain_text_documents(self):
+        menu_actions = self.app.menuBar().actions()
+        view = next(action.menu() for action in menu_actions if action.text() == "View")
+        view_actions = view.actions()
+        novelist = next(action for action in view_actions if action.text() == "Novelist Mode")
+        self.assertIsNotNone(novelist.menu())
+        value = 'message = "Café 🐈"\n'
+        for name in ("script.py", "notes.txt", "notes.md", "README"):
+            with self.subTest(name=name):
+                path = Path(self.temp.name) / name
+                path.write_text(value, encoding="utf-8")
+                self.app.open_document(path)
+                self.app.set_mode("source")
+                source = Text(self.app.editor)
+                source.select(value.index("🐈") + 1, value.index("Café"))
+                self.app.editing.marks[self.app.editor] = True
+                before = (source.value, source.anchor, source.position)
+                self.app.novelist_actions["write"].trigger()
+                self.centered(self.app.editor, "write")
+                self.assertTrue(self.app.editor._novelist_border.isVisible())
+                self.assertTrue(self.app.novelist_actions["write"].isChecked())
+                self.assertEqual(self.app.preview.viewportMargins().right(), 0)
+                self.app.execute("novelist-toggle-read")
+                self.app.set_mode("read")
+                self.centered(self.app.preview, "read")
+                self.assertTrue(self.app.preview._novelist_border.isVisible())
+                self.assertEqual(self.app.preview.toPlainText(), value)
+                self.assertEqual((source.value, source.anchor, source.position), before)
+                self.assertIn(self.app.editor, self.app.editing.marks)
+                self.assertFalse(self.app.document.dirty)
+                self.assertFalse(self.app.editor.document().isUndoAvailable())
+                self.app.novelist_actions["write"].trigger()
+                self.app.novelist_actions["read"].trigger()
+                self.app.set_mode("source")
+                self.assertEqual(self.app.editor.viewportMargins().right(), 0)
+                self.assertEqual(self.app.preview.viewportMargins().right(), 0)
+                self.assertFalse(self.app.editor._novelist_border.isVisible())
+                self.assertFalse(self.app.preview._novelist_border.isVisible())
+        self.assertFalse(self.errors)
+
+    def test_save_as_language_changes_preserve_centering_selection_and_contents(self):
+        value = 'message = "Café 🐈"\n'
+        self.app.set_buffer(value)
+        self.app.set_novelist_mode("write", True, width=55, margin=35)
+        self.app.set_novelist_mode("read", True, width=60, margin=40)
+        source = Text(self.app.editor)
+        source.select(value.index("🐈") + 1, value.index("Café"))
+        before = (source.anchor, source.position)
+        for name in ("saved.py", "saved.txt", "saved.org"):
+            with self.subTest(name=name):
+                path = Path(self.temp.name) / name
+                with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+                    self.assertTrue(self.app.save_document(save_as=True))
+                self.app.set_mode("split")
+                self.centered(self.app.editor, "write")
+                self.centered(self.app.preview, "read")
+                self.assertTrue(self.app.editor._novelist_options["enabled"])
+                self.assertTrue(self.app.preview._novelist_options["enabled"])
+                self.assertEqual((source.anchor, source.position), before)
+                self.assertEqual(source.value, value)
+                self.assertEqual(path.read_text(encoding="utf-8"), value)
+                self.assertFalse(self.app.document.dirty)
+        self.assertFalse(self.errors)

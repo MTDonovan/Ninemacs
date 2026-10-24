@@ -86,6 +86,18 @@ class Palette(QDialog):
             return
         super().keyPressEvent(event)
 
+    def reject(self):
+        self.app.editing.prefix = self.app.editing.prefix_widget = None
+        super().reject()
+        # Native modal focus restoration can lag behind rejecting the dialog.
+        def restore_focus():
+            origin = self.origin_widget
+            if (isValid(self.app) and origin is not None and isValid(origin)
+                    and self.app.editing.owns(origin) and origin.isVisible()):
+                origin.window().activateWindow()
+                origin.setFocus()
+        QTimer.singleShot(0, restore_focus)
+
     def run(self, *_):
         item = self.results.currentItem()
         if item:
@@ -715,7 +727,7 @@ class Ninemacs(QMainWindow):
                     action.setChecked(self.project_tree_enabled)
                 action.triggered.connect(lambda checked=False, n=command: self.execute(n))
                 menu.addAction(action)
-            if title == "Org":
+            if title == "View":
                 menu.addSeparator()
                 novelist = menu.addMenu("Novelist Mode")
                 self.novelist_actions = {}
@@ -997,7 +1009,7 @@ class Ninemacs(QMainWindow):
         self.reload_config()
 
     def set_novelist_mode(self, view, enabled=None, *, width=None, margin=None, persist=False):
-        """Center an Org view; width is in characters, margin in pixels per side."""
+        """Center a document view; width is in characters, margin in pixels per side."""
         if view not in ("write", "read"):
             raise ValueError("Novelist Mode view must be 'write' or 'read'")
         values = novelist_settings(self.novelist_settings)
@@ -1011,10 +1023,8 @@ class Ninemacs(QMainWindow):
         if all_buffers and hasattr(self, "buffers"):
             pairs += [(buffer.editor, buffer.state["preview"]) for buffer in self.buffers.items]
         for editor, preview in pairs:
-            org = editor.editor_language == "org"
             for view, widget in (("write", editor), ("read", preview)):
-                options = {**self.novelist_settings[view], "enabled": org and self.novelist_settings[view]["enabled"]}
-                configure_widget(widget, options)
+                configure_widget(widget, self.novelist_settings[view])
         for view, action in getattr(self, "novelist_actions", {}).items():
             action.setChecked(self.novelist_settings[view]["enabled"])
         # Remove the normal asymmetric Read inset in a centered column.

@@ -19,6 +19,10 @@ from datetime import date
 # Optional: pin a root instead of following the current buffer.
 # app.project_directory = "~/Projects/my-project"
 
+# Center document columns in any language (View > Novelist Mode).
+# app.set_novelist_mode("write", True, width=80, margin=32)
+# app.set_novelist_mode("read", True, width=90, margin=32)
+
 # Shared fallback directory for Find file, Browse and unsaved-document Save As.
 # An open file's directory still takes precedence.
 # app.default_directory = r"C:\Users\YourName\Documents\Notes"
