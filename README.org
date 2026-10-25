@@ -414,7 +414,8 @@ Downloads folder. The archive contains a top-level =ninemacs= folder. Pass
 | C-x h / C-x C-x           | Select buffer / exchange point and mark    |
 | C-/ / C-_              | Undo                                       |
 | Ctrl+Shift+Z              | Redo                                       |
-| C-c C-c                   | Toggle Org checkbox                        |
+| C-c C-c                   | Toggle Org checkbox; set tags on a heading |
+| C-c C-q                   | Set the current heading's tags             |
 | Shift+Left / Shift+Right   | Heading level on stars; status elsewhere    |
 | Alt+X / Ctrl+Shift+P       | Command palette                            |
 | Ctrl+Down / Ctrl+Up        | Next / previous Org heading                |
@@ -600,6 +601,23 @@ C-c C-c toggles the checkbox on the current list item between =[ ]= and
 =[X]=. The caret and selection remain in their exact positions, including
 when the checkbox is changed from the reading view. Each toggle can be undone. Use M-w to copy a selection; C-c starts
 a command prefix.
+
+C-c C-q (=org-set-tags=, also Org → Set tags…) edits the tags of the
+heading at or above the cursor. C-c C-c does the same when the cursor is on
+a heading line. The prompt starts with the current tags, such as
+=:work:urgent:=; separate tags with colons or spaces, and leave it empty to
+remove them all. Tab completes a tag from those used on this file's
+headings or declared by =#+TAGS:= or =#+FILETAGS:=. Tags may contain
+letters, digits, =_=, =@=, =#= and =%=. The change is one undoable edit, and
+the cursor stays in the title.
+
+Tags follow the title after one space by default. For Emacs-style
+alignment, set the column in Python; a negative value right-aligns tags so
+they end at that column:
+
+#+begin_src python
+app.editor.tags_column = -77
+#+end_src
 
 With the cursor on a heading's =*= characters, Shift+Left promotes that
 heading by removing one star, and Shift+Right demotes it by adding one.

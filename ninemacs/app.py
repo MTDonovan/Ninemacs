@@ -212,6 +212,7 @@ class Ninemacs(QMainWindow):
         self._project_tree_enabled = False
         self._script_stack = []
         self._active_key_menu = None
+        self._tags_prompt = None
         self.safe_mode = safe_mode
         self.document = Document()
         self.commands = Commands(self)
@@ -713,7 +714,7 @@ class Ninemacs(QMainWindow):
             ("File", [("New", "file-new"), ("Find file…", "file-open"), ("Dired…", "dired"), ("Browse…", "file-open-dialog"), ("Save", "file-save"), ("Save as…", "file-save-as"), ("Close tab", "buffer-close")]),
             ("View", [("Toggle sidebar", "view-toggle-sidebar"), ("Project tree", "view-toggle-project-tree"), ("Toggle line numbers", "view-toggle-line-numbers"), ("Toggle indentation guides", "view-toggle-indent-guides"), ("Write", "view-source"), ("Split", "view-split"), ("Read", "view-read")]),
             ("Macros", [("Start recording", "kmacro-start-macro"), ("Finish recording", "kmacro-end-macro"), ("Play last macro", "call-last-kbd-macro"), ("Cancel macro", "kmacro-cancel")]),
-            ("Org", [("Insert structure template…", "org-insert-structure-template"), ("Execute Python block", "org-babel-execute-src-block"), ("Cancel Python block", "org-babel-cancel"), ("Fill paragraph", "org-fill-paragraph"), ("Insert heading or list item", "org-meta-return"), ("Insert TODO heading or checkbox", "org-insert-todo-heading"), ("Next heading", "org-next-heading"), ("Previous heading", "org-previous-heading"), ("Cycle TODO", "org-todo"), ("Toggle checkbox", "org-check"), ("Fold subtree", "org-fold"), ("Expand all", "org-unfold-all")]),
+            ("Org", [("Insert structure template…", "org-insert-structure-template"), ("Execute Python block", "org-babel-execute-src-block"), ("Cancel Python block", "org-babel-cancel"), ("Fill paragraph", "org-fill-paragraph"), ("Insert heading or list item", "org-meta-return"), ("Insert TODO heading or checkbox", "org-insert-todo-heading"), ("Next heading", "org-next-heading"), ("Previous heading", "org-previous-heading"), ("Cycle TODO", "org-todo"), ("Set tags…", "org-set-tags"), ("Toggle checkbox", "org-check"), ("Fold subtree", "org-fold"), ("Expand all", "org-unfold-all")]),
             ("Code", [("Complete at cursor", "completion-at-point"), ("Documentation", "code-documentation"), ("Signature help", "code-signature"), ("Go to definition", "code-definition"), ("Restart language servers", "language-servers-restart")]),
             ("Help", [("About " + APP_NAME, "about")]),
             ("Customize", [("Command palette", "command-palette"), ("Live Python", "python-console"), ("Font && sizes", "appearance-fonts"), ("Edit Python configuration", "config-edit"), ("Edit widget QSS", "qss-edit"), ("Edit Org theme values", "theme-edit"), ("Reload configuration", "config-reload"), ("Switch theme", "theme-toggle")]),
@@ -789,7 +790,8 @@ class Ninemacs(QMainWindow):
             ("org-previous-heading", "Previous heading", lambda a: a.goto_heading(-1)),
             ("org-todo", "Cycle TODO state", lambda a: a.cycle_todo()),
             ("org-check", "Toggle checkbox", lambda a: a.toggle_checkbox() if QApplication.focusWidget() is a.editor else None),
-            ("org-ctrl-c-ctrl-c", "Execute Python block or toggle checkbox", lambda a: a.org_context_action()),
+            ("org-ctrl-c-ctrl-c", "Execute Python block, set heading tags, or toggle checkbox", lambda a: a.org_context_action()),
+            ("org-set-tags", "Set heading tags", lambda a: a.org_set_tags()),
             ("org-babel-execute-src-block", "Execute Python source block", lambda a: a.babel.execute_current()),
             ("org-babel-cancel", "Cancel Python source block", lambda a: a.babel.cancel()),
             ("org-fold", "Fold or expand Org element", lambda a: a.fold_current()),
@@ -820,7 +822,7 @@ class Ninemacs(QMainWindow):
             "Ctrl+X, (":"kmacro-start-macro", "Ctrl+X, )":"kmacro-end-macro",
             "Ctrl+X, E":"kmacro-end-and-call-macro",
             "Ctrl+X, N":"file-new", "Ctrl+X, Ctrl+F":"file-open", "Ctrl+X, Ctrl+S":"file-save", "Ctrl+X, Ctrl+W":"file-save-as",
-            "Ctrl+C, Ctrl+C":"org-ctrl-c-ctrl-c", "Ctrl+X, Ctrl+C":"context-close",
+            "Ctrl+C, Ctrl+C":"org-ctrl-c-ctrl-c", "Ctrl+C, Ctrl+Q":"org-set-tags", "Ctrl+X, Ctrl+C":"context-close",
             "Ctrl+C, Ctrl+,":"org-insert-structure-template",
             "Alt+/":"org-complete",
             "Ctrl+Alt+I":"completion-at-point", "F1":"code-documentation",
@@ -1629,10 +1631,34 @@ class Ninemacs(QMainWindow):
         self.refresh_document(update_hidden=False)
 
     def org_context_action(self):
-        """C-c C-c executes Python source blocks or toggles Org checkboxes."""
+        """C-c C-c runs Python source blocks, sets a heading's tags, or toggles checkboxes."""
         if self.current_editor is self.editor and self.editor.editor_language == "org" and not self.editor.isReadOnly():
-            if not self.babel.execute_current(quiet=True):
-                self.toggle_checkbox()
+            if self.babel.execute_current(quiet=True):
+                return
+            cursor = self.editor.textCursor()
+            # Parse only when the line looks like a heading, so checkbox toggles stay fast.
+            if re.match(r"\*+[ \t]", cursor.block().text()):
+                self._ensure_org_parsed()
+                if any(h.line == cursor.blockNumber() for h in self.parser.headings):
+                    self.org_set_tags()
+                    return
+            self.toggle_checkbox()
+
+    def org_set_tags(self):
+        """C-c C-q: prompt for the tags of the heading at or above the cursor."""
+        editor = self.editor
+        if self.current_editor is not editor or editor.editor_language != "org" or editor.isReadOnly():
+            self.message("Tags can be set in an editable Org buffer")
+            return
+        self._ensure_org_parsed()
+        heading = self.heading_at(editor.textCursor().blockNumber())
+        if heading is None:
+            self.message("Not under a heading")
+            return
+        from .tags import SetTagsDialog
+        if self._tags_prompt is None or not isValid(self._tags_prompt):
+            self._tags_prompt = SetTagsDialog(self)
+        self._tags_prompt.start(editor, heading)
 
     def toggle_checkbox(self, line=None):
         if self.editor.editor_language != "org":

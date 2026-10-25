@@ -29,6 +29,8 @@ class OrgEditor(BlockTextEdit):
         self.horizontal_rules = set()
         self.setObjectName("orgEditor")
         self.fill_column = 70
+        # Tag alignment for C-c C-q; see ninemacs.tags.TAGS_COLUMN.
+        self.tags_column = 0
         self.setTabStopDistance(32)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.list_indent_cycle = None
