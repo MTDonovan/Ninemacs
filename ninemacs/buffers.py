@@ -83,7 +83,7 @@ class Buffers:
         close.setText("×")
         close.setAutoRaise(True)
         close.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        close.setFixedSize(26, 22)
+        close.setFixedSize(24, 18)
         close.clicked.connect(lambda: bar.tabCloseRequested.emit(self.tab_index(buffer)))
         bar.setTabButton(index, QTabBar.ButtonPosition.RightSide, close)
 

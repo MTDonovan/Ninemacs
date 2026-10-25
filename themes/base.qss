@@ -16,12 +16,12 @@ QPushButton#startAction:hover { color: @foreground; background: transparent; }
 QPushButton#startAction:focus { border-color: @accent; }
 QWidget#documentControls { background: transparent; }
 QTabBar#fileTabs { background: @panel; }
-QTabBar#fileTabs::tab { background: @panel; color: @muted; padding: 7px 12px; border-right: 1px solid @border; border-bottom: 2px solid transparent; }
+QTabBar#fileTabs::tab { background: @panel; color: @muted; padding: 2px 10px; border-right: 1px solid @border; border-bottom: 2px solid transparent; }
 QTabBar#fileTabs::tab:selected { background: @background; color: @foreground; border-bottom-color: @accent; }
 QTabBar#fileTabs::tab:hover { background: @selection; }
-QToolButton#tabClose { background: transparent; border: none; padding: 0px 8px 0px 0px; color: @muted; font-size: 18px; }
+QToolButton#tabClose { background: transparent; border: none; padding: 0px 6px 0px 0px; color: @muted; font-size: 16px; }
 QToolButton#tabClose:hover, QToolButton#tabClose:pressed { background: transparent; color: @foreground; }
-QWidget#documentControls QPushButton { background: transparent; padding: 4px 8px; }
+QWidget#documentControls QPushButton { background: transparent; padding: 1px 8px; }
 QWidget#documentControls QPushButton:hover, QWidget#documentControls QPushButton:focus { border-color: @accent; }
 QWidget#documentControls QPushButton:checked { background: transparent; color: @accent; border-color: @accent; }
 QTreeWidget, QTreeView { background: @panel; border: none; outline: none; }
@@ -46,7 +46,9 @@ QStatusBar { border-top: 1px solid @border; color: @muted; padding: 4px; }
 QStatusBar::item { border: none; }
 QLabel#macroStatus { background: transparent; color: @accent; font-weight: bold; }
 QSplitter::handle { background: @border; width: 1px; }
-QMenuBar { background: @panel; padding: 4px; }
+QMenuBar { background: @panel; padding: 1px 4px; }
+QMenuBar::item { background: transparent; padding: 3px 8px; }
+QMenuBar::item:selected, QMenuBar::item:pressed { background: @selection; }
 QMenu { border: 1px solid @border; }
 QMenu::item { padding: 7px 24px; }
 QMenu::item:selected { background: @selection; }
