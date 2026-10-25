@@ -213,6 +213,8 @@ class Ninemacs(QMainWindow):
         self._script_stack = []
         self._active_key_menu = None
         self._tags_prompt = None
+        # Add a CLOSED timestamp when a heading becomes done (org-log-done).
+        self.org_log_done = True
         self.safe_mode = safe_mode
         self.document = Document()
         self.commands = Commands(self)
@@ -859,6 +861,7 @@ class Ninemacs(QMainWindow):
         previous_intelligence = (self.intelligence.automatic, self.intelligence.delay)
         previous_directory = self.default_directory
         previous_topbar = self.topbar_buttons_visible
+        previous_log_done = self.org_log_done
         previous_project = self.project_tree_enabled, self.project_directory
         previous_novelist = novelist_settings(self.novelist_settings)
         previous_console_commands = self.console_commands.items.copy()
@@ -870,6 +873,7 @@ class Ninemacs(QMainWindow):
         try:
             self._default_directory = Path.home()
             self._topbar_buttons_visible = True
+            self.org_log_done = True
             self._project_tree_enabled = self.view_preferences.get("project_tree", False)
             self._project_directory = None
             self.languages.restore(self.languages.defaults)
@@ -923,6 +927,7 @@ class Ninemacs(QMainWindow):
             self.console_commands.items = previous_console_commands
             self._default_directory = previous_directory
             self._topbar_buttons_visible = previous_topbar
+            self.org_log_done = previous_log_done
             self._project_tree_enabled, self._project_directory = previous_project
             self.novelist_settings = previous_novelist
             self.apply_theme()
@@ -1627,6 +1632,11 @@ class Ninemacs(QMainWindow):
         edit.setPosition(block.position() + qt_offset(source, end), QTextCursor.MoveMode.KeepAnchor)
         edit.beginEditBlock()
         edit.insertText((new + " ") if new else "")
+        done = self.parser.done_states
+        # Like Emacs: stamp on entering a done state, clear on leaving all of them.
+        if self.org_log_done and (new not in done or current not in done):
+            from .planning import update_closed
+            update_closed(self.editor, block, new in done)
         edit.endEditBlock()
         self.refresh_document(update_hidden=False)
 

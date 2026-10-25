@@ -39,6 +39,7 @@ class Ninemacs:
     default_directory: Path
     mode: str
     topbar_buttons_visible: bool
+    org_log_done: bool
     project_tree_enabled: bool
     project_directory: Path | None
     tab_settings: dict[str, Any]

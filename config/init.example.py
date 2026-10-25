@@ -19,6 +19,9 @@ from datetime import date
 # Optional: pin a root instead of following the current buffer.
 # app.project_directory = "~/Projects/my-project"
 
+# Stop adding "CLOSED: [date time]" below headings marked DONE.
+# app.org_log_done = False
+
 # Center document columns in any language (View > Novelist Mode).
 # app.set_novelist_mode("write", True, width=80, margin=32)
 # app.set_novelist_mode("read", True, width=90, margin=32)

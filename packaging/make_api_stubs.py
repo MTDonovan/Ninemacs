@@ -10,7 +10,7 @@ ATTRIBUTES = {
                  "commands": "Commands", "hooks": "Hooks", "services": "Registry",
                  "renderers": "Registry", "theme": "Theme", "languages": "Languages",
                  "intelligence": "Intelligence", "babel": "Babel", "config_dir": "Path", "default_directory": "Path",
-                 "mode": "str", "topbar_buttons_visible": "bool", "project_tree_enabled": "bool",
+                 "mode": "str", "topbar_buttons_visible": "bool", "org_log_done": "bool", "project_tree_enabled": "bool",
                  "project_directory": "Path | None", "tab_settings": "dict[str, Any]"},
     "Document": {"path": "Path | None", "text": "str", "saved_text": "str", "encoding": "str", "dirty": "bool"},
     "Text": {"value": "str", "position": "int", "anchor": "int", "selection": "tuple[int, int]"},

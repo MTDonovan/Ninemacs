@@ -1,5 +1,6 @@
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from datetime import datetime
 from pathlib import Path
 import tempfile
 import unittest
@@ -131,7 +132,11 @@ class OrgFeatureTests(unittest.TestCase):
             self.assertEqual(self.app.parser.headings[0].attrs["todo"],expected)
             self.assertEqual(self.app.parser.headings[0].attrs["level"],2)
             self.assertEqual(editor.textCursor().position(),utf16(editor.toPlainText(),editor.toPlainText().index(" :work:")))
-            self.assertTrue(editor.toPlainText().endswith(":work:\nBody\n"))
+            lines=editor.toPlainText().split("\n")
+            self.assertTrue(lines[0].endswith(":work:"))
+            # DONE adds a CLOSED line under the heading; other states remove it.
+            self.assertEqual(lines[1].startswith("CLOSED: ["),expected=="DONE")
+            self.assertTrue(editor.toPlainText().endswith("\nBody\n"))
         self.key(editor,Qt.Key.Key_Left,Qt.KeyboardModifier.ShiftModifier)
         self.assertEqual(self.app.parser.headings[0].attrs["todo"],"DONE")
         self.key(editor,Qt.Key.Key_Left,Qt.KeyboardModifier.ShiftModifier)
@@ -139,8 +144,9 @@ class OrgFeatureTests(unittest.TestCase):
 
     def test_shift_after_stars_uses_status_and_body_keeps_normal_selection(self):
         editor=self.source("** Title\nBody text\n",2)
-        self.key(editor,Qt.Key.Key_Left,Qt.KeyboardModifier.ShiftModifier)
-        self.assertEqual(editor.toPlainText(),"** DONE Title\nBody text\n")
+        with patch("ninemacs.planning.now",return_value=datetime(2026,10,25,11,12)):
+            self.key(editor,Qt.Key.Key_Left,Qt.KeyboardModifier.ShiftModifier)
+        self.assertEqual(editor.toPlainText(),"** DONE Title\nCLOSED: [2026-10-25 Sun 11:12]\nBody text\n")
         source=editor.toPlainText()
         Text(editor).select(source.index("text"),source.index("text"))
         self.key(editor,Qt.Key.Key_Right,Qt.KeyboardModifier.ShiftModifier)
@@ -150,8 +156,9 @@ class OrgFeatureTests(unittest.TestCase):
     def test_file_custom_todo_sequence_overrides_defaults(self):
         text="#+TODO: NEXT(n) WAIT(w) | FINISHED(f)\n* Item\n"
         editor=self.source(text,text.index("Item"))
-        self.key(editor,Qt.Key.Key_Left,Qt.KeyboardModifier.ShiftModifier)
-        self.assertTrue(editor.toPlainText().endswith("* FINISHED Item\n"))
+        with patch("ninemacs.planning.now",return_value=datetime(2026,10,25,11,12)):
+            self.key(editor,Qt.Key.Key_Left,Qt.KeyboardModifier.ShiftModifier)
+        self.assertTrue(editor.toPlainText().endswith("* FINISHED Item\nCLOSED: [2026-10-25 Sun 11:12]\n"))
         self.key(editor,Qt.Key.Key_Right,Qt.KeyboardModifier.ShiftModifier)
         self.key(editor,Qt.Key.Key_Right,Qt.KeyboardModifier.ShiftModifier)
         self.assertTrue(editor.toPlainText().endswith("* NEXT Item\n"))

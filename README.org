@@ -630,6 +630,25 @@ From an empty status, Right adds TODO and Left adds DONE. Titles, tags,
 and the cursor's position in the title are retained. On body text or an
 existing selection, the arrows keep their normal text-selection behavior.
 
+Changing a heading to DONE (or any done state in a custom sequence) adds
+the current date and time on the line below it, as Emacs does with
+=org-log-done= set to =time=:
+
+#+begin_example
+,** DONE Write the report
+CLOSED: [2026-10-25 Sun 11:12]
+#+end_example
+
+If the heading already has a =SCHEDULED:= or =DEADLINE:= line, =CLOSED:=
+joins the start of that line. Changing to a state that isn't done removes
+the timestamp; moving between two done states keeps it. The status change
+and timestamp undo together. This applies to Ctrl+Alt+T, Shift+Left/Right
+and clicking the status in Read. To turn it off:
+
+#+begin_src python
+app.org_log_done = False
+#+end_src
+
 A file's =#+TODO:= declaration takes precedence. For example:
 
 #+begin_example

@@ -1,9 +1,11 @@
 """Focused regression checks for source preservation and extensibility."""
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from datetime import datetime
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QTextCursor
@@ -127,8 +129,9 @@ class GuiTests(unittest.TestCase):
         w.set_buffer("* TODO Café 🐈 :tag:\nText\n")
         w.cycle_todo(0)
         self.assertEqual(w.document.text, "* BLOCKED Café 🐈 :tag:\nText\n")
-        w.cycle_todo(0)
-        self.assertEqual(w.document.text, "* DONE Café 🐈 :tag:\nText\n")
+        with patch("ninemacs.planning.now", return_value=datetime(2026, 10, 25, 11, 12)):
+            w.cycle_todo(0)
+        self.assertEqual(w.document.text, "* DONE Café 🐈 :tag:\nCLOSED: [2026-10-25 Sun 11:12]\nText\n")
         w.cycle_todo(0)
         self.assertEqual(w.document.text, "* Café 🐈 :tag:\nText\n")
 
