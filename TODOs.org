@@ -3,27 +3,27 @@
 
 * DONE Features
 
-+ [X] Auto-pairing for parenthesis, quotes, braces, brackets,
+- [X] Auto-pairing for parenthesis, quotes, braces, brackets,
   etc. Include this in all places text is edited in the app.
-+ [X] [2/2] Emacs keybindings as a default in all places text is
+- [X] [2/2] Emacs keybindings as a default in all places text is
   edited in the app. This needs to cover most common keyboard
   navigation hotkeys in GNU Emacs. Try to do as many as possible, but
   these ones listed below are essential:
-  + [X] [9/9] Navigation:
-    + [X] ctrl+p for up
-    + [X] ctrl+n for down
-    + [X] ctrl+b for back
-    + [X] ctrl+f for forward
-    + [X] ctrl+a for start of line
-    + [X] ctrl+e for end of line
-    + [X] alt+f for forward one word
-    + [X] alt+b for back one word
-    + [X] I-search implementation: ctrl+s to search text and ctrl+s to
+  - [X] [9/9] Navigation:
+    - [X] ctrl+p for up
+    - [X] ctrl+n for down
+    - [X] ctrl+b for back
+    - [X] ctrl+f for forward
+    - [X] ctrl+a for start of line
+    - [X] ctrl+e for end of line
+    - [X] alt+f for forward one word
+    - [X] alt+b for back one word
+    - [X] I-search implementation: ctrl+s to search text and ctrl+s to
       search forward and ctrl+r to search backward
-  + [X] [3/3] Editing:
-    + [X] alt+d for delete word forward
-    + [X] alt+backspace for delete word backward
-    + [X] ctrl+x + ctrl+s (C-x C-s) to save the document
+  - [X] [3/3] Editing:
+    - [X] alt+d for delete word forward
+    - [X] alt+backspace for delete word backward
+    - [X] ctrl+x + ctrl+s (C-x C-s) to save the document
 
 * DONE Improvements
 
