@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication, QPushButton, QTreeWidget, QDialog, Q
 from ninemacs.app import Ninemacs
 from ninemacs.config_dialog import ConfigDialog
 from ninemacs.editing import Text
-from ninemacs.theme import ROOT
+from ninemacs.theme import ROOT, DEFAULT_THEME
 from ninemacs.theme_dialog import ThemeDialog
 
 
@@ -200,7 +200,7 @@ class LayoutCompletionTests(unittest.TestCase):
         self.add_theme('warm-paper'); self.add_theme('cool-paper')
         dialog = ThemeDialog(self.app); self.windows.append(dialog); dialog.show()
         names = [dialog.themes.item(i).data(Qt.ItemDataRole.UserRole) for i in range(dialog.themes.count())]
-        self.assertEqual(names, ['cool-paper', 'monokai', 'paper', 'tron-legacy', 'warm-paper'])
+        self.assertEqual(names, ['cool-paper', 'gruvbox-dark-hard', 'monokai', 'paper', 'tron-legacy', 'warm-paper'])
         dialog.themes.setCurrentRow(names.index('warm-paper')); dialog.accept()
         self.assertEqual(self.app.theme.name, 'warm-paper'); self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
         other = Ninemacs(self.app.config_dir); self.windows.append(other)
@@ -218,6 +218,8 @@ class LayoutCompletionTests(unittest.TestCase):
 
     def test_theme_search_filters_labels_ids_and_words_without_changing_theme(self):
         self.add_theme('warm-paper'); self.add_theme('cool-paper')
+        # The chooser highlights the current theme among the matches.
+        self.app.theme.load('paper')
         dialog = ThemeDialog(self.app); self.windows.append(dialog); dialog.show(); self.events()
         self.assertTrue(dialog.query.hasFocus())
         dialog.query.setText('PaPeR')
@@ -231,6 +233,7 @@ class LayoutCompletionTests(unittest.TestCase):
 
     def test_theme_search_keyboard_navigation_and_enter_select_once(self):
         self.add_theme('warm-paper'); self.add_theme('cool-paper')
+        self.app.theme.load('paper')
         dialog = ThemeDialog(self.app); self.windows.append(dialog); dialog.show(); self.events()
         QTest.keyClicks(dialog.query, 'paper')
         QTest.keyClick(dialog.query, Qt.Key.Key_Down)
@@ -255,7 +258,7 @@ class LayoutCompletionTests(unittest.TestCase):
         self.assertIsNone(dialog.themes.currentItem()); self.assertIn('No themes match', dialog.status.text())
         QTest.keyClick(dialog.query, Qt.Key.Key_Return)
         dialog.themes.setCurrentRow(0); dialog.accept()
-        self.assertTrue(dialog.isVisible()); self.assertEqual(self.app.theme.name, 'paper')
+        self.assertTrue(dialog.isVisible()); self.assertEqual(self.app.theme.name, DEFAULT_THEME)
         dialog.query.clear()
         self.assertEqual(len(dialog.visible_themes()), len(self.app.theme.available()))
         self.assertTrue(dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled())
@@ -265,7 +268,7 @@ class LayoutCompletionTests(unittest.TestCase):
         dialog = ThemeDialog(self.app); self.windows.append(dialog); dialog.show(); self.events()
         QTest.keyClicks(dialog.query, 'mon')
         QTest.keyClick(dialog.query, Qt.Key.Key_Escape); self.events()
-        self.assertEqual(self.app.theme.name, 'paper'); self.assertFalse(dialog.isVisible())
+        self.assertEqual(self.app.theme.name, DEFAULT_THEME); self.assertFalse(dialog.isVisible())
         dialog = ThemeDialog(self.app); self.windows.append(dialog); dialog.show(); self.events()
         dialog.query.setText('mon'); dialog.themes.setFocus()
         QTest.keyClick(dialog.themes, Qt.Key.Key_Return); self.events()
@@ -293,10 +296,10 @@ class LayoutCompletionTests(unittest.TestCase):
             if dialog.themes.item(row).data(Qt.ItemDataRole.UserRole) == 'broken':
                 dialog.themes.setCurrentRow(row)
         dialog.accept(); self.assertTrue(dialog.isVisible())
-        self.assertIn('Unable to select', dialog.status.text()); self.assertEqual(self.app.theme.name, 'paper')
+        self.assertIn('Unable to select', dialog.status.text()); self.assertEqual(self.app.theme.name, DEFAULT_THEME)
         with patch.object(self.app, 'reload_config', return_value=False):
             self.assertFalse(self.app.select_theme('monokai'))
-        self.assertEqual(self.app.theme.name, 'paper')
+        self.assertEqual(self.app.theme.name, DEFAULT_THEME)
 
     def test_directives_and_tables_use_title_tone_but_code_keeps_syntax_colors(self):
         text = '#+TITLE: Tone\n#+BEGIN_SRC python\nprint("hello", 42)\n#+END_SRC\n\n| *Bold* | [[https://example.com][Link]] |\n|---+---|\n| 1 | 2 |\n\n#+BEGIN_EXAMPLE\nExample\n#+END_EXAMPLE\n'

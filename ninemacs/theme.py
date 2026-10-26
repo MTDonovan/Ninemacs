@@ -3,6 +3,8 @@ import copy
 import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
+# The theme used until someone picks one in Customize > Switch theme.
+DEFAULT_THEME = "gruvbox-dark-hard"
 
 
 class Theme:

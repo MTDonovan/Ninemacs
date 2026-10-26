@@ -294,6 +294,8 @@ class WorkflowTests(unittest.TestCase):
             self.assertTrue(w.hasFocus());self.assertEqual(Text(w).position,12)
 
     def test_monokai_theme_applies_to_ui_code_source_and_reading_and_old_alias(self):
+        # The legacy toggle alternates Paper and Monokai.
+        self.app.theme.load('paper');self.app.apply_theme()
         self.app.toggle_theme();self.assertEqual(self.app.theme.name,'monokai')
         self.assertIn('#141414',self.app.styleSheet())
         self.app.show_console();self.app.console.input.setPlainText('def greet():\n    return "hello", 42 # Comment\n')

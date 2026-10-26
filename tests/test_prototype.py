@@ -184,6 +184,8 @@ class GuiTests(unittest.TestCase):
 
     def test_theme_and_console_code_are_live(self):
         w = self.window
+        # The legacy toggle alternates Paper and Monokai.
+        w.theme.load("paper"); w.apply_theme()
         w.toggle_theme()
         self.assertEqual(w.theme.name, "monokai")
         self.assertIn("#141414", w.styleSheet())

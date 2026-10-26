@@ -24,7 +24,7 @@ from . import __version__
 from .branding import APP_NAME, APP_MEANING, APP_ICON, configuration_directory, configure_windows_taskbar
 from .parser import OrgParser
 from .render import Renderer
-from .theme import Theme, ROOT
+from .theme import Theme, ROOT, DEFAULT_THEME
 from .editor import OrgEditor, OrgHighlighter, qt_offset
 from .editing import Editing, Text
 from .appearance import FontsDialog, save_preferences
@@ -244,9 +244,10 @@ class Ninemacs(QMainWindow):
         directories = [ROOT / "themes"] + ([] if safe_mode else [self.config_dir / "themes"])
         self.theme = Theme(directories)
         try:
-            self.theme.load(self.view_preferences.get("theme", "paper"))
+            self.theme.load(self.view_preferences.get("theme", DEFAULT_THEME))
         except (OSError, ValueError, TypeError):
-            self.theme.load("paper")
+            # A saved theme that was removed or broken falls back to the default.
+            self.theme.load(DEFAULT_THEME)
         self.line_numbers = self.view_preferences.get("line_numbers", True)
         self._project_tree_enabled = self.view_preferences.get("project_tree", False)
         self.indent_guides = self.view_preferences.get("indent_guides", True)

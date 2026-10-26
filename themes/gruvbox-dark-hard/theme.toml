@@ -1,0 +1,54 @@
+# Gruvbox dark, hard contrast, from morhetz/gruvbox (MIT/X11).
+# See README.org in this folder for source and attribution.
+[colors]
+background = "#1d2021"
+panel = "#141617"
+foreground = "#ebdbb2"
+muted = "#928374"
+accent = "#fabd2f"
+border = "#3c3836"
+selection = "#504945"
+codebg = "#282828"
+
+[editor]
+font = "DejaVu Sans Mono"
+size = 12
+indent_guide_color = "#32302f"
+
+[org]
+heading = "#fbf1c7"
+description_term = "#fe8019"
+link = "#83a598"
+todo = "#d3869b"
+done = "#b8bb26"
+code = "#8ec07c"
+comment = "#928374"
+directive = "#928374"
+rule_color = "#504945"
+heading_size = 1.18
+
+[syntax]
+foreground = "#ebdbb2"
+keyword = "#fb4934"
+string = "#b8bb26"
+comment = "#928374"
+number = "#d3869b"
+name = "#ebdbb2"
+error = "#fb4934"
+function = "#b8bb26"
+class = "#fabd2f"
+decorator = "#8ec07c"
+namespace = "#8ec07c"
+builtin = "#fe8019"
+self = "#83a598"
+constant = "#d3869b"
+operator = "#ebdbb2"
+punctuation = "#a89984"
+docstring = "#b8bb26"
+escape = "#fe8019"
+interpolation = "#fe8019"
+
+[reading]
+syntax_style = "theme"
+table_header_background = "#282828"
+rule_color = "#504945"

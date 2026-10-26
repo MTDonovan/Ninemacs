@@ -1,0 +1,21 @@
+#+TITLE: Gruvbox Dark Hard for Ninemacs
+
+Adapted from Gruvbox by Pavel Pertsev (morhetz):
+https://github.com/morhetz/gruvbox
+
+This uses Gruvbox's dark palette with the hard-contrast background
+(=bg0_h= #1d2021). Body text is =fg= #ebdbb2 and headings are =fg0= #fbf1c7.
+TODO states are purple and DONE states green. Links are blue, and
+description-list terms are orange. Code follows the original Vim colors:
+red keywords, green strings and functions, yellow types and orange builtins.
+Read view's tables, rules and source blocks use the same palette, and the
+accompanying QSS styles the status bar, inputs, menus, buttons and console.
+
+Choose Customize > Switch theme > Gruvbox Dark Hard, or use Python
+configuration:
+#+begin_src python
+app.theme.load("gruvbox-dark-hard")
+#+end_src
+
+Gruvbox's README identifies the project as MIT/X11 licensed. Attribution to
+its author is retained above.

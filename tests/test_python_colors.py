@@ -211,6 +211,8 @@ class PythonColorTests(unittest.TestCase):
         self.assertEqual(self.format_at(editor, "False").foreground().color().name(), self.app.theme.get("syntax.constant"))
 
     def test_org_python_source_aliases_share_colors_other_languages_keep_styles(self):
+        # Paper has no syntax.* colors, so config tokens use the org.* fallbacks.
+        self.app.theme.load("paper"); self.app.apply_theme()
         org = self.directory / "notes.org"
         source = '#+BEGIN_SRC py3\n' + SOURCE + '#+END_SRC\n'
         org.write_text(source, encoding="utf-8")

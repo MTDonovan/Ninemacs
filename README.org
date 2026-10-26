@@ -1819,12 +1819,19 @@ labels. The context-menu padding can be customized with
 
 ** Themes
 
-Bundled themes include Paper, Monokai and *Tron Legacy* (dark). Tron Legacy
+Bundled themes include Paper, Monokai, *Gruvbox Dark Hard* and *Tron Legacy*
+(dark). Tron Legacy
 is adapted from [[https://github.com/devondragon/vscode-theme-tron][Devon Hillard / DigitalSanctuary's VS Code theme]], with
 near-black blue backgrounds, cyan accents, mint strings and orange numbers.
 Select it in *Customize -> Switch theme* by searching for =tron=, or set
 =app.theme.load("tron-legacy")= in =init.py=. The theme folder includes
 upstream attribution and its MIT license.
+
+*Gruvbox Dark Hard* is the default for new installs. It uses
+[[https://github.com/morhetz/gruvbox][Pavel Pertsev's Gruvbox]] palette with its
+hard-contrast background: warm cream text on #1d2021, purple TODO and green
+DONE states, and the original Vim code colors. Search for =gruvbox= in the
+theme chooser, or set =app.theme.load("gruvbox-dark-hard")=.
 
 *Customize -> Switch theme* opens a theme chooser, also available through
 =theme-toggle= in the palette. The search field is focused on opening; type

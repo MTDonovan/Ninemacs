@@ -207,6 +207,8 @@ class OrgFeatureTests(unittest.TestCase):
         self.assertTrue(dialog.isVisible())
 
     def test_python_highlighting_handles_multiline_strings_and_live_changes(self):
+        # Paper has no syntax.* colors, so tokens use the org.* fallbacks.
+        self.app.theme.load("paper");self.app.apply_theme()
         dialog=self.config("init.py")
         source='# comment\ndef greet():\n    text = """Café 🐈\ncontinued"""\n    return text\n'
         dialog.editor.setPlainText(source)

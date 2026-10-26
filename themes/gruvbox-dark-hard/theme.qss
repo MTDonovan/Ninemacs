@@ -1,0 +1,9 @@
+/* Workbench surfaces in the Gruvbox dark (hard) palette. */
+QStatusBar { background: #141617; color: #a89984; }
+QLineEdit, QComboBox { background: #282828; border: 1px solid #3c3836; }
+QLineEdit:focus, QComboBox:focus { border-color: #d79921; }
+QMenu { background: #282828; border-color: #3c3836; }
+QPushButton { background: #3c3836; color: #ebdbb2; border-color: #504945; }
+QPushButton:hover { background: #504945; }
+QPushButton:checked { color: #1d2021; background: #fabd2f; border-color: #fabd2f; }
+QPlainTextEdit#consoleOutput, QPlainTextEdit#consoleInput { background: #141617; }

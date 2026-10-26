@@ -240,6 +240,8 @@ class MoreFeatureTests(unittest.TestCase):
         self.assertFalse(self.app.console.isVisible());self.assertTrue(self.app.isVisible())
 
     def test_qss_highlighting_multiline_comments_selectors_properties_and_undo(self):
+        # Paper has no syntax.* colors, so tokens use the org.* fallbacks.
+        self.app.theme.load('paper');self.app.apply_theme()
         d=self.dialog('custom.qss')
         s='/* Comment\nstill comment */\nQLabel#brand:hover { color: #ac7045; font-size: 13px; }\n'
         d.editor.setPlainText(s);d.highlighter.rebuild()
@@ -257,6 +259,8 @@ class MoreFeatureTests(unittest.TestCase):
         self.app.toggle_theme();self.assertIn(self.app.theme.get('org.code'),self.colors(d.editor,2))
 
     def test_toml_highlighting_unicode_multiline_values_and_live_update(self):
+        # Paper has no syntax.* colors, so tokens use the org.* fallbacks.
+        self.app.theme.load('paper');self.app.apply_theme()
         d=self.dialog('theme.toml')
         s='# Comment\n[editor]\nfont = "Café 🐈"\nsize = 13\nmessage = """first\nsecond"""\n'
         d.editor.setPlainText(s);d.highlighter.rebuild()
