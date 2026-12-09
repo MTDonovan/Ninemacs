@@ -4,6 +4,7 @@
   <name>Ninemacs</name>
   <summary>A Python-programmable editor for Org files</summary>
   <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
   <description>
     <p>Ninemacs is a desktop place to read and edit Org files, with a programmable Python configuration.</p>
   </description>
