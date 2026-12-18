@@ -21,13 +21,13 @@ try {
     $venvPython = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 
     if (-not (Test-Path -LiteralPath $venvPython -PathType Leaf)) {
-        $pythonLauncher = Get-Command py -CommandType Application -ErrorAction SilentlyContinue
+        $pythonLauncher = Get-Command py -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 
         if ($null -ne $pythonLauncher) {
             Invoke-Python -Executable $pythonLauncher.Source -Arguments @('-3', '-m', 'venv', '.venv')
         }
         else {
-            $python = Get-Command python -CommandType Application -ErrorAction Stop
+            $python = Get-Command python -CommandType Application -ErrorAction Stop | Select-Object -First 1
             Invoke-Python -Executable $python.Source -Arguments @('-m', 'venv', '.venv')
         }
 
