@@ -1767,7 +1767,7 @@ class Ninemacs(QMainWindow):
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(self.theme.get("colors.foreground")), 1.3))
+        painter.setPen(QPen(QColor(self.theme.get("chrome.foreground", self.theme.get("colors.foreground"))), 1.3))
         painter.drawRoundedRect(QRectF(1.5, 2.5, 13, 11), 1.5, 1.5)
         painter.drawLine(6, 3, 6, 13)
         painter.end()

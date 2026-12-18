@@ -1,0 +1,63 @@
+# Serenity, matching the theme of the same name in Servitor.
+# Text panes are a black terminal; [chrome] covers the warm grey window around them.
+[colors]
+background = "#000000"
+panel = "#d4d0c8"
+foreground = "#eeeeec"
+muted = "#888a85"
+accent = "#fce94f"
+border = "#808080"
+selection = "#84351a"
+codebg = "#1f2324"
+
+[chrome]
+background = "#d4d0c8"
+foreground = "#000000"
+
+[interface]
+font = "Tahoma"
+size = 8
+
+[editor]
+font = "DejaVu Sans Mono"
+size = 12
+indent_guide_color = "#2e3436"
+line_number_color = "#404040"
+
+[org]
+heading = "#fce94f"
+description_term = "#fcaf3e"
+link = "#729fcf"
+todo = "#ef2929"
+done = "#8ae234"
+code = "#34e2e2"
+comment = "#888a85"
+directive = "#888a85"
+rule_color = "#888a85"
+heading_size = 1.18
+
+[syntax]
+foreground = "#eeeeec"
+keyword = "#ad7fa8"
+string = "#fce94f"
+comment = "#888a85"
+number = "#fcaf3e"
+name = "#eeeeec"
+error = "#ef2929"
+function = "#8ae234"
+class = "#34e2e2"
+decorator = "#729fcf"
+namespace = "#34e2e2"
+builtin = "#729fcf"
+self = "#34e2e2"
+constant = "#ad7fa8"
+operator = "#729fcf"
+punctuation = "#eeeeec"
+docstring = "#888a85"
+escape = "#fcaf3e"
+interpolation = "#fcaf3e"
+
+[reading]
+syntax_style = "theme"
+table_header_background = "#2e3436"
+rule_color = "#888a85"

@@ -200,7 +200,7 @@ class LayoutCompletionTests(unittest.TestCase):
         self.add_theme('warm-paper'); self.add_theme('cool-paper')
         dialog = ThemeDialog(self.app); self.windows.append(dialog); dialog.show()
         names = [dialog.themes.item(i).data(Qt.ItemDataRole.UserRole) for i in range(dialog.themes.count())]
-        self.assertEqual(names, ['cool-paper', 'gruvbox-dark-hard', 'monokai', 'paper', 'tron-legacy', 'warm-paper'])
+        self.assertEqual(names, ['cool-paper', 'gruvbox-dark-hard', 'monokai', 'paper', 'serenity', 'tron-legacy', 'warm-paper'])
         dialog.themes.setCurrentRow(names.index('warm-paper')); dialog.accept()
         self.assertEqual(self.app.theme.name, 'warm-paper'); self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
         other = Ninemacs(self.app.config_dir); self.windows.append(other)

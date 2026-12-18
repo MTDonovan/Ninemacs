@@ -1819,8 +1819,8 @@ labels. The context-menu padding can be customized with
 
 ** Themes
 
-Bundled themes include Paper, Monokai, *Gruvbox Dark Hard* and *Tron Legacy*
-(dark). Tron Legacy
+Bundled themes include Paper, Monokai, *Gruvbox Dark Hard*, *Serenity* and
+*Tron Legacy* (dark). Tron Legacy
 is adapted from [[https://github.com/devondragon/vscode-theme-tron][Devon Hillard / DigitalSanctuary's VS Code theme]], with
 near-black blue backgrounds, cyan accents, mint strings and orange numbers.
 Select it in *Customize -> Switch theme* by searching for =tron=, or set
@@ -1832,6 +1832,10 @@ upstream attribution and its MIT license.
 hard-contrast background: warm cream text on #1d2021, purple TODO and green
 DONE states, and the original Vim code colors. Search for =gruvbox= in the
 theme chooser, or set =app.theme.load("gruvbox-dark-hard")=.
+
+*Serenity* matches the retro theme in Servitor: warm grey window chrome with
+beveled edges, a brown selection, and terminal colors on black in the text
+panes. Search for =serenity=, or set =app.theme.load("serenity")=.
 
 *Customize -> Switch theme* opens a theme chooser, also available through
 =theme-toggle= in the palette. The search field is focused on opening; type
@@ -1849,7 +1853,9 @@ into a new named folder and edit its colors. An optional =theme.qss= beside
 that TOML file adds theme-specific widget rules. To use the editor's token
 colors in Read source blocks, set =syntax_style = "theme"= under =[reading]=
 (as Tron Legacy does). A Pygments style name still selects a separate read
-palette. The old midnight alias does
+palette. If the window and text panes need different colors, set =background=
+and =foreground= under =[chrome]=, and =line_number_color= under =[editor]=
+(as Serenity does). The old midnight alias does
 not duplicate Monokai in the chooser. Custom themes remain available after
 restart; safe mode lists only the bundled themes.
 

@@ -1,0 +1,13 @@
+#+TITLE: Serenity for Ninemacs
+
+A late-1990s desktop look in the spirit of SerenityOS, matching the Serenity
+theme in Servitor: warm grey chrome (#d4d0c8), beveled edges, a brown
+selection (#84351a) and terminal colors on black in the text panes.
+
+Servitor draws its bevels with Qt's classic "Windows" style. Ninemacs styles
+its widgets with QSS, so =theme.qss= draws similar edges with borders.
+
+Choose Customize > Switch theme > Serenity, or use Python configuration:
+#+begin_src python
+app.theme.load("serenity")
+#+end_src

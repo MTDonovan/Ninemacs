@@ -14,7 +14,7 @@ def paint_numbers(widget, event, rows):
     painter = QPainter(widget.gutter)
     theme = getattr(widget, "theme", None)
     painter.fillRect(event.rect(), QColor(theme.get("colors.panel")) if theme else widget.palette().base().color())
-    painter.setPen(QColor(theme.get("colors.muted")) if theme else widget.palette().text().color())
+    painter.setPen(QColor(theme.get("editor.line_number_color", theme.get("colors.muted"))) if theme else widget.palette().text().color())
     painter.setFont(widget.font())
     for number, top, height in rows:
         if number is not None and top + height >= event.rect().top() and top <= event.rect().bottom():
