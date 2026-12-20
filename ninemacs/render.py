@@ -7,9 +7,11 @@ from pygments import highlight
 from pygments.lexers import get_lexer_by_name
 from pygments.formatters import HtmlFormatter
 from pygments.util import ClassNotFound
+from PySide6.QtCore import QUrl
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QTextDocumentFragment
 from .urls import linkify
 from .comments import visible_text
+from .images import fitted, image_size, local_path
 from .reading import SOURCE_BLOCK_STATE, DESCRIPTION_BLOCK_STATE
 
 esc = html.escape
@@ -20,9 +22,17 @@ class Renderer:
         self.app = app
         self._reading_styles = {}
         self.description_layouts = []
-        self._description_width = max(1, app.preview.viewport().width() - 40)
+        # Loading the HTML can add a scroll bar, so keep the width rendered for.
+        self.viewport_width = app.preview.viewport().width()
+        self._description_width = max(1, self.viewport_width - 40)
         self._description_context = None
         self._description_parts = {}
+        # (wanted width, margin, height / width) of each displayed image, so
+        # Read can refit them when the pane is resized. The margin is the
+        # pane width the image cannot use, or None if the pane was too narrow
+        # to measure it (for example, hidden).
+        self.image_widths = []
+        self._image_width = None
 
     def render(self, element):
         if any(a <= element.start and element.end <= b for a, b in self.app.parser.comment_ranges):
@@ -66,8 +76,20 @@ class Renderer:
                         children = [child] + children[i+1:]
                     break
             children = [self.list_paragraph(c) if c.kind == "paragraph" else c for c in children]
+        figures, affiliated = self.figures(children)
         out, pending = [], []
         for i, child in enumerate(children):
+            if i in affiliated:
+                continue
+            if i in figures:
+                caption, self._image_width = figures[i]
+                try:
+                    out.append(self.render(child))
+                finally:
+                    self._image_width = None
+                if caption:
+                    out.append('<p class="muted">' + esc(caption) + "</p>")
+                continue
             if child.kind in ("plain_text", "plain_link", "newline"):
                 pending.append(self.visible(child.start, child.end))
                 continue
@@ -77,6 +99,43 @@ class Renderer:
         if pending:
             out.append(linkify("".join(pending)))
         return "".join(out)
+
+    def image(self, link):
+        """(path, width, height) when a link element displays as an image."""
+        m = re.match(r"\[\[([^\]]+)\]\]$", link.text)
+        path = local_path(m[1], self.app.document.path) if m else None
+        size = image_size(path) if path else None
+        return (path, *size) if size else None
+
+    def figures(self, children):
+        """Captions and widths given by keywords directly above an image.
+
+        Returns {image paragraph index: (caption, width)} and the indexes of
+        the keyword lines those paragraphs absorb.
+        """
+        figures, affiliated = {}, set()
+        for i, child in enumerate(children):
+            if i == 0 or child.kind != "paragraph":
+                continue
+            content = [c for c in child.children if c.kind != "newline"]
+            if len(content) != 1 or content[0].kind != "regular_link" or not self.image(content[0]):
+                continue
+            caption, width, used = "", None, []
+            for j in range(i - 1, -1, -1):
+                text = self.visible(children[j].start, children[j].end)
+                m = re.match(r"[ \t]*#\+(CAPTION|NAME|ATTR_\w+):[ \t]*(.*)", text, re.I)
+                if not m or children[j].kind not in ("caption_keyword", "special_keyword"):
+                    break
+                used.append(j)
+                if m[1].upper() == "CAPTION":
+                    caption = caption or m[2].strip()
+                elif m[1].upper() in ("ATTR_ORG", "ATTR_HTML") and width is None:
+                    size = re.search(r":width[ \t]+(\d+)(?:px)?(?=\s|$)", m[2])
+                    width = int(size[1]) if size and int(size[1]) > 0 else None
+            if used:
+                figures[i] = (caption, width)
+                affiliated.update(used)
+        return figures, affiliated
 
     def list_paragraph(self, element):
         """Recognize inline markup across soft wraps without editing source."""
@@ -271,7 +330,11 @@ class Renderer:
         if kind in ("blank_line", "comment", "comment_block", "comment_keyword"):
             return ""
         if kind == "paragraph":
-            return "<p>" + self.inline(e) + "</p>"
+            body = self.inline(e)
+            if "<img " in body:
+                # Prose line spacing would add 45% of the image height below it.
+                return '<p style="line-height:100%;">' + body + "</p>"
+            return "<p>" + body + "</p>"
         if kind in ("plain_text", "plain_link"):
             return linkify(self.visible(e.start, e.end))
         if kind in ("code_content", "newline", "link_path", "tag", "completion_counter", "completion_counter_value"):
@@ -286,6 +349,16 @@ class Renderer:
             m = re.match(r"\[\[([^\]]+)\](?:\[([\s\S]*)\])?\]", e.text)
             if not m:
                 return esc(e.text)
+            image = None if m[2] else self.image(e)
+            if image:
+                path, width, height = image
+                wanted = self._image_width or width
+                margin = self.viewport_width - self._description_width if self._description_width > 1 else None
+                self.image_widths.append((wanted, margin, height / width))
+                shown = fitted(wanted, self._description_width)
+                source = QUrl.fromLocalFile(str(path)).toString(QUrl.ComponentFormattingOption.FullyEncoded)
+                return (f'<img src="{esc(source, quote=True)}" width="{shown}"'
+                        f' height="{max(1, round(height * shown / width))}">')
             # Click handler only opens http(s), mailto, and ordinary file links.
             return f'<a href="{esc(m[1], quote=True)}">{esc(m[2] or m[1])}</a>'
         if kind == "special_keyword":

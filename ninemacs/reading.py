@@ -1,8 +1,9 @@
 """Source line gutters and bidirectional scrolling for formatted Org text."""
 from bisect import bisect_right
 from PySide6.QtCore import QObject, QTimer, QEvent
-from PySide6.QtGui import QTextTable
+from PySide6.QtGui import QTextCursor, QTextDocument, QTextTable
 from PySide6.QtWidgets import QTextBrowser
+from .images import fitted, load_image
 from .text_widgets import LineNumberArea, paint_numbers
 from .novelist import side_margin, update_border
 
@@ -17,6 +18,8 @@ class NumberedBrowser(QTextBrowser):
         self.block_numbers = {}
         self.source_lines = 1
         self.description_layouts = []
+        self.image_widths = []
+        self._image_viewport = 0
         self.line_numbers = False
         self.gutter = LineNumberArea(self)
         self.verticalScrollBar().valueChanged.connect(lambda *_: self.gutter.update())
@@ -26,6 +29,57 @@ class NumberedBrowser(QTextBrowser):
         self.padding_timer.setSingleShot(True)
         self.padding_timer.timeout.connect(self.update_scroll_padding)
         self.document().documentLayout().documentSizeChanged.connect(lambda *_: self.padding_timer.start(0))
+
+    def loadResource(self, kind, url):
+        # setHtml runs on every edit; reuse decoded images until the file changes.
+        if kind != QTextDocument.ResourceType.ImageResource or not url.isLocalFile():
+            return super().loadResource(kind, url)
+        return load_image(url.toLocalFile())
+
+    def refit_images(self):
+        """Resize displayed images to the pane's width without re-rendering.
+
+        Returns False when the last render happened while the pane was too
+        narrow to measure, so the caller re-renders once it has room.
+        """
+        if not self.image_widths:
+            return True
+        viewport = self.viewport().width()
+        if any(margin is None for _, margin, _ in self.image_widths):
+            # Rendered while too narrow to measure; re-render once it has room.
+            return viewport == self._image_viewport
+        fragments = []
+        block = self.document().begin()
+        while block.isValid():
+            it = block.begin()
+            while not it.atEnd():
+                fragment = it.fragment()
+                fmt = fragment.charFormat()
+                if fmt.isImageFormat() and fmt.toImageFormat().name().startswith("file:"):
+                    fragments.append(fragment)
+                it += 1
+            block = block.next()
+        if len(fragments) != len(self.image_widths):
+            # A custom renderer added or removed images; leave them as rendered.
+            self.image_widths = []
+            return True
+        cursor = None
+        for fragment, (wanted, margin, ratio) in zip(fragments, self.image_widths):
+            fmt = fragment.charFormat().toImageFormat()
+            width = fitted(wanted, viewport - margin)
+            if round(fmt.width()) == width:
+                continue
+            fmt.setHeight(max(1, round(width * ratio)))
+            fmt.setWidth(width)
+            if cursor is None:
+                cursor = QTextCursor(self.document())
+                cursor.beginEditBlock()
+            cursor.setPosition(fragment.position())
+            cursor.setPosition(fragment.position() + fragment.length(), QTextCursor.MoveMode.KeepAnchor)
+            cursor.setCharFormat(fmt)
+        if cursor is not None:
+            cursor.endEditBlock()
+        return True
 
     def pad_source_blocks(self):
         frames = list(self.document().rootFrame().childFrames())
@@ -206,7 +260,8 @@ class ScrollSync(QObject):
         if self is not self.app.scroll_sync:
             return
         editor, reading = self.app.editor, self.app.preview
-        if any((reading.viewport().width() < boundary) != stacked
+        refit = reading.refit_images()
+        if not refit or any((reading.viewport().width() < boundary) != stacked
                for boundary, stacked in reading.description_layouts):
             # Qt has no CSS media queries. Reflow at the recorded table
             # breakpoints, retaining the selected words and scroll position.

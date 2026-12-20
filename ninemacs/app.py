@@ -1420,6 +1420,7 @@ class Ninemacs(QMainWindow):
         try:
             if self.editor.editor_language != "org":
                 self.preview.description_layouts = []
+                self.preview.image_widths = []
                 font = self.area_font("editor")
                 self.preview.setFont(font)
                 self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; padding-left: 0px; }}")
@@ -1436,6 +1437,8 @@ class Ninemacs(QMainWindow):
                 renderer = Renderer(self)
                 self.preview.setHtml(renderer.document(self.root))
                 self.preview.description_layouts = renderer.description_layouts
+                self.preview.image_widths = renderer.image_widths
+                self.preview._image_viewport = renderer.viewport_width
                 self.preview.pad_source_blocks()
                 self.preview.pad_description_tables()
                 self.preview.update_source_map(self.editor.blockCount())

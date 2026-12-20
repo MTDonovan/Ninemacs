@@ -1697,6 +1697,30 @@ The corresponding =theme.toml= keys are =table_header_background= and
 =rule_color= under =[reading]=. Custom themes without these keys fall back
 to =colors.panel= for the header and =colors.border= for the line.
 
+** Images in Read
+
+A link to a local image file with no description, such as
+=[[file:screenshots/paper.png]]= or =[[./diagram.svg]]=, shows the image in
+Read. Relative paths start from the Org file's folder (or the working
+directory for an unsaved buffer), and =~= is expanded. PNG, JPEG, GIF,
+BMP, WebP, SVG and other formats Qt can read work, and photos follow their
+EXIF rotation.
+
+Images keep their natural size unless they are wider than the pane, in which
+case they shrink to fit and refit when the window or split is resized. A
+=#+CAPTION:= line directly above an image shows below it, and a =:width= in
+=#+ATTR_ORG:= or =#+ATTR_HTML:= sets the width in pixels. A =#+NAME:= line
+may sit among them:
+#+begin_example
+#+CAPTION: The theme chooser
+#+ATTR_ORG: :width 400
+[[file:screenshots/themes.png]]
+#+end_example
+
+Links with a description, web addresses, network shares (=//server/...=),
+PDFs, and files that are missing or are not images stay ordinary links.
+Write always shows the link text.
+
 ** Description lists
 
 Org uses =- term :: description= for description-list items. Write highlights
@@ -1971,8 +1995,8 @@ Prose is edited in the source pane. The formatted pane supports
 reading, folding, and task controls; direct editing of hidden markup
 is future work.
 
-There is no agenda, capture, image
-rendering, Babel execution, table formulas, terminal, plugin
+There is no agenda, capture, remote image
+display, Babel execution, table formulas, terminal, plugin
 installer, autosave, file watching, or session restoration
 yet. Internal ID links and advanced Org semantics are not
 resolved. Unknown structures appear verbatim in the preview and remain
