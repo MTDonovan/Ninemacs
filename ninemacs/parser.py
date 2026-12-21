@@ -89,21 +89,26 @@ class OrgParser:
             return byte - bisect_right(extra, byte) if extra else byte
         self.headings, self.elements = [], []
         self.todo_states, self.done_states = self.default_todo_states[:], self.default_done_states[:]
+        # Like Org, every #+TODO line adds its own sequence of keywords.
+        declared_todo, declared_done = [], []
         for match in re.finditer(r"^#\+(?:TODO|SEQ_TODO|TYP_TODO):\s*(.+)$", new, re.M | re.I):
             hidden, _ = comment_ranges(new, self.todo_states)
             if any(a <= match.start() < b for a, b in hidden):
                 continue
             parts = match[1].split()
             clean = lambda s: s.split("(", 1)[0]
-            self.todo_states = [clean(s) for s in parts if s != "|"]
-            self.done_states = [clean(s) for s in parts[parts.index("|") + 1:]] if "|" in parts else self.todo_states[-1:]
+            sequence = [clean(s) for s in parts if s != "|"]
+            done = [clean(s) for s in parts[parts.index("|") + 1:]] if "|" in parts else sequence[-1:]
+            declared_todo += [s for s in sequence if s not in declared_todo]
+            declared_done += [s for s in done if s not in declared_done]
+            self.todo_states, self.done_states = declared_todo[:], declared_done[:]
         self.comment_ranges, _ = comment_ranges(new, self.todo_states)
         def convert(node):
             a, b = character(node.start_byte), character(node.end_byte)
             element = Element(node.type, a, b, node.start_point.row, new[a:b])
             self.elements.append(element)
             if node.type == "heading":
-                line = element.text.split("\n", 1)[0]
+                line = element.text.split("\n", 1)[0].rstrip("\r")
                 m = re.match(r"^(\*+)\s+(.*)$", line)
                 title = m[2] if m else line
                 level = len(m[1]) if m else 1

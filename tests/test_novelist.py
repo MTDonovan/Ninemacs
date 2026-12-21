@@ -121,8 +121,9 @@ class NovelistTests(unittest.TestCase):
         self.app.set_mode("read")
         self.assert_column_resizes(self.app.preview, "read")
         self.app.set_novelist_mode("read", False)
-        self.assertEqual(self.app.preview.viewportMargins().left(), 0)
-        self.assertEqual(self.app.preview.viewportMargins().right(), 0)
+        # Org Read falls back to its centred reading column.
+        margins = self.app.preview.viewportMargins()
+        self.assertEqual(margins.left(), margins.right())
         self.assertFalse(self.app.preview.line_numbers)
 
     def test_menu_commands_persist_reload_restart_and_safe_mode(self):

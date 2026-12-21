@@ -143,6 +143,33 @@ class Isearch:
         height = self.bar.sizeHint().height()
         self.bar.setGeometry((window.width() - width) // 2, max(0, window.height() - height - 28), width, height)
 
+    def reveal(self):
+        """Scroll a match out from under the search box.
+
+        ensureCursorVisible only keeps the match inside the viewport, and the
+        box floats over its bottom. Centre the match in the space above it.
+        """
+        widget = self.widget
+        if isinstance(widget, QLineEdit) or not self.bar.isVisible():
+            return
+        window = self.bar.parentWidget()
+        rect = widget.cursorRect()
+        top = widget.viewport().mapTo(window, rect.topLeft()).y()
+        bottom = top + rect.height()
+        limit = self.bar.geometry().top() - 12
+        if bottom <= limit:
+            return
+        visible_top = widget.viewport().mapTo(window, QPoint(0, 0)).y()
+        target = visible_top + max(0, (limit - visible_top - rect.height()) // 2)
+        pixels = top - target
+        scrollbar = widget.verticalScrollBar()
+        if isinstance(widget, QPlainTextEdit):
+            # QPlainTextEdit scrolls by lines, not pixels.
+            line = max(1, widget.fontMetrics().lineSpacing())
+            scrollbar.setValue(scrollbar.value() + -(-pixels // line))
+        else:
+            scrollbar.setValue(scrollbar.value() + pixels)
+
     def matches(self):
         query = self.query.text()
         if not query:
@@ -173,6 +200,7 @@ class Isearch:
         self.match = match
         self.show_folds(match)
         Text(self.widget).select(*match)
+        self.reveal()
         self.result.setProperty("failed", False)
         self.result.setText(f"{'Wrapped · ' if wrapped else ''}{matches.index(match) + 1}/{len(matches)}")
 

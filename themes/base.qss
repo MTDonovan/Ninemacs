@@ -26,7 +26,9 @@ QWidget#documentControls QPushButton:hover, QWidget#documentControls QPushButton
 QWidget#documentControls QPushButton:checked { background: transparent; color: @accent; border-color: @accent; }
 QTreeWidget, QTreeView { background: @panel; border: none; outline: none; }
 QTreeWidget::item, QTreeView::item { padding: 7px 4px; }
-QTreeWidget::item:selected, QTreeView::item:selected { color: @foreground; background: @selection; border-radius: 4px; }
+QTreeWidget::item:selected, QTreeView::item:selected { color: @foreground; background: @selection; border: none; border-radius: 0px; }
+QTreeWidget::item:hover, QTreeView::item:hover { background: @hover; }
+QTreeWidget::item:selected:hover, QTreeView::item:selected:hover { background: @selection; }
 QLabel#projectRoot { color: @muted; padding: 4px; }
 QPlainTextEdit, QTextBrowser { border: none; padding: 16px; selection-background-color: @selection; selection-color: @foreground; }
 QPlainTextEdit#orgEditor, QTextBrowser#readingView { padding-left: 0px; padding-top: 0px; padding-bottom: 0px; }

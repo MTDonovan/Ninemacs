@@ -339,7 +339,7 @@ class Renderer:
             from .lists import ITEM
             first = element.text.split('\n', 1)[0]
             prefix = ITEM.match(first)
-            separators = list(re.finditer(r'[ \t]+::(?=[ \t])', first[prefix.end():])) if prefix else []
+            separators = list(re.finditer(r'[ \t]+::(?=[ \t\r]|$)', first[prefix.end():])) if prefix else []
             result = None
             if separators:
                 start = element.start + prefix.end()
@@ -364,11 +364,12 @@ class Renderer:
         font.setBold(True)
         metrics = QFontMetricsF(font)
         terms = [parts[0] for e in items if (parts := self.description_parts(e)) is not None]
-        longest = max(metrics.horizontalAdvance(QTextDocumentFragment.fromHtml(self.render(term)).toPlainText().strip())
-                      for term in terms)
+        longest = max((metrics.horizontalAdvance(QTextDocumentFragment.fromHtml(self.render(term)).toPlainText().strip())
+                       for term in terms), default=0)
         marker_text = str(ordered + len(items) - 1) + '.' if ordered is not None else '☐'
         marker_width = max(22, int(metrics.horizontalAdvance(marker_text) + 8))
-        term_width = int(min(longest + 2, metrics.horizontalAdvance("M") * 12)) + 16
+        # A plain list nested in a term list has no term column.
+        term_width = int(min(longest + 2, metrics.horizontalAdvance("M") * 12)) + 16 if terms else 0
         available = self._description_width
         minimum = marker_width + term_width + metrics.horizontalAdvance("M") * 22
         stacked = available < minimum
@@ -376,6 +377,7 @@ class Renderer:
         # actually crosses its breakpoint, including nested descriptions.
         self.description_layouts.append((self.app.preview.viewport().width() - available + minimum, stacked))
         prior = self._description_context
+        nested = prior is not None
         self._description_context = (stacked, marker_width, term_width, available)
         rows = []
         try:
@@ -385,7 +387,10 @@ class Renderer:
                 rows.append(self.render(item))
         finally:
             self._description_context = prior
-        return '<table class="description-list" width="100%" border="0" cellspacing="0" cellpadding="0">' + ''.join(rows) + '</table>'
+        # A nested table lines up with its term instead of dropping below it.
+        margins = ' style="margin-top:0px; margin-bottom:0px;"' if nested else ''
+        return (f'<table class="description-list" width="100%" border="0" cellspacing="0" cellpadding="0"{margins}>'
+                + ''.join(rows) + '</table>')
 
     def description_row(self, element, children, tick):
         stacked, marker_width, term_width, available = self._description_context
@@ -420,19 +425,35 @@ class Renderer:
         ordered = re.match(r"[ \t]*(\d+)[.)](?:[ \t]|(?=\[))", first.text) if first else None
         tag = "ol" if ordered else "ul"
         start = int(ordered[1]) if ordered else None
-        if "list_item" not in self.app.renderers.items and any(self.description_parts(e) for e in items):
+        # Lists inside a term list's body are tables too: Qt drops the marker
+        # of a list that opens a table cell, and this keeps markers aligned.
+        if "list_item" not in self.app.renderers.items and (
+                self._description_context is not None or any(self.description_parts(e) for e in items)):
             return self.description_table(items, start)
         attr = f' start="{start}"' if start is not None and start != 1 else ''
+        bullets = False
         if not ordered and items and all(any(c.kind == "checkbox" for c in item.children) for item in items):
             # The box is the marker; a bullet beside it is noise.
             attr = ' style="list-style-type:none; margin-left:-14px"'
+        elif not ordered:
+            # Qt centres its drawn bullet on the whole line box, which sits
+            # above the text. A bullet character shares the text's baseline.
+            attr = ' style="list-style-type:none; margin-left:-14px"'
+            bullets = True
         prior_width, prior_context = self._description_width, self._description_context
+        prior_bullets = getattr(self, "_text_bullets", False)
         self._description_width = max(1, prior_width - 40)
         self._description_context = None
+        self._text_bullets = bullets
         try:
             return f'<{tag}{attr}>' + self.children(element) + f'</{tag}>'
         finally:
             self._description_width, self._description_context = prior_width, prior_context
+            self._text_bullets = prior_bullets
+
+    def bullet_hang(self):
+        """Width of the bullet and its gap, for a hanging indent."""
+        return QFontMetricsF(self.app.area_font("reading")).horizontalAdvance("•\u00a0\u00a0\u00a0")
 
     def default(self, e):
         kind = e.kind
@@ -539,7 +560,12 @@ class Renderer:
                 tick = f'<a href="ninemacs:check:{e.line}">{"☑" if checked else "☐"}</a> '
             if self._description_context is not None:
                 return self.description_row(e, children, tick)
-            return "<li>" + tick + self.render_children(children, inline_first=True) + "</li>"
+            body = self.render_children(children, inline_first=True)
+            if getattr(self, "_text_bullets", False):
+                hang = self.bullet_hang()
+                marker = tick or f'<span style="color:{self.app.theme.get("colors.muted")}">•</span>&nbsp;&nbsp;&nbsp;'
+                return f'<li style="text-indent:-{hang:.1f}px; margin-left:{hang:.1f}px">' + marker + body + "</li>"
+            return "<li>" + tick + body + "</li>"
         if kind == "item_tag":
             separator = e.text.rfind("::")
             term = replace(e, end=e.start + separator, text=e.text[:separator])
@@ -610,7 +636,7 @@ h1 {{ font-size:{size*26/11:g}pt; font-weight:600; color:{t.get('colors.foregrou
 h2 {{ font-size:{size*19/11:g}pt; font-weight:600; margin-top:30px; margin-bottom:10px; color:{t.get('org.heading')}; }}
 h3 {{ font-size:{size*15/11:g}pt; font-weight:600; margin-top:22px; margin-bottom:8px; color:{t.get('colors.foreground')}; }}
 h4,h5,h6 {{ font-size:{size*12.5/11:g}pt; font-weight:600; margin-top:18px; margin-bottom:6px; color:{t.get('colors.foreground')}; }}
-p {{ margin-top:0px; margin-bottom:12px; line-height:155%; }}
+p {{ margin-top:0px; margin-bottom:12px; line-height:125%; }}
 .planning {{ color:{t.get('colors.muted')}; font-size:{size*9.5/11:g}pt; margin-top:-4px; margin-bottom:10px; }}
 a {{ color:{t.get('org.link')}; text-decoration:none; }}
 code {{ color:{t.get('org.code')}; font-family:{code_family}, monospace; }}
@@ -618,5 +644,5 @@ pre {{ font-family:{code_family}, monospace; background-color:{t.get('colors.cod
 .muted {{ color:{t.get('colors.muted')}; font-size:{size*10/11:g}pt; }}
 td {{ border-color:{t.get('colors.border')}; }}
 .org-table td {{ font-size:{size*10/11:g}pt; }}
-li {{ margin-bottom:6px; line-height:145%; }}
+li {{ margin-bottom:6px; line-height:120%; }}
 </style></head><body>{self.render(root)}</body></html>'''

@@ -43,6 +43,7 @@ from .macros import KeyboardMacros
 from .git_status import GitBranchStatus
 from .languages import Languages
 from .intelligence import Intelligence
+from .outline import LEVEL_ROLE, TODO_ROLE, OutlineDelegate, OutlineTree
 from .project_tree import ProjectTree
 from .sidebar import SidebarSplitter
 from .babel import Babel
@@ -602,9 +603,10 @@ class Ninemacs(QMainWindow):
         sidebar.setMinimumWidth(140)
         left = QVBoxLayout(sidebar)
         left.setContentsMargins(8, 0, 8, 8)
-        self.outline = QTreeWidget()
+        self.outline = OutlineTree()
         self.outline.setHeaderHidden(True)
         self.outline.setIndentation(12)
+        self.outline.setItemDelegate(OutlineDelegate(self, self.outline))
         self.outline.itemClicked.connect(self.outline_jump)
         self.sidebar_stack = QStackedWidget()
         self.sidebar_stack.addWidget(self.outline)
@@ -1678,10 +1680,19 @@ class Ninemacs(QMainWindow):
             while stack and stack[-1][0] >= level:
                 stack.pop()
             title = heading.attrs["title"]
-            if heading.attrs["todo"]:
-                title = heading.attrs["todo"] + "  " + title
+            todo = heading.attrs["todo"]
+            if not todo:
+                # Keywords from #+TODO lines can stay in the parsed title.
+                word = title.split(" ", 1)[0]
+                if word in self.parser.todo_states or word in self.parser.done_states:
+                    todo, title = word, title[len(word):].lstrip()
+            if todo:
+                title = todo + "  " + title
             item = QTreeWidgetItem([title])
             item.setData(0, Qt.ItemDataRole.UserRole, heading.line)
+            item.setData(0, LEVEL_ROLE, level)
+            if todo:
+                item.setData(0, TODO_ROLE, (todo, todo in self.parser.done_states))
             item.setToolTip(0, title)
             if stack:
                 stack[-1][1].addChild(item)

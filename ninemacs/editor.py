@@ -345,7 +345,7 @@ def prepare_org_highlights(parser, text, theme, font_size, plain_urls):
             # The grammar's item_tag scanner misses some mixed-inline
             # terms. Stay within parsed list items, and use Org's last
             # whitespace-delimited :: on the item's first line.
-            separators = list(re.finditer(r"[ \t]+::(?=[ \t])", line[prefix.end():])) if prefix else []
+            separators = list(re.finditer(r"[ \t]+::(?=[ \t\r]|$)", line[prefix.end():])) if prefix else []
             if separators:
                 match = separators[-1]
                 start = e.start + prefix.end()
