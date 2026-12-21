@@ -189,10 +189,20 @@ class OrgEditor(BlockTextEdit):
                 return
         if (event.key() == Qt.Key.Key_Backtab and event.modifiers() in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ShiftModifier)
                 or event.key() == Qt.Key.Key_Tab and event.modifiers() == Qt.KeyboardModifier.ShiftModifier):
+            from .tables import next_cell
+            if next_cell(self.app, -1):
+                return
             from .lists import outdent_list
             if outdent_list(self.app):
                 return
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and event.modifiers() == Qt.KeyboardModifier.NoModifier:
+            from .tables import next_row
+            if next_row(self.app):
+                return
         if event.key() == Qt.Key.Key_Tab and event.modifiers() == Qt.KeyboardModifier.NoModifier:
+            from .tables import next_cell
+            if next_cell(self.app, 1):
+                return
             if self.org_folds.cycle():
                 return
             from .lists import tab_list
@@ -218,6 +228,12 @@ class OrgEditor(BlockTextEdit):
         from .urls import target
         from .text_index import text_index
         point = text_index(self).characters(self.cursorForPosition(position).position())
+        if self.editor_language == "org":
+            from .links import bracket_at
+            text = text_index(self).text
+            raw = bracket_at(text, point)
+            if raw is not None and point < len(text) and text[point] != "\n":
+                return raw
         return next((target(value) for a, b, value in self.plain_urls() if a <= point < b), None)
 
     def plain_urls(self):
@@ -257,7 +273,7 @@ class OrgEditor(BlockTextEdit):
         link = getattr(self, "_pressed_url", None)
         self._pressed_url = None
         if link and event.button() == Qt.MouseButton.LeftButton and link == self.url_at(event.position().toPoint()):
-            self.app.handle_link(QUrl(link))
+            self.app.follow_link(link)
             return
         super().mouseReleaseEvent(event)
 

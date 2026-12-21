@@ -805,6 +805,7 @@ class Ninemacs(QMainWindow):
             ("org-babel-execute-src-block", "Execute Python source block", lambda a: a.babel.execute_current()),
             ("org-babel-cancel", "Cancel Python source block", lambda a: a.babel.cancel()),
             ("org-fold", "Fold or expand Org element", lambda a: a.fold_current()),
+            ("org-open-at-point", "Follow the link at the cursor", lambda a: a.open_at_point()),
             ("org-unfold-all", "Expand all headings, lists and blocks", lambda a: a.unfold_all()),
             ("theme-toggle", "Select an installed theme", lambda a: ThemeDialog(a).exec()),
             ("config-reload", "Reload Python and theme configuration", lambda a: a.reload_config()),
@@ -832,7 +833,7 @@ class Ninemacs(QMainWindow):
             "Ctrl+X, (":"kmacro-start-macro", "Ctrl+X, )":"kmacro-end-macro",
             "Ctrl+X, E":"kmacro-end-and-call-macro",
             "Ctrl+X, N":"file-new", "Ctrl+X, Ctrl+F":"file-open", "Ctrl+X, Ctrl+S":"file-save", "Ctrl+X, Ctrl+W":"file-save-as",
-            "Ctrl+C, Ctrl+C":"org-ctrl-c-ctrl-c", "Ctrl+C, Ctrl+Q":"org-set-tags", "Ctrl+X, Ctrl+C":"context-close",
+            "Ctrl+C, Ctrl+C":"org-ctrl-c-ctrl-c", "Ctrl+C, Ctrl+O":"org-open-at-point", "Ctrl+C, Ctrl+Q":"org-set-tags", "Ctrl+X, Ctrl+C":"context-close",
             "Ctrl+C, Ctrl+,":"org-insert-structure-template",
             "Alt+/":"org-complete",
             "Ctrl+Alt+I":"completion-at-point", "F1":"code-documentation",
@@ -1878,6 +1879,9 @@ class Ninemacs(QMainWindow):
         if self.current_editor is self.editor and self.editor.editor_language == "org" and not self.editor.isReadOnly():
             if self.babel.execute_current(quiet=True):
                 return
+            from .tables import align
+            if align(self):
+                return
             cursor = self.editor.textCursor()
             # Parse only when the line looks like a heading, so checkbox toggles stay fast.
             if re.match(r"\*+[ \t]", cursor.block().text()):
@@ -1937,19 +1941,142 @@ class Ninemacs(QMainWindow):
                 self.toggle_checkbox(line)
         elif url.scheme() in ("https", "http", "mailto"):
             QDesktopServices.openUrl(url)
-        elif url.isLocalFile() or not url.scheme():
+        else:
+            from . import links
+            if url.scheme() in ("", "file"):
+                # toString() keeps %25 and %23 encoded; path() decodes them.
+                raw = ("file:" if url.scheme() else "") + url.path()
+                if url.hasFragment():
+                    raw += "#" + url.fragment(QUrl.ComponentFormattingOption.FullyDecoded)
+            else:
+                raw = url.toString(QUrl.ComponentFormattingOption.FullyDecoded)
+            link = links.parse(raw)
+            local = not link.search and link.kind in ("file", "fuzzy") and (url.isLocalFile() or not url.scheme())
             # QUrl handles encoded separators, spaces, Unicode, drives and UNC
             # paths; slicing its display string leaves percent escapes intact.
-            relative = url.toLocalFile() if url.isLocalFile() else url.path()
-            path = Path(relative)
-            if not path.is_absolute():
-                path = (self.document.path.parent if self.document.path else Path.cwd()) / path
-            try:
-                self.open_document(path)
-            except Exception:
-                self.error("Unable to open link", traceback.format_exc())
-        else:
-            self.message("Unsupported link type: " + url.scheme())
+            relative = (url.toLocalFile() if url.isLocalFile() else url.path()) if local else ""
+            if local and (link.kind == "file" or self._link_path(relative).is_file()):
+                self._open_link_file(Path(relative))
+            else:
+                self.follow_link(raw)
+
+    def _link_path(self, value):
+        path = Path(value).expanduser() if value.startswith("~") else Path(value)
+        if not path.is_absolute():
+            path = (self.document.path.parent if self.document.path else Path.cwd()) / path
+        return path
+
+    def _open_link_file(self, path):
+        if not path.is_absolute():
+            path = self._link_path(str(path))
+        if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg", ".pdf",
+                                   ".docx", ".xlsx", ".pptx", ".zip", ".mp3", ".mp4"} and path.is_file():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+            return True
+        try:
+            self.open_document(path)
+        except Exception:
+            self.error("Unable to open link", traceback.format_exc())
+            return False
+        return True
+
+    def follow_link(self, raw):
+        """Follow an Org link given as its raw target text (what is inside [[...]])."""
+        from . import links
+        link = links.parse(raw)
+        todo = getattr(self.parser, "todo_states", ())
+        if link.kind == "external":
+            QDesktopServices.openUrl(QUrl(link.target))
+            return True
+        if link.kind == "unsupported":
+            self.message(f"Unsupported link type: {link.target}")
+            return False
+        text = self.editor.toPlainText()
+        if link.kind == "heading":
+            return self._jump_in_buffer(links.find_heading(text, link.target, todo), raw)
+        if link.kind == "custom_id":
+            return self._jump_in_buffer(links.find_property(text, "CUSTOM_ID", link.target), raw)
+        if link.kind == "id":
+            return self._follow_id(link.target)
+        if link.kind == "fuzzy":
+            row = links.find_fuzzy(text, link.target, todo)
+            if row is not None:
+                return self._jump_in_buffer(row, raw)
+            if self._link_path(link.target).is_file():
+                return self._open_link_file(self._link_path(link.target))
+            self.message(f"No target for link: {raw}")
+            return False
+        # A file link, possibly with a search after ::.
+        target = link.target
+        if target.startswith("//"):
+            target = QUrl("file:" + target).toLocalFile()
+        path = self._link_path(target) if target else self.document.path
+        if path is None:
+            self.message(f"No file for link: {raw}")
+            return False
+        if not self._open_link_file(path):
+            return False
+        if not link.search:
+            return True
+        row = links.find(self.editor.toPlainText(), link.search, getattr(self.parser, "todo_states", ()))
+        return self._jump_in_buffer(row, raw)
+
+    def _follow_id(self, value):
+        from . import links
+        for buffer in [self.buffers.current] + [b for b in self.buffers.items if b is not self.buffers.current]:
+            if buffer.browser:
+                continue
+            text = buffer.editor.toPlainText() if buffer is not self.buffers.current else self.editor.toPlainText()
+            row = links.find_property(text, "ID", value)
+            if row is not None:
+                self.buffers.activate(buffer)
+                return self._jump_in_buffer(row, "id:" + value)
+        directory = self.document.path.parent if self.document.path else None
+        if directory is not None:
+            for path in sorted(directory.glob("*.org"))[:500]:
+                try:
+                    text = path.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+                if value not in text:
+                    continue
+                row = links.find_property(text, "ID", value)
+                if row is not None and self._open_link_file(path):
+                    return self._jump_in_buffer(row, "id:" + value)
+        self.message(f"No heading with ID {value} in open buffers or this folder")
+        return False
+
+    def _jump_in_buffer(self, row, raw):
+        if row is None:
+            self.message(f"No target for link: {raw}")
+            return False
+        editor = self.editor
+        self.editing.remember_mark(editor, Text(editor).position)
+        self.set_fold_state(self.revealing(self.fold_state(), row))
+        editor.goto_line(row)
+        self.preview.scrollToAnchor(f"line-{row}")
+        if self.mode == "read":
+            self.preview.setFocus()
+        self.message("Mark saved where the link was followed (C-x C-x to return)")
+        return True
+
+    def open_at_point(self):
+        """C-c C-o: follow the Org link or web address at the cursor."""
+        from . import links
+        editor = self.current_editor
+        if editor is not self.editor or editor.editor_language != "org":
+            self.message("No link at point")
+            return False
+        source = Text(editor)
+        raw = links.bracket_at(source.value, source.position)
+        if raw is None:
+            from .urls import target
+            point = source.position
+            raw = next((target(value) for a, b, value in editor.plain_urls() if a <= point <= b), None)
+        if raw is None:
+            self.message("No link at point")
+            return False
+        return self.follow_link(raw)
 
     def fill_paragraph(self):
         if self.editor.editor_language != "org":
