@@ -99,7 +99,12 @@ class BrandingTests(unittest.TestCase):
         self.assertIn("[X] item", app.editor.toPlainText())
         app.handle_link(QUrl("orgmachine:check:1"))
         self.assertIn("[ ] item", app.editor.toPlainText())
-        app.handle_link(QUrl("ninemacs:todo:0"))
+        # The TODO link opens a state menu; pick BLOCKED from it.
+        from unittest.mock import patch
+        with patch.object(app, "choose_todo") as choose:
+            app.handle_link(QUrl("ninemacs:todo:0"))
+        choose.assert_called_once_with(0)
+        next(a for a in app.state_menu(0).actions() if a.text() == "BLOCKED").trigger()
         self.assertIn("* BLOCKED Heading", app.editor.toPlainText())
         app.editor.undo()
         self.assertIn("* TODO Heading", app.editor.toPlainText())

@@ -128,7 +128,11 @@ class OrgClosedTests(unittest.TestCase):
 
     def test_read_view_status_click_adds_stamp(self):
         self.buffer("* BLOCKED Task\nBody\n")
-        self.app.handle_link(QUrl("ninemacs:todo:0"))
+        # The status link opens a state menu; choose DONE from it.
+        def choose(menu, _position):
+            next(a for a in menu.actions() if a.text() == "DONE").trigger()
+        with patch.object(self.app.preview, "show_menu", choose):
+            self.app.handle_link(QUrl("ninemacs:todo:0"))
         self.assertEqual(self.text, "* DONE Task\n" + STAMP + "\nBody\n")
 
     def test_setting_disables_stamps_and_reload_resets_it(self):

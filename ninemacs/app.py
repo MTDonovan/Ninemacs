@@ -13,12 +13,12 @@ import json
 from shiboken6 import isValid
 
 from PySide6.QtCore import QEvent, Qt, QTimer, QUrl, QRectF, QSize
-from PySide6.QtGui import QAction, QFont, QFontMetricsF, QKeySequence, QShortcut, QDesktopServices, QTextCursor, QIcon, QPixmap, QPainter, QPen, QColor
+from PySide6.QtGui import QAction, QCursor, QFont, QFontMetricsF, QKeySequence, QShortcut, QDesktopServices, QTextCursor, QIcon, QPixmap, QPainter, QPen, QColor
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QButtonGroup, QSplitter, QTreeWidget, QTreeWidgetItem,
     QTextBrowser, QFileDialog, QMessageBox, QDialog, QLineEdit, QListWidget,
-    QListWidgetItem, QPlainTextEdit, QTextEdit, QDialogButtonBox, QTabBar, QStackedWidget,
+    QListWidgetItem, QPlainTextEdit, QTextEdit, QDialogButtonBox, QTabBar, QStackedWidget, QMenu,
 )
 from .core import Commands, ConsoleCommands, Registry, Hooks, Document, DiskChanged
 from .recovery import Recovery
@@ -1047,7 +1047,9 @@ class Ninemacs(QMainWindow):
             action.setChecked(self.novelist_settings[view]["enabled"])
         # Remove the normal asymmetric Read inset in a centered column.
         font = self.area_font("editor" if self.editor.editor_language != "org" else "reading")
-        padding = 0 if self.editor.editor_language != "org" or self.novelist_settings["read"]["enabled"] else 16
+        # Org Read centres its text in a column, so it needs no extra inset.
+        self.preview.reading_column = self.editor.editor_language == "org"
+        padding = 0
         style = f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; padding-left: {padding}px; }}"
         if self.preview.styleSheet() != style:
             self.preview.setStyleSheet(style)
@@ -1618,6 +1620,7 @@ class Ninemacs(QMainWindow):
             if self.editor.editor_language != "org":
                 self.preview.description_layouts = []
                 self.preview.image_widths = []
+                self.preview.reading_column = False
                 font = self.area_font("editor")
                 self.preview.setFont(font)
                 self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; padding-left: 0px; }}")
@@ -1629,8 +1632,8 @@ class Ninemacs(QMainWindow):
             else:
                 font = self.area_font("reading")
                 self.preview.setFont(font)
-                padding = 0 if self.novelist_settings["read"]["enabled"] else 16
-                self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; padding-left: {padding}px; }}")
+                self.preview.reading_column = True
+                self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; padding-left: 0px; }}")
                 renderer = Renderer(self)
                 html = renderer.document(self.root)
                 if self.renderers.items:
@@ -1868,6 +1871,48 @@ class Ninemacs(QMainWindow):
         states = [""] + self.parser.todo_states
         current = heading.attrs["todo"]
         new = states[(states.index(current) + direction) % len(states)] if current in states else states[1 if direction > 0 else -1]
+        self.set_todo(heading.line, new)
+
+    def state_menu(self, line, parent=None):
+        """A menu of the heading's possible TODO states; None if line is no heading."""
+        self._ensure_org_parsed()
+        heading = self.heading_at(line)
+        if not heading or heading.line != line:
+            return None
+        menu = QMenu("State", parent or self)
+        current = heading.attrs["todo"]
+        done = self.parser.done_states
+        groups = [[s for s in self.parser.todo_states if s not in done], [s for s in self.parser.todo_states if s in done]]
+        for group in groups:
+            if group and not menu.isEmpty():
+                menu.addSeparator()
+            for state in group:
+                action = menu.addAction(state)
+                action.setCheckable(True)
+                action.setChecked(state == current)
+                action.triggered.connect(lambda _=False, s=state: self.set_todo(line, s))
+        menu.addSeparator()
+        action = menu.addAction("No state")
+        action.setCheckable(True)
+        action.setChecked(not current)
+        action.triggered.connect(lambda _=False: self.set_todo(line, ""))
+        return menu
+
+    def choose_todo(self, line, position=None):
+        """Let the user pick a heading's state from a menu (Read's TODO links)."""
+        menu = self.state_menu(line)
+        if menu is not None:
+            self.preview.show_menu(menu, position or QCursor.pos())
+
+    def set_todo(self, line, new):
+        """Set the TODO state of the heading on line; "" removes it."""
+        self._ensure_org_parsed()
+        heading = self.heading_at(line)
+        if not heading or heading.line != line:
+            return
+        current = heading.attrs["todo"]
+        if new == current:
+            return
         block = self.editor.document().findBlockByNumber(heading.line)
         source = block.text()
         prefix = re.match(r"^\*+[ \t]+", source).end()
@@ -1950,7 +1995,9 @@ class Ninemacs(QMainWindow):
             if action == "fold":
                 self.toggle_fold(line)
             elif action == "todo":
-                self.cycle_todo(line)
+                # Cycling ran through every state and then removed it, with no
+                # way back from Read; a menu shows all of them instead.
+                self.choose_todo(line)
             elif action == "check":
                 self.toggle_checkbox(line)
         elif url.scheme() in ("https", "http", "mailto"):
