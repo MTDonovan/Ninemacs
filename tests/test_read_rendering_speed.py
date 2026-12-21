@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import QApplication
 
 from ninemacs.app import Ninemacs
@@ -143,6 +144,24 @@ class ReadRenderingTests(AppCase):
         self.assertIn("#+CUSTOM_THING: value", text)
         self.assertIn("Body.", text)
 
+
+class ReadCodeFontTests(AppCase):
+    def test_code_uses_the_editor_font_at_read_size(self):
+        self.app.appearance["editor"] = {"font": "Consolas", "size": 16}
+        self.app.appearance["reading"] = {"font": "Segoe UI", "size": 11}
+        self.load("Inline ~code~ here.\n\n#+begin_src python\nx = 1\n#+end_src\n\n: fixed\n")
+        document = self.app.preview.document()
+        for text in ("code", "x = 1", "fixed"):
+            fmt = QTextCursor(document.find(text)).charFormat()
+            self.assertEqual(fmt.fontFamilies()[0], "Consolas", text)
+            # Sized to match the Read text, not the 16 pt Editor size.
+            self.assertLess(fmt.fontPointSize(), 12, text)
+        # Changing the Editor font in Fonts & sizes re-renders Read.
+        self.app.appearance["editor"] = {"font": "Courier New", "size": 16}
+        self.app.apply_theme()
+        self.events()
+        fmt = QTextCursor(self.app.preview.document().find("x = 1")).charFormat()
+        self.assertEqual(fmt.fontFamilies()[0], "Courier New")
 
 class RenderCacheTests(AppCase):
     TEXT = "".join(f"* Section {n}\nBody {n} with *bold*.\n** Child {n}\n- [ ] item {n}\n" for n in range(12))

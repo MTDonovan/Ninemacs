@@ -68,21 +68,29 @@ def scratch_document(model, html, prepare):
     return document
 
 
+def heading_line(block):
+    """Source line of a Read heading block, or None for other blocks."""
+    if not block.blockFormat().headingLevel():
+        return None
+    names = list(block.charFormat().anchorNames())
+    it = block.begin()
+    if not it.atEnd():
+        # The heading's anchor sits on its first fragment. Qt drops an empty
+        # heading's block and moves its anchors onto the next heading, so the
+        # block's own anchor is the last one.
+        names += it.fragment().charFormat().anchorNames()
+    lines = [int(name[5:]) for name in names if name.startswith("line-") and name[5:].isdigit()]
+    return lines[-1] if lines else None
+
+
 def section_starts(document):
     """Map each heading's source line to the position of its block."""
     starts = {}
     block = document.begin()
     while block.isValid():
-        # Read headings start with their fold arrow; skip other blocks cheaply.
-        if block.text()[:1] not in ("\u25be", "\u25b8"):
-            block = block.next()
-            continue
-        it = block.begin()
-        while not it.atEnd():
-            for name in it.fragment().charFormat().anchorNames():
-                if name.startswith("line-") and name[5:].isdigit():
-                    starts.setdefault(int(name[5:]), block.position())
-            it += 1
+        line = heading_line(block)
+        if line is not None:
+            starts.setdefault(line, block.position())
         block = block.next()
     return starts
 

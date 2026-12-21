@@ -35,6 +35,13 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 PLANNING_ITEM = re.compile(r"(CLOSED|SCHEDULED|DEADLINE):\s*[\[<](\d{4})-(\d{2})-(\d{2})[^\]>\d]*(\d{1,2}:\d{2})?[^\]>]*[\]>]")
 
 
+def descendant_headings(element):
+    for child in element.children:
+        if child.kind == "heading":
+            yield child
+        yield from descendant_headings(child)
+
+
 def planning_text(text):
     """'CLOSED: [2026-10-25 Sun 13:18]' -> 'Closed 25 Oct 2026, 13:18'."""
     parts = []
@@ -283,7 +290,6 @@ class Renderer:
     def heading(self, e):
         level = min(e.attrs["level"] + 1, 6)
         folded = e.line in self.app.folded
-        arrow = "▸" if folded else "▾"
         title_nodes = [c for c in e.children if c.line == e.line and c.kind not in ("stars", "todo_keyword", "tags")]
         title = "".join(self.render(c) for c in title_nodes).strip()
         # Dynamic TODO keywords may be plain text in the static grammar.
@@ -293,8 +299,8 @@ class Renderer:
         state = ""
         reading_size = self.app.area_font("reading").pointSizeF()
         muted = self.app.theme.get("colors.muted")
-        # Match the h1-h6 sizes in document(); keyword, arrow and tags scale
-        # with them. prepare_document stops Qt from overriding these sizes.
+        # Match the h1-h6 sizes in document(); keyword and tags scale with
+        # them. prepare_document stops Qt from overriding these sizes.
         heading_size = reading_size * {2: 19, 3: 15}.get(level, 12.5) / 11
         if todo:
             color = self.app.theme.get("org.done" if todo in self.app.parser.done_states else "org.todo")
@@ -303,9 +309,19 @@ class Renderer:
         tags = "  ".join(t for t in e.attrs["tags"].split(":") if t)
         tag_html = (f'&nbsp;&nbsp;&nbsp;<span style="font-size:{max(reading_size * 0.8, heading_size * 0.55):g}pt; font-weight:400; color:{muted}">'
                     f'{esc(tags)}</span>' if tags else "")
-        arrow_html = (f'<a href="ninemacs:fold:{e.line}"><span style="font-size:{heading_size * 0.6:g}pt; '
-                      f'font-weight:400; color:{muted}">{arrow}</span></a>')
-        result = f'<h{level}><a name="line-{e.line}"></a>{arrow_html}&nbsp;&nbsp;{state}{title}{tag_html}</h{level}>'
+        note = ""
+        if folded:
+            # Say how much is hidden; the Read pane draws the fold chevrons.
+            sections = sum(1 for _ in descendant_headings(e))
+            lines = e.text.rstrip("\n").count("\n")
+            hidden = (f"{sections} section{'s' * (sections != 1)}" if sections else
+                      f"{lines} line{'s' * (lines != 1)}" if lines else "")
+            if hidden:
+                note = (f'&nbsp;&nbsp;<span style="font-size:{reading_size * 0.85:g}pt; font-weight:400; '
+                        f'color:{muted}">· {hidden}</span>')
+        # Qt drops an empty heading block, so keep an empty title in place.
+        body = f"{state}{title}{tag_html}{note}" or "&nbsp;"
+        result = f'<h{level}><a name="line-{e.line}"></a>{body}</h{level}>'
         if not folded:
             result += "".join(self.render(c) for c in e.children if c.line > e.line)
         return result
@@ -586,6 +602,8 @@ class Renderer:
         font = self.app.area_font("reading")
         family = json.dumps(font.family(), ensure_ascii=False)
         size = font.pointSizeF()
+        # Code uses the Editor (source) font family, sized to the Read text.
+        code_family = json.dumps(self.app.area_font("editor").family(), ensure_ascii=False)
         return f'''<html><head><style>
 body {{ color:{t.get('colors.foreground')}; font-family:{family}; font-size:{size:g}pt; }}
 h1 {{ font-size:{size*26/11:g}pt; font-weight:600; color:{t.get('colors.foreground')}; margin-top:6px; margin-bottom:6px; }}
@@ -595,8 +613,8 @@ h4,h5,h6 {{ font-size:{size*12.5/11:g}pt; font-weight:600; margin-top:18px; marg
 p {{ margin-top:0px; margin-bottom:12px; line-height:155%; }}
 .planning {{ color:{t.get('colors.muted')}; font-size:{size*9.5/11:g}pt; margin-top:-4px; margin-bottom:10px; }}
 a {{ color:{t.get('org.link')}; text-decoration:none; }}
-code {{ color:{t.get('org.code')}; font-family:monospace; }}
-pre {{ background-color:{t.get('colors.codebg')}; font-size:{size*10/11:g}pt; white-space:pre-wrap; }}
+code {{ color:{t.get('org.code')}; font-family:{code_family}, monospace; }}
+pre {{ font-family:{code_family}, monospace; background-color:{t.get('colors.codebg')}; font-size:{size*10/11:g}pt; white-space:pre-wrap; }}
 .muted {{ color:{t.get('colors.muted')}; font-size:{size*10/11:g}pt; }}
 td {{ border-color:{t.get('colors.border')}; }}
 .org-table td {{ font-size:{size*10/11:g}pt; }}
