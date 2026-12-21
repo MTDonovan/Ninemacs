@@ -100,7 +100,9 @@ class ReadImageTests(unittest.TestCase):
         self.assertIn("A blue box", text)
         self.assertNotIn("ATTR_ORG", text)
         self.assertLess(text.index("\ufffc"), text.index("A blue box"))
-        self.assertIn("#+CAPTION: Not an image", text)
+        # A caption without an image is shown as a caption, not as markup.
+        self.assertIn("Not an image", text)
+        self.assertNotIn("#+CAPTION", text)
 
     def test_wide_images_fit_the_pane_and_refit_after_resizing(self):
         self.show("[[file:wide.png]]\n")

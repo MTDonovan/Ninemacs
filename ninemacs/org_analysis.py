@@ -8,6 +8,15 @@ from .text_index import text_index
 from .urls import urls, protected_ranges
 
 
+def preview_delay(render_ms):
+    """Debounce before re-rendering Read after an edit.
+
+    A slow render that starts during a short pause freezes the next
+    keystrokes, so documents that render slowly wait longer.
+    """
+    return 350 if render_ms < 120 else int(min(1200, 350 + 2 * render_ms))
+
+
 class _Signals(QObject):
     ready = Signal(object)
 
@@ -104,6 +113,7 @@ class OrgAnalysis(QObject):
         app.apply_folds()
         app.preview._source_dirty = True
         if app.mode != "source":
+            self.preview_timer.setInterval(preview_delay(getattr(app, "last_render_ms", 0)))
             self.preview_timer.start()
         app.update_status()
 

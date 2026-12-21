@@ -1733,6 +1733,23 @@ in the path field. Automatic delimiter pairing is disabled for literal paths.
 #+caption: Footer path completion
 [[file:screenshots/find-file.png]]
 
+** Read view: keywords, drawers and blocks
+
+Read shows a document the way Org's export would:
+
+- =#+TITLE:= is the page title; =#+SUBTITLE:=, =#+AUTHOR:=, =#+DATE:= and
+  =#+EMAIL:= appear under it. Other keywords, such as =#+OPTIONS:=,
+  =#+STARTUP:=, =#+FILETAGS:=, =#+NAME:=, =#+TODO:= and =#+ATTR_HTML:=, are
+  settings and are hidden.
+- Property drawers, =:LOGBOOK:= drawers and =#+RESULTS:= labels are hidden.
+  Other drawers, such as =:NOTES:=, show their contents.
+- Quote blocks and special blocks such as =#+begin_note= get an accent bar;
+  a special block also shows its name. Center blocks are centered, verse
+  blocks keep their line breaks and indentation, and example blocks look
+  like source blocks without highlighting.
+- =#+CAPTION:= shows in italics; fixed-width =: lines= show as code.
+  Footnote references are superscripts. Export blocks are hidden.
+
 ** Read tables and horizontal rules
 
 In Read, table rows above the first separator row (such as =|---+---|=)
@@ -2062,7 +2079,7 @@ installer, or session restoration
 yet. External file changes are checked on focus and tab switches,
 not watched continuously. ID links search only open buffers and the current
 folder, not an ID database. Advanced Org semantics are not
-resolved. Unknown structures appear verbatim in the preview and remain
+resolved. Structures Read does not know appear verbatim in the preview and remain
 intact in the file. Text input supports UTF-8 and BOM-marked UTF-16/UTF-32.
 
 A no-op save preserves original bytes, including BOM and mixed line

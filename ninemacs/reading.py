@@ -82,16 +82,31 @@ class NumberedBrowser(QTextBrowser):
         return True
 
     def pad_source_blocks(self):
-        frames = list(self.document().rootFrame().childFrames())
-        while frames:
-            frame = frames.pop()
-            frames.extend(frame.childFrames())
-            if frame.firstCursorPosition().block().userState() == SOURCE_BLOCK_STATE:
-                fmt = frame.frameFormat()
-                fmt.setPadding(12)
-                frame.setFrameFormat(fmt)
+        # One edit block: each frame format change otherwise relays out the
+        # whole document, which cost ~100 ms on a 100 KB README.
+        batch = QTextCursor(self.document())
+        batch.beginEditBlock()
+        try:
+            frames = list(self.document().rootFrame().childFrames())
+            while frames:
+                frame = frames.pop()
+                frames.extend(frame.childFrames())
+                if frame.firstCursorPosition().block().userState() == SOURCE_BLOCK_STATE:
+                    fmt = frame.frameFormat()
+                    fmt.setPadding(12)
+                    frame.setFrameFormat(fmt)
+        finally:
+            batch.endEditBlock()
 
     def pad_description_tables(self):
+        batch = QTextCursor(self.document())
+        batch.beginEditBlock()
+        try:
+            self._pad_description_tables()
+        finally:
+            batch.endEditBlock()
+
+    def _pad_description_tables(self):
         frames = list(self.document().rootFrame().childFrames())
         found = False
         while frames:
