@@ -28,10 +28,25 @@ SETTING_KEYWORDS = {
 }
 SETTING_PREFIXES = ("ATTR_", "LATEX", "HTML", "EXPORT_", "ODT_", "TEXINFO_", "BEAMER_", "MAN_", "ASCII_")
 
-# Line numbers embedded in rendered HTML. Cached heading HTML stores them
-# relative to the heading's first line, so it survives edits above it.
 # Image files can change on disk while the text stays the same.
 IMAGE_LINK = re.compile(r"\[\[[^\]]*\.(?:png|jpe?g|gif|bmp|webp|svg|ico|tiff?)\]", re.I)
+
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+PLANNING_ITEM = re.compile(r"(CLOSED|SCHEDULED|DEADLINE):\s*[\[<](\d{4})-(\d{2})-(\d{2})[^\]>\d]*(\d{1,2}:\d{2})?[^\]>]*[\]>]")
+
+
+def planning_text(text):
+    """'CLOSED: [2026-10-25 Sun 13:18]' -> 'Closed 25 Oct 2026, 13:18'."""
+    parts = []
+    for match in PLANNING_ITEM.finditer(text):
+        keyword, year, month, day, clock = match.groups()
+        if not 1 <= int(month) <= 12:
+            return text.strip()
+        when = f"{int(day)} {MONTHS[int(month) - 1]} {year}" + (f", {clock}" if clock else "")
+        parts.append(f"{keyword.capitalize()} {when}")
+    return " · ".join(parts) if parts else text.strip()
+
+
 class Renderer:
     def __init__(self, app):
         self.app = app
@@ -277,12 +292,20 @@ class Renderer:
             title = title[len(todo):].lstrip()
         state = ""
         reading_size = self.app.area_font("reading").pointSizeF()
+        muted = self.app.theme.get("colors.muted")
+        # Match the h1-h6 sizes in document(); keyword, arrow and tags scale
+        # with them. prepare_document stops Qt from overriding these sizes.
+        heading_size = reading_size * {2: 19, 3: 15}.get(level, 12.5) / 11
         if todo:
             color = self.app.theme.get("org.done" if todo in self.app.parser.done_states else "org.todo")
-            state = f'<a href="ninemacs:todo:{e.line}" style="color:{color}; font-size:{reading_size:g}pt">{esc(todo)}</a>&nbsp;'
-        tags = e.attrs["tags"].strip(":").replace(":", " · ")
-        tag_html = f'&nbsp;<span style="font-size:{reading_size * 10 / 11:g}pt; color:{self.app.theme.get("colors.muted")}">{esc(tags)}</span>' if tags else ""
-        result = f'<h{level}><a name="line-{e.line}"></a><a href="ninemacs:fold:{e.line}">{arrow}</a> {state}{title}{tag_html}</h{level}>'
+            state = (f'<a href="ninemacs:todo:{e.line}"><span style="color:{color}; font-size:{heading_size * 0.72:g}pt; '
+                     f'font-weight:700">{esc(todo)}</span></a>&nbsp;&nbsp;')
+        tags = "  ".join(t for t in e.attrs["tags"].split(":") if t)
+        tag_html = (f'&nbsp;&nbsp;&nbsp;<span style="font-size:{max(reading_size * 0.8, heading_size * 0.55):g}pt; font-weight:400; color:{muted}">'
+                    f'{esc(tags)}</span>' if tags else "")
+        arrow_html = (f'<a href="ninemacs:fold:{e.line}"><span style="font-size:{heading_size * 0.6:g}pt; '
+                      f'font-weight:400; color:{muted}">{arrow}</span></a>')
+        result = f'<h{level}><a name="line-{e.line}"></a>{arrow_html}&nbsp;&nbsp;{state}{title}{tag_html}</h{level}>'
         if not folded:
             result += "".join(self.render(c) for c in e.children if c.line > e.line)
         return result
@@ -384,6 +407,9 @@ class Renderer:
         if "list_item" not in self.app.renderers.items and any(self.description_parts(e) for e in items):
             return self.description_table(items, start)
         attr = f' start="{start}"' if start is not None and start != 1 else ''
+        if not ordered and items and all(any(c.kind == "checkbox" for c in item.children) for item in items):
+            # The box is the marker; a bullet beside it is noise.
+            attr = ' style="list-style-type:none; margin-left:-14px"'
         prior_width, prior_context = self._description_width, self._description_context
         self._description_width = max(1, prior_width - 40)
         self._description_context = None
@@ -483,7 +509,7 @@ class Renderer:
             label = next((c.text for c in e.children if c.kind == "fn_label"), e.text.strip("[]").split(":", 1)[-1])
             return f"<sup>{esc(label)}</sup>"
         if kind == "planning":
-            return '<p class="muted">' + esc(e.text.strip()) + "</p>"
+            return '<p class="planning">' + esc(planning_text(e.text)) + "</p>"
         if kind == "timestamp":
             return '<span class="muted">' + esc(e.text) + "</span>"
         if kind == "list":
@@ -562,15 +588,17 @@ class Renderer:
         size = font.pointSizeF()
         return f'''<html><head><style>
 body {{ color:{t.get('colors.foreground')}; font-family:{family}; font-size:{size:g}pt; }}
-h1 {{ font-size:{size*26/11:g}pt; font-weight:600; color:{t.get('colors.foreground')}; margin-bottom:8px; }}
-h2 {{ font-size:{size*18/11:g}pt; margin-top:24px; color:{t.get('org.heading')}; }}
-h3,h4,h5,h6 {{ font-size:{size*13/11:g}pt; margin-top:20px; color:{t.get('org.heading')}; }}
-p {{ margin-top:10px; margin-bottom:12px; line-height:145%; }}
+h1 {{ font-size:{size*26/11:g}pt; font-weight:600; color:{t.get('colors.foreground')}; margin-top:6px; margin-bottom:6px; }}
+h2 {{ font-size:{size*19/11:g}pt; font-weight:600; margin-top:30px; margin-bottom:10px; color:{t.get('org.heading')}; }}
+h3 {{ font-size:{size*15/11:g}pt; font-weight:600; margin-top:22px; margin-bottom:8px; color:{t.get('colors.foreground')}; }}
+h4,h5,h6 {{ font-size:{size*12.5/11:g}pt; font-weight:600; margin-top:18px; margin-bottom:6px; color:{t.get('colors.foreground')}; }}
+p {{ margin-top:0px; margin-bottom:12px; line-height:155%; }}
+.planning {{ color:{t.get('colors.muted')}; font-size:{size*9.5/11:g}pt; margin-top:-4px; margin-bottom:10px; }}
 a {{ color:{t.get('org.link')}; text-decoration:none; }}
 code {{ color:{t.get('org.code')}; font-family:monospace; }}
 pre {{ background-color:{t.get('colors.codebg')}; font-size:{size*10/11:g}pt; white-space:pre-wrap; }}
 .muted {{ color:{t.get('colors.muted')}; font-size:{size*10/11:g}pt; }}
 td {{ border-color:{t.get('colors.border')}; }}
 .org-table td {{ font-size:{size*10/11:g}pt; }}
-li {{ margin-bottom:8px; }}
+li {{ margin-bottom:6px; line-height:145%; }}
 </style></head><body>{self.render(root)}</body></html>'''

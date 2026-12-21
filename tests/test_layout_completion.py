@@ -64,7 +64,8 @@ class LayoutCompletionTests(unittest.TestCase):
         before = (self.app.editor.toPlainText(), Text(self.app.editor).anchor, Text(self.app.editor).position)
         self.app.execute('view-toggle-line-numbers'); self.events()
         for w in (self.app.editor, self.app.preview):
-            self.assertFalse(w.gutter.isVisible()); self.assertEqual(w.viewportMargins().left(), 0)
+            # No gutter: Read keeps only its centred column, equal on both sides.
+            self.assertFalse(w.gutter.isVisible()); self.assertEqual(w.viewportMargins().left(), w.viewportMargins().right())
         self.assertFalse(json.loads((self.app.config_dir / 'view.json').read_text(encoding="utf-8"))['line_numbers'])
         self.app.reload_config(show_message=False)
         self.assertFalse(self.app.line_numbers)

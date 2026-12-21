@@ -27,10 +27,16 @@ def settings(values=None, *, strict=False):
     return result
 
 
+# Org Read keeps a readable line length even without the novelist column.
+READING_COLUMN = {"enabled": True, "width": 80, "margin": 24}
+
+
 def side_margin(widget, gutter=0):
     options = getattr(widget, "_novelist_options", None)
     if not options or not options["enabled"]:
-        return 0
+        if not getattr(widget, "reading_column", False):
+            return 0
+        options = READING_COLUMN
     # The viewport can temporarily have zero width after a large shrink.
     # Its old margins then overestimate the available space; use the pane.
     scrollbar = widget.verticalScrollBar()

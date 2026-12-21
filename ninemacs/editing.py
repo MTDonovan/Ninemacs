@@ -403,6 +403,7 @@ class Editing(QObject):
         """Build an editor menu at a position in viewport coordinates."""
         # Keep Qt's contextual actions (notably Copy Link Location in Read),
         # availability checks, translations, and platform-specific icons.
+        viewport_position = position
         if isinstance(widget, QLineEdit) or position is None:
             menu = widget.createStandardContextMenu()
         else:
@@ -413,6 +414,10 @@ class Editing(QObject):
                                              widget.verticalScrollBar().value())
             menu = widget.createStandardContextMenu(position)
         menu.setObjectName("textContextMenu")
+        extend = getattr(widget, "extend_context_menu", None)
+        if extend is not None and viewport_position is not None:
+            # Widgets add their own entries, such as Read's heading State menu.
+            extend(menu, viewport_position)
         callbacks = {
             "edit-undo": self.undo, "edit-redo": self.redo,
             "edit-cut": self.kill_region, "edit-copy": self.copy_region,
@@ -473,8 +478,12 @@ class Editing(QObject):
                 if target is widget and isinstance(target, (QPlainTextEdit, QTextEdit)):
                     position = target.viewport().mapFrom(target, position)
                 menu = self.context_menu(target, position)
+                show = getattr(target, "show_menu", None)
                 try:
-                    menu.exec(event.globalPos())
+                    if show is not None:
+                        show(menu, event.globalPos())
+                    else:
+                        menu.exec(event.globalPos())
                 finally:
                     menu.deleteLater()
                 event.accept()

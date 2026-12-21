@@ -1,7 +1,7 @@
 """Source line gutters and bidirectional scrolling for formatted Org text."""
 from bisect import bisect_right
 from PySide6.QtCore import QObject, QTimer, QEvent
-from PySide6.QtGui import QTextCursor, QTextDocument, QTextTable
+from PySide6.QtGui import QTextCursor, QTextDocument, QTextFormat, QTextTable
 from PySide6.QtWidgets import QTextBrowser
 from .images import fitted, load_image
 from .text_widgets import LineNumberArea, paint_numbers
@@ -34,6 +34,43 @@ class NumberedBrowser(QTextBrowser):
         # for patches is wasted work.
         self.document().setUndoRedoEnabled(False)
         self.patcher = ReadPatcher(self.document(), prepare_document)
+
+    def contextMenuEvent(self, event):
+        # The editor's event filter normally builds this menu; this covers
+        # widgets it does not manage.
+        menu = self.createStandardContextMenu(event.pos())
+        self.extend_context_menu(menu, event.pos())
+        self.show_menu(menu, event.globalPos())
+
+    def extend_context_menu(self, menu, position):
+        """Put a State submenu first when right-clicking an Org heading."""
+        line = self.heading_line_at(position)
+        app = self.window()
+        if line is None or not hasattr(app, "state_menu"):
+            return
+        states = app.state_menu(line, menu)
+        if states is None:
+            return
+        first = menu.actions()[0] if menu.actions() else None
+        menu.insertMenu(first, states)
+        if first is not None:
+            menu.insertSeparator(first)
+
+    def show_menu(self, menu, position):
+        """Run a popup menu at a global position (tests replace this)."""
+        menu.exec(position)
+        menu.deleteLater()
+
+    def heading_line_at(self, position):
+        """Source line of the Read heading at a viewport position, or None."""
+        block = self.cursorForPosition(position).block()
+        it = block.begin()
+        while not it.atEnd():
+            for name in it.fragment().charFormat().anchorNames():
+                if name.startswith("line-") and name[5:].isdigit():
+                    return int(name[5:])
+            it += 1
+        return None
 
     def setHtml(self, html):
         self.patcher.forget()
@@ -216,8 +253,41 @@ def prepare_document(document):
     try:
         _pad_source_blocks(document)
         _pad_description_tables(document)
+        _use_heading_sizes(document)
     finally:
         batch.endEditBlock()
+
+
+def _use_heading_sizes(document):
+    """Let headings use the sizes in the rendered HTML.
+
+    Qt's import scales all text in an <hN> by a heading-level adjustment
+    that overrides font-size, so a TODO keyword, tags and the fold arrow
+    came out as large as the title.
+    """
+    adjustment = QTextFormat.Property.FontSizeAdjustment
+    cursor = QTextCursor(document)
+    block = document.begin()
+    while block.isValid():
+        if block.blockFormat().headingLevel():
+            changes = []
+            it = block.begin()
+            while not it.atEnd():
+                fragment = it.fragment()
+                fmt = fragment.charFormat()
+                if fmt.hasProperty(adjustment):
+                    fmt.clearProperty(adjustment)
+                    changes.append((fragment.position(), fragment.length(), fmt))
+                it += 1
+            for start, length, fmt in changes:
+                cursor.setPosition(start)
+                cursor.setPosition(start + length, QTextCursor.MoveMode.KeepAnchor)
+                cursor.setCharFormat(fmt)
+            fmt = block.charFormat()
+            if fmt.hasProperty(adjustment):
+                fmt.clearProperty(adjustment)
+                QTextCursor(block).setBlockCharFormat(fmt)
+        block = block.next()
 
 
 def pad_source_blocks(document):

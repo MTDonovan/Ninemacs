@@ -410,7 +410,8 @@ class ListsUrlsTabsTests(unittest.TestCase):
             self.app.apply_theme(); self.events()
             self.assertFalse(self.app.preview.line_numbers)
             self.assertFalse(self.app.preview.gutter.isVisible())
-            self.assertEqual(self.app.preview.viewportMargins().left(), 0)
+            margins = self.app.preview.viewportMargins()  # centred column, no gutter
+            self.assertEqual(margins.left(), margins.right())
             self.assertEqual(self.app.editor.line_numbers, visible)
         self.assertTrue(self.app.preview.source_map)
 
