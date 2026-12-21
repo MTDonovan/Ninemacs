@@ -7,6 +7,18 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_THEME = "gruvbox-dark-hard"
 
 
+
+def mix(first, second, amount=0.5):
+    """Blend two #rrggbb colours; None if either is not one."""
+    try:
+        a, b = (str(c).lstrip("#") for c in (first, second))
+        if len(a) != 6 or len(b) != 6:
+            return None
+        parts = [round(int(a[i:i + 2], 16) * (1 - amount) + int(b[i:i + 2], 16) * amount) for i in (0, 2, 4)]
+    except (TypeError, ValueError):
+        return None
+    return "#" + "".join(f"{p:02x}" for p in parts)
+
 class Theme:
     def __init__(self, directories=None):
         self.directories = [Path(p) for p in (directories or [ROOT / "themes"])]
@@ -57,8 +69,13 @@ class Theme:
 
     def stylesheet(self, custom=""):
         qss = self.qss
-        for key, value in self.values.get("colors", {}).items():
-            qss = qss.replace("@" + key, str(value))
+        colors = dict(self.values.get("colors", {}))
+        if "hover" not in colors:
+            # A row under the mouse: halfway between the panel and selection.
+            colors["hover"] = mix(colors.get("panel"), colors.get("selection")) or colors.get("selection", "transparent")
+        # Longest names first, so "@panel" never eats part of "@panelx".
+        for key in sorted(colors, key=len, reverse=True):
+            qss = qss.replace("@" + key, str(colors[key]))
         return qss + "\n" + custom
 
     def snapshot(self):

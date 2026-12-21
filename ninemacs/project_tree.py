@@ -5,6 +5,8 @@ import traceback
 from PySide6.QtCore import QDir, QModelIndex, Qt
 from PySide6.QtWidgets import QFileSystemModel, QLabel, QTreeView, QVBoxLayout, QWidget
 
+from .outline import FileTree
+
 
 class ProjectTree(QWidget):
     def __init__(self, app):
@@ -22,7 +24,7 @@ class ProjectTree(QWidget):
         self.label.setTextFormat(Qt.TextFormat.PlainText)
         self.label.setObjectName("projectRoot")
         self.label.setWordWrap(True)
-        self.tree = QTreeView()
+        self.tree = FileTree()
         self.tree.setAccessibleName("Project files")
         self.tree.setHeaderHidden(True)
         self.tree.setUniformRowHeights(True)
