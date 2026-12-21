@@ -1,12 +1,100 @@
 """Source line gutters and bidirectional scrolling for formatted Org text."""
 from bisect import bisect_right
-from PySide6.QtCore import QObject, QTimer, QEvent
-from PySide6.QtGui import QTextCursor, QTextDocument, QTextFormat, QTextTable
-from PySide6.QtWidgets import QTextBrowser
+from PySide6.QtCore import QObject, QPointF, QTimer, QEvent, Qt
+from PySide6.QtGui import QColor, QPainter, QPen, QTextCursor, QTextDocument, QTextFormat, QTextTable
+from PySide6.QtWidgets import QTextBrowser, QWidget
 from .images import fitted, load_image
 from .text_widgets import LineNumberArea, paint_numbers
 from .novelist import side_margin, update_border
-from .read_patch import ReadPatcher
+from .read_patch import ReadPatcher, heading_line
+
+class FoldChevrons(QWidget):
+    """Fold chevrons in the margin left of Read's text, like Wikipedia's.
+
+    A chevron shows on a folded heading, and on an open one while the mouse
+    is over it. Clicking it folds or unfolds the heading.
+    """
+
+    SIZE = 4.5  # half the chevron's width, in pixels
+
+    def __init__(self, browser):
+        super().__init__(browser)
+        self.browser = browser
+        self.hovered = None
+        self.setMouseTracking(True)
+        self.hide()
+
+    def rows(self):
+        """(line, centre y, half height) of heading rows visible in the viewport."""
+        browser = self.browser
+        scroll = browser.verticalScrollBar().value()
+        height = browser.viewport().height()
+        rows = []
+        for block in browser.heading_blocks():
+            text_layout = block.layout()
+            if not text_layout.lineCount():
+                continue
+            first = text_layout.lineAt(0)
+            centre = text_layout.position().y() + first.y() + first.height() / 2 - scroll
+            if centre < -first.height():
+                continue
+            if centre > height + first.height():
+                break
+            rows.append((heading_line(block), centre, first.height() / 2))
+        return rows
+
+    def row_at(self, y):
+        return next((line for line, centre, half in self.rows() if abs(y - centre) <= half), None)
+
+    def folded(self):
+        return getattr(self.browser.window(), "folded", set())
+
+    def set_hovered(self, line):
+        if line != self.hovered:
+            self.hovered = line
+            self.update()
+
+    def paintEvent(self, event):
+        theme = getattr(self.browser, "theme", None)
+        muted = QColor(theme.get("colors.muted")) if theme else self.palette().mid().color()
+        strong = QColor(theme.get("colors.foreground")) if theme else self.palette().text().color()
+        folded = self.folded()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        x = self.width() - 10 - self.SIZE
+        for line, centre, _half in self.rows():
+            closed = line in folded
+            if not closed and line != self.hovered:
+                continue
+            pen = QPen(strong if line == self.hovered else muted, 1.6)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
+            s = self.SIZE
+            if closed:   # >
+                points = [QPointF(x - s / 2, centre - s), QPointF(x + s / 2, centre), QPointF(x - s / 2, centre + s)]
+            else:        # v
+                points = [QPointF(x - s, centre - s / 2), QPointF(x, centre + s / 2), QPointF(x + s, centre - s / 2)]
+            painter.drawPolyline(points)
+
+    def mouseMoveEvent(self, event):
+        line = self.row_at(event.position().y())
+        self.set_hovered(line)
+        self.setCursor(Qt.CursorShape.PointingHandCursor if line is not None else Qt.CursorShape.ArrowCursor)
+
+    def leaveEvent(self, event):
+        self.set_hovered(None)
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        line = self.row_at(event.position().y())
+        app = self.browser.window()
+        if line is not None and event.button() == Qt.MouseButton.LeftButton and hasattr(app, "toggle_fold"):
+            app.toggle_fold(line)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
 
 SOURCE_BLOCK_STATE = 1001
 DESCRIPTION_BLOCK_STATE = 1002
@@ -34,6 +122,38 @@ class NumberedBrowser(QTextBrowser):
         # for patches is wasted work.
         self.document().setUndoRedoEnabled(False)
         self.patcher = ReadPatcher(self.document(), prepare_document)
+        self.reading_column = False
+        self._heading_blocks = None
+        self.chevrons = FoldChevrons(self)
+        self.document().contentsChanged.connect(self._headings_changed)
+        self.verticalScrollBar().valueChanged.connect(lambda *_: self.chevrons.update())
+        self.document().documentLayout().documentSizeChanged.connect(lambda *_: self.chevrons.update())
+        self.viewport().setMouseTracking(True)
+
+    def _headings_changed(self):
+        self._heading_blocks = None
+        self.chevrons.update()
+
+    def heading_blocks(self):
+        """The document's heading blocks, in order (cached until it changes)."""
+        if self._heading_blocks is None:
+            blocks, block = [], self.document().begin()
+            while block.isValid():
+                if heading_line(block) is not None:
+                    blocks.append(block)
+                block = block.next()
+            self._heading_blocks = blocks
+        return self._heading_blocks
+
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+        if self.chevrons.isVisible():
+            self.chevrons.set_hovered(self.heading_line_at(event.position().toPoint()))
+
+    def viewportEvent(self, event):
+        if event.type() == QEvent.Type.Leave and not self.chevrons.underMouse():
+            self.chevrons.set_hovered(None)
+        return super().viewportEvent(event)
 
     def contextMenuEvent(self, event):
         # The editor's event filter normally builds this menu; this covers
@@ -63,14 +183,7 @@ class NumberedBrowser(QTextBrowser):
 
     def heading_line_at(self, position):
         """Source line of the Read heading at a viewport position, or None."""
-        block = self.cursorForPosition(position).block()
-        it = block.begin()
-        while not it.atEnd():
-            for name in it.fragment().charFormat().anchorNames():
-                if name.startswith("line-") and name[5:].isdigit():
-                    return int(name[5:])
-            it += 1
-        return None
+        return heading_line(self.cursorForPosition(position).block())
 
     def setHtml(self, html):
         self.patcher.forget()
@@ -197,6 +310,19 @@ class NumberedBrowser(QTextBrowser):
         self.gutter.setVisible(self.line_numbers)
         self.gutter.setGeometry(self.contentsRect().left() + side, self.contentsRect().top(), width, self.contentsRect().height())
         self.gutter.update()
+        # Fold chevrons sit in the margin just left of the text column.
+        chevrons = getattr(self, "chevrons", None)
+        if chevrons is None:  # still in __init__
+            update_border(self)
+            return
+        room = side + width
+        show = getattr(self, "reading_column", False) and room >= 18
+        if show:
+            chevrons.setGeometry(self.contentsRect().left(), self.contentsRect().top(), room, self.viewport().height())
+            chevrons.raise_()
+        chevrons.setVisible(show)
+        if not show:
+            chevrons.hovered = None
         update_border(self)
 
     def set_line_numbers(self, visible):

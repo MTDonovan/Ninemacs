@@ -105,7 +105,7 @@ class ReadPatchTests(AppCase):
         lines = self.app.editor.toPlainText().split("\n")
         third = lines.index("* Third")
         self.assertIn(third, [line for line, _ in self.app.preview.source_map])
-        self.assertIn(f'href="ninemacs:fold:{third}"', self.full_html())
+        self.assertIn(f'name="line-{third}"', self.full_html())
 
     def test_folding_and_unfolding_patch(self):
         self.load(SECTIONS, "split")
