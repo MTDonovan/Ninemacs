@@ -97,30 +97,10 @@ def apply_edits(app, edits, caret=None):
 
 
 def align_table(text):
-    indent = re.match(r'[ \t]*',text)[0]
-    lines = text.rstrip('\n').split('\n')
-    rows=[]
-    for line in lines:
-        body=line.strip().strip('|')
-        separator=bool(re.fullmatch(r'[-+:| \t]+',body))
-        cells=body.split('+') if separator else body.split('|')
-        rows.append((separator,[cell.strip() for cell in cells]))
-    count=max(len(cells) for _,cells in rows)
-    sizes=[max([width(cells[i]) for sep,cells in rows if not sep and i<len(cells)]+[1]) for i in range(count)]
-    result=[]
-    for sep,cells in rows:
-        cells += ['']*(count-len(cells))
-        if sep:
-            chunks=[]
-            for size,cell in zip(sizes,cells):
-                chunk='-'*(size+2)
-                if cell.startswith(':'):chunk=':'+chunk[1:]
-                if cell.endswith(':'):chunk=chunk[:-1]+':'
-                chunks.append(chunk)
-            result.append(indent+'|'+'+'.join(chunks)+'|')
-        else:
-            result.append(indent+'| '+' | '.join(cell+' '*(size-width(cell)) for cell,size in zip(cells,sizes))+' |')
-    return '\n'.join(result)+('\n' if text.endswith('\n') else '')
+    from .tables import Table, layout
+    indent = re.match(r'[ \t]*', text)[0]
+    lines, _, _ = layout(Table(0, text.rstrip('\n').split('\n'), indent))
+    return '\n'.join(lines) + ('\n' if text.endswith('\n') else '')
 
 
 def block_ranges(text, names=None):
