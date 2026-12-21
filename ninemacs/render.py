@@ -16,6 +16,29 @@ from .reading import SOURCE_BLOCK_STATE, DESCRIPTION_BLOCK_STATE
 
 esc = html.escape
 
+# Org's own setting keywords, hidden in Read as Org's export hides them.
+# Keywords Ninemacs does not know stay visible, so nothing silently vanishes.
+SETTING_KEYWORDS = {
+    "OPTIONS", "STARTUP", "FILETAGS", "SETUPFILE", "INCLUDE", "NAME", "TODO", "SEQ_TODO", "TYP_TODO",
+    "PRIORITIES", "TAGS", "PROPERTY", "CATEGORY", "COLUMNS", "ARCHIVE", "LINK", "MACRO", "BIND",
+    "CONSTANTS", "LANGUAGE", "DESCRIPTION", "KEYWORDS", "CREATOR", "EXPORT_FILE_NAME", "EXCLUDE_TAGS",
+    "SELECT_TAGS", "INDEX", "TOC", "HEADER", "HEADERS", "PLOT", "CITE_EXPORT", "BIBLIOGRAPHY",
+    "PRINT_BIBLIOGRAPHY", "LINK_HOME", "LINK_UP", "INFOJS_OPT", "STYLE",
+}
+SETTING_PREFIXES = ("ATTR_", "LATEX", "HTML", "EXPORT_", "ODT_", "TEXINFO_", "BEAMER_", "MAN_", "ASCII_")
+
+# Line numbers embedded in rendered HTML. Cached heading HTML stores them
+# relative to the heading's first line, so it survives edits above it.
+# Image files can change on disk while the text stays the same.
+IMAGE_LINK = re.compile(r"\[\[[^\]]*\.(?:png|jpe?g|gif|bmp|webp|svg|ico|tiff?)\]", re.I)
+LINE_REFERENCE = re.compile(r'(name="(?:source|line)-|href="ninemacs:(?:todo|fold|check):)(\d+)')
+
+
+def shift_lines(markup, delta):
+    if not delta:
+        return markup
+    return LINE_REFERENCE.sub(lambda m: m[1] + str(int(m[2]) + delta), markup)
+
 
 class Renderer:
     def __init__(self, app):
@@ -33,10 +56,66 @@ class Renderer:
         # to measure it (for example, hidden).
         self.image_widths = []
         self._image_width = None
+        # Reuse the HTML of unchanged headings from the previous render. The
+        # context covers every input besides the heading's own text.
+        previous = getattr(app, "_render_cache", None)
+        theme = getattr(app, "theme", None)
+        try:
+            theme_values = json.dumps(theme.values, sort_keys=True, default=str) if theme is not None else ""
+        except (AttributeError, TypeError):
+            theme_values = None
+        font = app.area_font("reading")
+        context = (theme_values, id(theme), font.family(), font.pointSizeF(), self.viewport_width,
+                   str(app.document.path), tuple(app.parser.todo_states), tuple(app.parser.done_states),
+                   repr(getattr(app, "novelist_settings", {}).get("read")))
+        self._cache_enabled = theme_values is not None and not app.renderers.items
+        self._cache_old = previous[1] if previous and previous[0] == context else {}
+        self._cache_new = {}
+        app._render_cache = (context, self._cache_new)
+        self._cache_parents = []
+
+    def _cache_key(self, element):
+        last = element.line + element.text.count("\n")
+        folded = tuple(sorted(row - element.line for row in self.app.folded if element.line <= row <= last))
+        comments = tuple((max(a, element.start) - element.start, min(b, element.end) - element.start)
+                         for a, b in self.app.parser.comment_ranges if a < element.end and b > element.start)
+        return element.text, folded, comments, self._description_width, self._description_context is None
 
     def render(self, element):
         if any(a <= element.start and element.end <= b for a, b in self.app.parser.comment_ranges):
             return ""
+        if element.kind == "heading" and self._cache_enabled and not IMAGE_LINK.search(element.text):
+            key = self._cache_key(element)
+            if self._cache_parents:
+                self._cache_parents[-1].append(key)
+            hit = self._cache_old.get(key) or self._cache_new.get(key)
+            if hit is not None:
+                self._keep(key, hit)
+                markup, layouts, widths, _ = hit
+                self.description_layouts.extend(layouts)
+                self.image_widths.extend(widths)
+                return shift_lines(markup, element.line)
+            layouts, widths = len(self.description_layouts), len(self.image_widths)
+            children = []
+            self._cache_parents.append(children)
+            try:
+                result = self._render(element)
+            finally:
+                self._cache_parents.pop()
+            self._cache_new[key] = (shift_lines(result, -element.line), self.description_layouts[layouts:],
+                                    self.image_widths[widths:], tuple(children))
+            return result
+        return self._render(element)
+
+    def _keep(self, key, entry):
+        """Carry a reused heading and its cached subheadings into the new cache."""
+        self._cache_new[key] = entry
+        for child in entry[3]:
+            found = self._cache_old.get(child)
+            if found is not None and child not in self._cache_new:
+                self._keep(child, found)
+
+    def _render(self, element):
         if element.kind in self.app.renderers.items:
             result = self.app.renderers.get(element.kind)(element, self)
         else:
@@ -363,13 +442,54 @@ class Renderer:
             return f'<a href="{esc(m[1], quote=True)}">{esc(m[2] or m[1])}</a>'
         if kind == "special_keyword":
             text = self.visible(e.start, e.end)
-            m = re.match(r"#\+TITLE:\s*(.*)", text, re.I)
-            if m:
-                return "<h1>" + esc(m[1]) + "</h1>"
-            m = re.match(r"#\+AUTHOR:\s*(.*)", text, re.I)
-            if m:
-                return '<p class="muted">' + esc(m[1]) + "</p>"
+            m = re.match(r"[ \t]*#\+(\w+):[ \t]*(.*)", text, re.S)
+            name, value = (m[1].upper(), m[2].strip()) if m else ("", text.strip())
+            if name == "TITLE":
+                return "<h1>" + esc(value) + "</h1>"
+            if name == "SUBTITLE" and value:
+                return f'<p style="font-size:{self.app.area_font("reading").pointSizeF() * 13 / 11:g}pt; color:{self.app.theme.get("colors.muted")}">' + esc(value) + "</p>"
+            if name in ("AUTHOR", "DATE", "EMAIL") and value:
+                return '<p class="muted">' + esc(value) + "</p>"
+            if name in SETTING_KEYWORDS or name.startswith(SETTING_PREFIXES):
+                return ""
             return '<pre class="muted">' + esc(text) + "</pre>"
+        if kind in ("property_drawer", "logbook_drawer", "results_keyword"):
+            # Org's export hides properties, logbooks and #+RESULTS: labels.
+            return ""
+        if kind == "caption_keyword":
+            m = re.match(r"[ \t]*#\+CAPTION:[ \t]*(.*)", self.visible(e.start, e.end), re.I | re.S)
+            caption = m[1].strip() if m else ""
+            return '<p class="muted"><i>' + esc(caption) + "</i></p>" if caption else ""
+        if kind in ("drawer", "dynamic_block"):
+            return self.render_children([c for c in e.children if c.kind not in ("drawer_name", "dynamic_block_name")])
+        if kind == "fixed_width":
+            values = [c.text for c in e.children if c.kind == "fixed_width_value"]
+            return ("<pre>" + "\n".join(self.marker(e.line + i) + esc(value) for i, value in enumerate(values))
+                    + "</pre>")
+        if kind in ("quote_block", "special_block"):
+            bar = self.app.theme.get("colors.accent", self.app.theme.get("colors.border"))
+            label = ""
+            if kind == "special_block":
+                m = re.match(r"[ \t]*#\+begin_(\S+)", e.text, re.I)
+                label = f'<p class="muted">{esc(m[1].upper())}</p>' if m else ""
+            body = self.render_children(e.children)
+            return (label + '<table width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:6px; margin-bottom:10px;">'
+                    + f'<tr><td width="3" bgcolor="{bar}"></td><td style="padding-left:14px;">' + body + "</td></tr></table>")
+        if kind == "center_block":
+            body = self.render_children(e.children)
+            return re.sub(r"<p(?=[ >])", '<p align="center"', body)
+        if kind == "verse_block":
+            lines = e.text.split("\n")[1:]
+            while lines and not re.match(r"[ \t]*#\+end_verse", lines[-1], re.I):
+                lines.pop()
+            rows = []
+            for index, line in enumerate(lines[:-1]):
+                indent = len(line) - len(line.lstrip(" "))
+                rows.append(self.marker(e.line + 1 + index) + "&nbsp;" * indent + esc(line.strip()))
+            return "<p>" + "<br>".join(rows) + "</p>"
+        if kind == "footnote_reference":
+            label = next((c.text for c in e.children if c.kind == "fn_label"), e.text.strip("[]").split(":", 1)[-1])
+            return f"<sup>{esc(label)}</sup>"
         if kind == "planning":
             return '<p class="muted">' + esc(e.text.strip()) + "</p>"
         if kind == "timestamp":
@@ -408,9 +528,10 @@ class Renderer:
         if kind == "horizontal_rule":
             color = self.app.theme.get("reading.rule_color", self.app.theme.get("colors.border"))
             return self.marker(e.line) + f'<hr width="100%" style="background-color:{color};">'
-        if kind == "src_block":
-            language = next((c.text for c in e.children if c.kind == "language"), "text")
-            body_element = next((c for c in e.children if c.kind == "src_block_body"), e)
+        if kind in ("src_block", "example_block", "export_block"):
+            language = next((c.text for c in e.children if c.kind in ("language", "export_backend")), "text")
+            body_element = next((c for c in e.children if c.kind in ("src_block_body", "example_block_body",
+                                                                     "export_block_body")), e)
             body = body_element.text
             body = re.sub(r"^(\s*),(?=\*|#\+|,\*|,#\+)", r"\1", body, flags=re.M)
             try:
@@ -427,7 +548,9 @@ class Renderer:
             # Qt ignores CSS padding on <pre>. Import a text frame, then let
             # NumberedBrowser apply native frame padding before mapping lines.
             background = self.app.theme.get("colors.codebg")
-            return ('<p class="muted">' + self.marker(e.line) + esc(language.upper())
+            return ('<p class="muted">' + self.marker(e.line) + esc("EXAMPLE" if kind == "example_block" else
+                "EXPORT " + next((c.text for c in e.children if c.kind == "export_backend"), "").upper()
+                if kind == "export_block" else language.upper())
                     + f'</p><table style="-qt-table-type:frame;" border="0" cellspacing="0" width="100%" bgcolor="{background}">'
                     + f'<tr><td><pre style="margin-top:0; margin-bottom:0; -qt-user-state:{SOURCE_BLOCK_STATE};">'
                     + self.numbered_pre(formatted.rstrip("\n"), body_element.line)

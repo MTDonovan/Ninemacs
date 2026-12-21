@@ -6,6 +6,7 @@ import io
 import os
 import re
 import sys
+import time
 import traceback
 import tomllib
 import json
@@ -344,7 +345,8 @@ class Ninemacs(QMainWindow):
         browser = self.directory_browser()
         if browser:
             return browser.directory
-        return self.document.path.resolve().parent if self.document.path else self.default_directory
+        # Document paths are resolved when loaded or saved; resolve() is slow on Windows.
+        return self.document.path.parent if self.document.path else self.default_directory
 
     @property
     def project_tree_enabled(self) -> bool:
@@ -1602,6 +1604,13 @@ class Ninemacs(QMainWindow):
             self.message("Rendering failed — see reading view for details")
 
     def render_preview(self):
+        started = time.perf_counter()
+        try:
+            self._render_preview()
+        finally:
+            self.last_render_ms = (time.perf_counter() - started) * 1000
+
+    def _render_preview(self):
         self.apply_novelist_layout()
         scroll = self.preview.verticalScrollBar().value()
         self.scroll_sync.busy = True

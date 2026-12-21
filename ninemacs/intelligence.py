@@ -51,6 +51,10 @@ def document_key(uri):
     return os.path.normpath(path)
 
 
+SRC_BEGIN = re.compile(r"^[ \t]*#\+begin_src[ \t]+([\w+-]+)[^\n]*\n", re.M | re.I)
+SRC_END = re.compile(r"^[ \t]*#\+end_src\b", re.M | re.I)
+
+
 @dataclass
 class Snapshot:
     widget: object
@@ -174,9 +178,10 @@ class Intelligence(QObject):
         text = original
         # Org code is exposed as its own virtual document, never Org markup.
         if language.name == "org":
-            for match in re.finditer(r"^[ \t]*#\+begin_src[ \t]+([\w+-]+)[^\n]*\n", original, re.M | re.I):
-                close = re.search(r"^[ \t]*#\+end_src\b", original[match.end():], re.M | re.I)
-                stop = match.end() + close.start() if close else len(original)
+            # Search in place, and stop at the cursor: this runs per keystroke.
+            for match in SRC_BEGIN.finditer(original, 0, point + 1):
+                close = SRC_END.search(original, match.end())
+                stop = close.start() if close else len(original)
                 if match.end() <= point < stop:
                     language = self.app.languages.items.get(match[1])
                     if language is None:

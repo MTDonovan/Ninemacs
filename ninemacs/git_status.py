@@ -34,6 +34,9 @@ class GitBranchStatus(QLabel):
         self.deadline.setSingleShot(True)
         self.deadline.setInterval(3000)
         self.deadline.timeout.connect(self._terminate)
+        self._head = None          # (directory, HEAD file) found for the directory
+        self._signature = None     # HEAD signature when git last ran
+        self._skipped = 0
         self.timer = QTimer(self)
         self.timer.setInterval(2000)
         self.timer.timeout.connect(self._poll)
@@ -48,13 +51,61 @@ class GitBranchStatus(QLabel):
         self._display("")
         self.refresh()
 
+    # Starting git costs ~40 ms of UI time on Windows. Polls run git only
+    # when .git/HEAD changed (a checkout, or a commit on a detached HEAD),
+    # and every FULL_POLL ticks for setups this check cannot see.
+    FULL_POLL = 15
+
+    def _head_file(self):
+        if self.directory is None:
+            return None
+        if self._head is not None and self._head[0] == self.directory:
+            return self._head[1]
+        head = None
+        folder = Path(self.directory)
+        for candidate in (folder, *folder.parents):
+            dotgit = candidate / ".git"
+            try:
+                if dotgit.is_dir():
+                    head = dotgit / "HEAD"
+                elif dotgit.is_file():
+                    text = dotgit.read_text(encoding="utf-8", errors="replace").strip()
+                    if text.startswith("gitdir:"):
+                        gitdir = Path(text[7:].strip())
+                        head = (gitdir if gitdir.is_absolute() else candidate / gitdir) / "HEAD"
+                else:
+                    continue
+            except OSError:
+                pass
+            break
+        self._head = self.directory, head
+        return head
+
+    def _head_signature(self):
+        head = self._head_file()
+        if head is None:
+            self._head = None  # Look again next time: a repository may be created.
+            return None
+        try:
+            status = head.stat()
+            return str(head), status.st_mtime_ns, status.st_size, head.read_bytes()
+        except OSError:
+            self._head = None
+            return None
+
     def _poll(self):
-        if self.window().isVisible():
-            self.refresh()
+        if not self.window().isVisible():
+            return
+        self._skipped += 1
+        if self._skipped < self.FULL_POLL and self._head_signature() == self._signature:
+            return
+        self.refresh()
 
     def refresh(self):
         if self._closed or self._paused or self._busy or self.directory is None:
             return
+        self._skipped = 0
+        self._signature = self._head_signature()
         self._query = self.directory, self._generation
         self._busy = True
         self._start("branch")
