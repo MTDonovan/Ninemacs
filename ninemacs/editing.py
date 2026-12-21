@@ -109,6 +109,10 @@ class Isearch:
         self.origin = source.position
         self.match = None
         self.finished = False
+        app = editing.app
+        # Like Emacs isearch: open only the folds hiding the current match,
+        # close them again when it moves on, and restore all of them on C-g.
+        self.folds = app.fold_state() if widget is app.editor else None
         self.bar = QFrame(widget.window())
         self.bar.setObjectName("isearch")
         layout = QVBoxLayout(self.bar)
@@ -153,6 +157,7 @@ class Isearch:
         matches = self.matches()
         if not self.query.text():
             self.match = None
+            self.show_folds()
             Text(self.widget).select(*self.original)
             self.result.setText("")
             return
@@ -166,9 +171,22 @@ class Isearch:
             self.result.setProperty("failed", True)
             return
         self.match = match
+        self.show_folds(match)
         Text(self.widget).select(*match)
         self.result.setProperty("failed", False)
         self.result.setText(f"{'Wrapped · ' if wrapped else ''}{matches.index(match) + 1}/{len(matches)}")
+
+    def show_folds(self, match=None):
+        if self.folds is None or not isValid(self.widget) or self.widget is not self.editing.app.editor:
+            return
+        app = self.editing.app
+        state = self.folds
+        if match is not None:
+            index = text_index(self.widget)
+            document = self.widget.document()
+            rows = {document.findBlock(index.utf16(offset)).blockNumber() for offset in match}
+            state = app.revealing(state, *rows)
+        app.set_fold_state(state)
 
     def repeat(self, direction):
         self.direction = direction
@@ -199,6 +217,7 @@ class Isearch:
         if isValid(self.widget):
             source = Text(self.widget)
             if cancel:
+                self.show_folds()
                 source.select(*self.original)
             elif self.match:
                 point = self.match[1 if self.direction > 0 else 0]
@@ -789,8 +808,6 @@ class Editing(QObject):
     def start_search(self, widget, direction):
         if self.search:
             self.search.finish()
-        if widget is self.app.editor:
-            self.app.unfold_all()
         self.marks.pop(widget, None)
         self.search = Isearch(self, widget, direction)
 
@@ -820,9 +837,18 @@ class Editing(QObject):
 
     def kill_line(self, widget):
         source = Text(widget)
-        end = source.value.find("\n", source.position)
-        end = len(source.value) if end < 0 else end
-        if end == source.position and end < len(source.value):
+        text = source.value
+        end = text.find("\n", source.position)
+        end = len(text) if end < 0 else end
+        if not source.single:
+            # Kill to the end of the visible line, as Emacs does: a folded
+            # heading, list item or block takes its hidden body with it.
+            block = widget.textCursor().block().next()
+            while block.isValid() and not block.isVisible():
+                following = text.find("\n", end + 1)
+                end = len(text) if following < 0 else following
+                block = block.next()
+        if end == source.position and end < len(text):
             end += 1
         self.kill(widget, source.position, end)
 

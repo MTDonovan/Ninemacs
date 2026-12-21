@@ -244,26 +244,37 @@ class OrgFolds:
         editor.app.message(state.upper())
         return True
 
+    def _state_ranges(self, row, state):
+        if row in self.blocks:
+            return [(row + 1, self.blocks[row])]
+        if row not in self.items:
+            return []
+        item = self.items[row]
+        if state == "folded":
+            return [(row + 1, item.end)]
+        result = []
+        if state == "children":
+            low = row + 1
+            for child in item.children:
+                if low < child.row:
+                    result.append((low, child.row))
+                # Explicit child states handle their own descendants.
+                # The parent only supplies the default collapsed view.
+                low = child.end if child.row in self.states else child.row + 1
+            if low < item.end:
+                result.append((low, item.end))
+        return result
+
     def ranges(self):
         if not self.states:
             return []
         self.prepare()
-        result = []
-        for row, state in self.states.items():
-            if row in self.blocks:
-                result.append((row + 1, self.blocks[row]))
-            elif row in self.items:
-                item = self.items[row]
-                if state == "folded":
-                    result.append((row + 1, item.end))
-                elif state == "children":
-                    low = row + 1
-                    for child in item.children:
-                        if low < child.row:
-                            result.append((low, child.row))
-                        # Explicit child states handle their own descendants.
-                        # The parent only supplies the default collapsed view.
-                        low = child.end if child.row in self.states else child.row + 1
-                    if low < item.end:
-                        result.append((low, item.end))
-        return result
+        return [span for row, state in self.states.items() for span in self._state_ranges(row, state)]
+
+    def hiding(self, line):
+        """List and block fold rows whose hidden ranges contain line."""
+        if not self.states:
+            return []
+        self.prepare()
+        return [row for row, state in self.states.items()
+                if any(low <= line < high for low, high in self._state_ranges(row, state))]
