@@ -114,6 +114,7 @@ class Buffers:
                 buffer.state["preview"]._source_dirty = True
                 break
         self.update_labels()
+        self.app.recovery.schedule()
 
     def update_labels(self):
         self.current.state["document"] = self.app.document
@@ -214,6 +215,8 @@ class Buffers:
         app.tab_bar.setCurrentIndex(self.tab_index(buffer))
         app.tab_bar.blockSignals(False)
         app.update_status()
+        if not buffer.browser:
+            app.check_disk_changes()
 
     def add(self, document, text):
         app = self.app
@@ -274,6 +277,7 @@ class Buffers:
         if not self.app.confirm_unsaved():
             self.activate(previous)
             return False
+        self.app.recovery.discard(buffer)
         if len(self.items) == 1:
             # Create the replacement before destroying the final view.
             self.add(Document(), "")

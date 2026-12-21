@@ -86,6 +86,10 @@ class Hooks:
             callback(*args)
 
 
+class DiskChanged(RuntimeError):
+    """The file on disk no longer matches what this document last read or wrote."""
+
+
 class Document:
     """The editable source is canonical. Never serialize a parser tree to save."""
     def __init__(self):
@@ -97,6 +101,7 @@ class Document:
         self.encoding_bom = b""
         self.saved_text = ""
         self.disk_bytes = None
+        self.disk_state = None
 
     @property
     def dirty(self):
@@ -128,12 +133,43 @@ class Document:
         self.newline = "\r\n" if decoded.count("\r\n") > decoded.count("\n") / 2 else "\n"
         self.text = decoded.replace("\r\n", "\n").replace("\r", "\n")
         self.saved_text = self.text
+        self.disk_state = self._stat()
+
+    def _stat(self):
+        try:
+            status = self.path.stat()
+        except (OSError, AttributeError):
+            return None
+        return status.st_mtime_ns, status.st_size
+
+    def changed_on_disk(self):
+        """True when the file differs from the bytes last loaded or saved.
+
+        A cheap stat comes first; bytes are compared only after it changes.
+        A deleted file does not count: saving recreates it.
+        """
+        if self.path is None or self.disk_bytes is None:
+            return False
+        state = self._stat()
+        if state is None or state == self.disk_state:
+            return False
+        try:
+            same = self.path.read_bytes() == self.disk_bytes
+        except OSError:
+            return False
+        if same:
+            self.disk_state = state
+        return not same
+
+    def ignore_disk_change(self):
+        """Stop reporting the current disk version; saving still refuses it."""
+        self.disk_state = self._stat()
 
     def save(self, path=None, *, overwrite=False):
         target = Path(path or self.path).resolve()
         if target == self.path and target.exists() and not overwrite:
             if target.read_bytes() != self.disk_bytes:
-                raise RuntimeError("This file changed on disk. Save a copy to avoid losing those changes.")
+                raise DiskChanged("This file changed on disk.")
         raw = self.text.replace("\n", self.newline).encode(self.encoding)
         prefix = (b"\xef\xbb\xbf" if self.bom else b"") if self.encoding == "utf-8" else self.encoding_bom
         raw = prefix + raw
@@ -152,3 +188,4 @@ class Document:
             if os.path.exists(temporary):
                 os.unlink(temporary)
         self.path, self.disk_bytes, self.saved_text = target, raw, self.text
+        self.disk_state = self._stat()

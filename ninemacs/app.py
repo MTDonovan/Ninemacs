@@ -11,7 +11,7 @@ import tomllib
 import json
 from shiboken6 import isValid
 
-from PySide6.QtCore import Qt, QTimer, QUrl, QRectF, QSize
+from PySide6.QtCore import QEvent, Qt, QTimer, QUrl, QRectF, QSize
 from PySide6.QtGui import QAction, QFont, QFontMetricsF, QKeySequence, QShortcut, QDesktopServices, QTextCursor, QIcon, QPixmap, QPainter, QPen, QColor
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
@@ -19,7 +19,8 @@ from PySide6.QtWidgets import (
     QTextBrowser, QFileDialog, QMessageBox, QDialog, QLineEdit, QListWidget,
     QListWidgetItem, QPlainTextEdit, QTextEdit, QDialogButtonBox, QTabBar, QStackedWidget,
 )
-from .core import Commands, ConsoleCommands, Registry, Hooks, Document
+from .core import Commands, ConsoleCommands, Registry, Hooks, Document, DiskChanged
+from .recovery import Recovery
 from . import __version__
 from .branding import APP_NAME, APP_MEANING, APP_ICON, configuration_directory, configure_windows_taskbar
 from .parser import OrgParser
@@ -287,6 +288,8 @@ class Ninemacs(QMainWindow):
         self.editor.cursorPositionChanged.connect(self.update_status)
         from .buffers import Buffers
         self.buffers = Buffers(self)
+        self.recovery = Recovery(self)
+        self._checking_disk = False
         self.babel = Babel(self)
         self.install_builtins()
         self.base_commands = self.commands.items.copy()
@@ -714,7 +717,7 @@ class Ninemacs(QMainWindow):
         self.statusBar().addPermanentWidget(self.macro_status)
         self.statusBar().addPermanentWidget(self.cursor_status)
         for title, entries in (
-            ("File", [("New", "file-new"), ("Find file…", "file-open"), ("Dired…", "dired"), ("Browse…", "file-open-dialog"), ("Save", "file-save"), ("Save as…", "file-save-as"), ("Close tab", "buffer-close")]),
+            ("File", [("New", "file-new"), ("Find file…", "file-open"), ("Dired…", "dired"), ("Browse…", "file-open-dialog"), ("Save", "file-save"), ("Save as…", "file-save-as"), ("Revert from disk", "revert-buffer"), ("Recover unsaved…", "recover-unsaved"), ("Close tab", "buffer-close")]),
             ("View", [("Toggle sidebar", "view-toggle-sidebar"), ("Project tree", "view-toggle-project-tree"), ("Toggle line numbers", "view-toggle-line-numbers"), ("Toggle indentation guides", "view-toggle-indent-guides"), ("Write", "view-source"), ("Split", "view-split"), ("Read", "view-read")]),
             ("Macros", [("Start recording", "kmacro-start-macro"), ("Finish recording", "kmacro-end-macro"), ("Play last macro", "call-last-kbd-macro"), ("Cancel macro", "kmacro-cancel")]),
             ("Org", [("Insert structure template…", "org-insert-structure-template"), ("Execute Python block", "org-babel-execute-src-block"), ("Cancel Python block", "org-babel-cancel"), ("Fill paragraph", "org-fill-paragraph"), ("Insert heading or list item", "org-meta-return"), ("Insert TODO heading or checkbox", "org-insert-todo-heading"), ("Next heading", "org-next-heading"), ("Previous heading", "org-previous-heading"), ("Cycle TODO", "org-todo"), ("Set tags…", "org-set-tags"), ("Toggle checkbox", "org-check"), ("Fold subtree", "org-fold"), ("Expand all", "org-unfold-all")]),
@@ -775,6 +778,10 @@ class Ninemacs(QMainWindow):
             ("window-minimize", "Minimize application", lambda a: a.showMinimized()),
             ("file-save", "Save document", lambda a: a.save_document()),
             ("file-save-as", "Save document as…", lambda a: a.save_document(save_as=True)),
+            ("file-save-overwrite", "Save, replacing a file that changed on disk", lambda a: a.save_document(overwrite=True)),
+            ("revert-buffer", "Revert buffer: reload the file from disk", lambda a: a.revert_buffer()),
+            ("recover-this-file", "Recover this file's unsaved changes from autosave", lambda a: a.recover_this_file()),
+            ("recover-unsaved", "Recover all unsaved buffers from an earlier session", lambda a: a.recover_unsaved()),
             ("command-palette", "Open command palette", lambda a: Palette(a).exec()),
             ("python-console", "Open live Python console", lambda a: a.show_console()),
             ("org-fill-paragraph", "Fill Org paragraph", lambda a: a.fill_paragraph()),
@@ -1206,6 +1213,7 @@ class Ninemacs(QMainWindow):
         self._dismiss_key_menu()
         self.macros.cancel(message=None)
         if self.buffers.confirm_all():
+            self.recovery.discard_all()
             self.babel.stop()
             self.git_status.stop()
             self.org_analysis.stop()
@@ -1242,6 +1250,13 @@ class Ninemacs(QMainWindow):
         if document.disk_bytes is None or self.editor.editor_language != "org":
             self.set_mode("source")
         self.hooks.run("document-opened", self)
+        entry = self.recovery.entry_for(document.path) if document.path else None
+        if entry is not None:
+            if self.recovery.read(entry) == document.text:
+                self.recovery.forget(entry)
+            else:
+                self.message(f"{document.path.name} has unsaved changes from {entry.get('time', 'an earlier session')}:"
+                             " M-x recover-this-file to restore them")
         return True
 
     def new_document(self):
@@ -1272,7 +1287,7 @@ class Ninemacs(QMainWindow):
         # block so the first document has its full scroll-past-bottom range.
         self.editor.document().documentLayout().blockBoundingRect(self.editor.document().lastBlock())
 
-    def save_document(self, save_as=False):
+    def save_document(self, save_as=False, *, overwrite=False):
         if self.directory_browser():
             self.message("Dired file operations take effect directly; the listing is not a document")
             return False
@@ -1306,17 +1321,188 @@ class Ninemacs(QMainWindow):
             self.hooks.run("before-save", self)
             self.document.text = self.editor.toPlainText()
             previous_path = self.document.path
-            self.document.save(path)
-            if previous_path != self.document.path:
-                self.intelligence.release(self.editor)
-            self.intelligence.saved()
-            self.hooks.run("after-save", self)
-            self.refresh_document()
-            self.message("Saved " + str(self.document.path))
-            return True
+            self.document.save(path, overwrite=overwrite)
+        except DiskChanged:
+            self.error("Unable to save", traceback.format_exc().rstrip()
+                       + " Use M-x revert-buffer to load the disk version, or"
+                       " M-x file-save-overwrite to replace it with this buffer.")
+            return False
         except Exception:
             self.error("Unable to save", traceback.format_exc())
             return False
+        # The file is written. Failures below must not report a failed save.
+        self.recovery.discard(self.buffers.current, obsolete=True)
+        if previous_path != self.document.path:
+            self.intelligence.release(self.editor)
+        try:
+            self.intelligence.saved()
+            self.hooks.run("after-save", self)
+        except Exception:
+            self.message("Saved " + str(self.document.path) + ", but an after-save hook failed")
+            self.error("After-save hook failed", traceback.format_exc())
+            self.refresh_document()
+            return True
+        self.refresh_document()
+        self.message("Saved " + str(self.document.path))
+        return True
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            QTimer.singleShot(0, self.check_disk_changes)
+
+    def check_disk_changes(self):
+        """Reload a clean buffer whose file changed; only report a dirty one.
+
+        Runs on window activation and buffer switches, so it never opens a
+        dialog: the user decides with revert-buffer or file-save-overwrite.
+        """
+        if self._checking_disk or not isValid(self) or self.start_page_active:
+            return False
+        buffer = self.buffers.current
+        if buffer.browser or not buffer.document.changed_on_disk():
+            return False
+        self._checking_disk = True
+        try:
+            document = self.document
+            document.text = self.editor.toPlainText()
+            name = document.path.name
+            if document.dirty:
+                document.ignore_disk_change()
+                self.message(f"{name} changed on disk. M-x revert-buffer to load it, or"
+                             " M-x file-save-overwrite to keep your version")
+            else:
+                self.reload_from_disk()
+                self.message(f"Reloaded {name}: it changed on disk")
+        except (OSError, UnicodeError) as error:
+            self.message(f"Unable to reload {document.path.name}: {error}")
+        finally:
+            self._checking_disk = False
+        return True
+
+    def revert_buffer(self):
+        if self.directory_browser():
+            return self.directory_action("refresh")
+        document = self.document
+        if self.start_page_active or document.path is None:
+            self.message("This buffer has no file to revert to")
+            return False
+        if not document.path.exists():
+            self.message(f"{document.path.name} does not exist on disk")
+            return False
+        document.text = self.editor.toPlainText()
+        if document.dirty:
+            answer = QMessageBox.question(
+                self, "Revert buffer",
+                f"Discard your changes and reload {document.path.name} from disk?",
+                QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel)
+            if answer != QMessageBox.StandardButton.Discard:
+                return False
+        try:
+            self.reload_from_disk()
+        except (OSError, UnicodeError):
+            self.error("Unable to revert", traceback.format_exc())
+            return False
+        self.message("Reverted " + str(document.path))
+        return True
+
+    def reload_from_disk(self):
+        """Replace the buffer's text with the file as one undoable edit."""
+        document, editor = self.document, self.editor
+        old = editor.toPlainText()
+        folds = self.fold_state()
+        cursor = editor.textCursor()
+        position = cursor.position()
+        scroll = editor.verticalScrollBar().value()
+        document.load(document.path)
+        if document.text != old:
+            cursor.beginEditBlock()
+            cursor.select(QTextCursor.SelectionType.Document)
+            cursor.insertText(document.text)
+            cursor.endEditBlock()
+            cursor.setPosition(min(position, editor.document().characterCount() - 1))
+            editor.setTextCursor(cursor)
+            # on_text_changed ignores text that already matches the document.
+            self.set_fold_state(folds, force=True)
+            self.refresh_document()
+            editor.verticalScrollBar().setValue(scroll)
+        self.recovery.discard(self.buffers.current, obsolete=True)
+        self.buffers.update_labels()
+        self.update_status()
+
+    def recover_this_file(self):
+        document = self.document
+        if self.start_page_active or document.path is None:
+            self.message("This buffer has no file; use M-x recover-unsaved")
+            return False
+        entry = self.recovery.entry_for(document.path)
+        if entry is None:
+            self.message(f"No autosave for {document.path.name}")
+            return False
+        if not self.confirm_replace_with_recovery():
+            return False
+        self.restore_recovery(entry)
+        self.message(f"Recovered unsaved changes from {entry.get('time', 'autosave')}. Save to keep them.")
+        return True
+
+    def confirm_replace_with_recovery(self):
+        self.document.text = self.editor.toPlainText()
+        if not self.document.dirty:
+            return True
+        answer = QMessageBox.question(
+            self, "Recover unsaved changes",
+            f"{self.buffers.current.title.removesuffix(' •')} has unsaved edits. Replace them with the autosaved text?",
+            QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel)
+        return answer == QMessageBox.StandardButton.Discard
+
+    def restore_recovery(self, entry):
+        text = self.recovery.read(entry)
+        cursor = self.editor.textCursor()
+        cursor.beginEditBlock()
+        cursor.select(QTextCursor.SelectionType.Document)
+        cursor.insertText(text)
+        cursor.endEditBlock()
+        cursor.setPosition(0)
+        self.editor.setTextCursor(cursor)
+        self.recovery.forget(entry)
+        # Write this session's copy now, so a second crash keeps the text.
+        self.recovery.write(self.buffers.current)
+
+    def recover_unsaved(self):
+        entries = self.recovery.entries()
+        if not entries:
+            self.message("No unsaved buffers to recover")
+            return 0
+        recovered = 0
+        for entry in entries:
+            path = entry.get("path")
+            if not Path(entry["content"]).is_file():
+                continue  # Already recovered or dropped.
+            try:
+                if path:
+                    if not Path(path).exists():
+                        self.open_document(path, create=True)
+                    else:
+                        self.open_document(path)
+                    if not Path(entry["content"]).is_file() or not self.confirm_replace_with_recovery():
+                        continue
+                else:
+                    self.new_document()
+                self.restore_recovery(entry)
+                recovered += 1
+            except (OSError, UnicodeError):
+                self.error("Unable to recover " + (path or entry.get("title", "buffer")), traceback.format_exc())
+        self.message(f"Recovered {recovered} unsaved buffer{'s' if recovered != 1 else ''}. Save to keep them.")
+        return recovered
+
+    def announce_recovery(self):
+        count = len(self.recovery.entries())
+        if count:
+            self.statusBar().showMessage(
+                f"Unsaved work from an earlier session: {count} buffer{'s' if count != 1 else ''}."
+                " M-x recover-unsaved to restore", 20000)
 
     def on_text_changed(self):
         sender = self.sender()
@@ -1337,6 +1523,7 @@ class Ninemacs(QMainWindow):
         self.apply_folds()
         self.update_status()
         self.timer.start()
+        self.recovery.schedule()
 
     def update_editor_language(self):
         suffix = self.document.path.suffix.lower() if self.document.path else ".org"
@@ -1539,6 +1726,48 @@ class Ninemacs(QMainWindow):
             self.render_preview()
         else:
             self.preview._source_dirty = True
+
+    def fold_state(self):
+        """A snapshot of heading, list and block folds for set_fold_state."""
+        folds = self.editor.org_folds
+        folds.heading_ranges(self.folded)  # Re-anchor heading rows after edits.
+        return frozenset(self.folded), dict(folds.states)
+
+    def set_fold_state(self, state, *, force=False):
+        """Apply a fold_state snapshot; force re-anchors after the text was replaced."""
+        folded, states = state
+        folds = self.editor.org_folds
+        folds.prepare()
+        folded = {row for row in folded if row in folds.headings}
+        states = {row: value for row, value in states.items() if row in folds.blocks or row in folds.items}
+        if not force and self.folded == folded and folds.states == states:
+            return False
+        self.folded.clear()
+        self.folded.update(folded)
+        folds.states = states
+        folds._remember()
+        folds.remember_headings(self.folded)
+        self.apply_folds()
+        if self.mode != "source":
+            self.render_preview()
+        else:
+            self.preview._source_dirty = True
+        return True
+
+    def revealing(self, state, *rows):
+        """state with only the folds that hide any of rows opened."""
+        folded, states = state
+        folds = self.editor.org_folds
+        folds.prepare()
+        current = folds.states
+        folds.states = dict(states)
+        try:
+            hiding = {key for row in rows for key in folds.hiding(row)}
+        finally:
+            folds.states = current
+        folded = frozenset(heading for heading in folded
+                           if not any(heading < row < folds.headings.get(heading, -1) for row in rows))
+        return folded, {key: value for key, value in states.items() if key not in hiding}
 
     def apply_folds(self):
         hidden = self.editor.org_folds.ranges()
@@ -1880,6 +2109,8 @@ def main():
         except Exception:
             window.error("Unable to open file", traceback.format_exc())
     window.show()
+    if not window.statusBar().currentMessage():
+        window.announce_recovery()
     if args.screenshot:
         def capture():
             window.grab().save(str(args.screenshot))

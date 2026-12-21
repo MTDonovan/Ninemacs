@@ -1010,8 +1010,11 @@ Backspace edits the query. Enter or Escape accepts the current cursor
 location; C-g restores the original cursor and selection. A second
 C-s/C-r in an empty search retrieves the previous query. Search text
 is literal, so quotes and brackets are not auto-paired in the query.
-Searching the Org source also expands folds. A failing search is
-shown explicitly and does not modify the document.
+In the Org source, search opens only the folds that hide the current
+match and closes them again when the match moves on. Accepting the
+search leaves the fold around the final match open; C-g restores
+every fold. A failing search is shown explicitly and does not modify
+the document.
 
 #+caption: Incremental search
 [[file:screenshots/isearch.png]]
@@ -1127,7 +1130,9 @@ def before_save(app):
 app.hooks.add("before-save", before_save)
 #+end_src
 
-Other hooks are =document-opened= and =after-save=. Modify text through
+Other hooks are =document-opened= and =after-save=. An =after-save= hook
+runs once the file is written, so a failing one is reported as a hook
+error, not as a failed save. Modify text through
 =app.editor= so preview updates and undo work together.
 
 Replace a renderer through the same extension system:
@@ -1666,6 +1671,27 @@ the footer; save errors appear in a dialog and preserve the buffer.
 Find file and returns focus to the document. File -> Browse / =file-open-dialog=
 keeps the native explorer available, also starting in the current directory.
 
+** External changes, revert and recovery
+
+When the window regains focus or you switch to a tab, Ninemacs checks
+whether the file changed on disk. A buffer without unsaved edits
+reloads silently, as one undoable edit, and the footer says so. A
+buffer with unsaved edits is never touched: the footer reports the
+change once, and Save refuses to overwrite it. Then choose:
+
+| Command               | Effect                                              |
+|-----------------------+-----------------------------------------------------|
+| =revert-buffer=       | Reload the file from disk (asks first if unsaved)   |
+| =file-save-overwrite= | Save this buffer over the changed file              |
+| =recover-this-file=   | Restore this file's autosaved unsaved edits         |
+| =recover-unsaved=     | Reopen every buffer an earlier session left unsaved |
+
+Unsaved buffers, including untitled ones, are autosaved within ten
+seconds of a change to =~/.ninemacs/recovery/=, never beside the file.
+Saving, reverting, discarding or closing normally removes them. After a
+crash, the next start reports leftover autosaves, and opening such a file
+mentions =recover-this-file=.
+
 Shared character/word/line motion, mark, kill/yank, undo, and search keys work
 in the path field. Automatic delimiter pairing is disabled for literal paths.
 
@@ -1996,9 +2022,10 @@ reading, folding, and task controls; direct editing of hidden markup
 is future work.
 
 There is no agenda, capture, remote image
-display, Babel execution, table formulas, terminal, plugin
-installer, autosave, file watching, or session restoration
-yet. Internal ID links and advanced Org semantics are not
+display, table formulas, terminal, plugin
+installer, or session restoration
+yet. External file changes are checked on focus and tab switches,
+not watched continuously. Internal ID links and advanced Org semantics are not
 resolved. Unknown structures appear verbatim in the preview and remain
 intact in the file. Text input supports UTF-8 and BOM-marked UTF-16/UTF-32.
 
