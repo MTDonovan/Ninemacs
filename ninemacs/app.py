@@ -35,7 +35,7 @@ from .theme_dialog import ThemeDialog
 from .text_widgets import BlockTextEdit
 from .highlighting import PythonHighlighter
 from .config_dialog import ConfigDialog
-from .reading import NumberedBrowser, ScrollSync
+from .reading import NumberedBrowser, ScrollSync, prepare_document
 from .find_file import FindFile
 from .structure_templates import StructureTemplates
 from .key_menu import KeyMenu, menu_choices
@@ -1632,12 +1632,17 @@ class Ninemacs(QMainWindow):
                 padding = 0 if self.novelist_settings["read"]["enabled"] else 16
                 self.preview.setStyleSheet(f"QTextBrowser {{ font-family: {json.dumps(font.family())}; font-size: {font.pointSize()}pt; padding-left: {padding}px; }}")
                 renderer = Renderer(self)
-                self.preview.setHtml(renderer.document(self.root))
+                html = renderer.document(self.root)
+                if self.renderers.items:
+                    # Custom renderers may emit markup the section patcher
+                    # cannot split safely.
+                    self.preview.setHtml(html)
+                    prepare_document(self.preview.document())
+                else:
+                    self.preview.show_html(html)
                 self.preview.description_layouts = renderer.description_layouts
                 self.preview.image_widths = renderer.image_widths
                 self.preview._image_viewport = renderer.viewport_width
-                self.preview.pad_source_blocks()
-                self.preview.pad_description_tables()
                 self.preview.update_source_map(self.editor.blockCount())
             self.preview.update_scroll_padding()
             self.preview.verticalScrollBar().setValue(scroll)

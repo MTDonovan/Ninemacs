@@ -13,6 +13,7 @@ from .urls import linkify
 from .comments import visible_text
 from .images import fitted, image_size, local_path
 from .reading import SOURCE_BLOCK_STATE, DESCRIPTION_BLOCK_STATE
+from .read_patch import shift_lines  # noqa: F401  (also used by tests)
 
 esc = html.escape
 
@@ -31,15 +32,6 @@ SETTING_PREFIXES = ("ATTR_", "LATEX", "HTML", "EXPORT_", "ODT_", "TEXINFO_", "BE
 # relative to the heading's first line, so it survives edits above it.
 # Image files can change on disk while the text stays the same.
 IMAGE_LINK = re.compile(r"\[\[[^\]]*\.(?:png|jpe?g|gif|bmp|webp|svg|ico|tiff?)\]", re.I)
-LINE_REFERENCE = re.compile(r'(name="(?:source|line)-|href="ninemacs:(?:todo|fold|check):)(\d+)')
-
-
-def shift_lines(markup, delta):
-    if not delta:
-        return markup
-    return LINE_REFERENCE.sub(lambda m: m[1] + str(int(m[2]) + delta), markup)
-
-
 class Renderer:
     def __init__(self, app):
         self.app = app
