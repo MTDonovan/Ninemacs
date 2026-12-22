@@ -221,7 +221,7 @@ class ListsUrlsTabsTests(unittest.TestCase):
             self.assertEqual(self.app.editor.toPlainText(), expected)
             source = Text(self.app.editor)
             self.assertEqual(source.value[source.position:source.position + 7], 'Item 10')
-            self.assertIn('<ol' if style in '.)' else '<ul', self.app.preview.toHtml())
+            self.assertIn('10.  Item 10' if style in '.)' else '\u2022  Item 10', self.app.preview.toPlainText())
             self.assertNotIn('<pre>', self.app.preview.toHtml())
         for style in (')', '.', '+', '-'):
             QTest.keyClick(self.app.editor, Qt.Key.Key_Left, Qt.KeyboardModifier.ShiftModifier)
@@ -240,7 +240,7 @@ class ListsUrlsTabsTests(unittest.TestCase):
         QTest.keyClick(self.app.editor, Qt.Key.Key_Left, Qt.KeyboardModifier.ShiftModifier)
         expected = text.replace('- Parent', '1) Parent').replace('\n- Other\n', '\n2) Other\n')
         self.assertEqual(self.app.editor.toPlainText(), expected)
-        self.assertIn('<ol', self.app.preview.toHtml())
+        self.assertIn('1.  Parent', self.app.preview.toPlainText())
         self.app.editor.undo(); self.assertEqual(self.app.editor.toPlainText(), text)
 
     def test_shift_list_style_preserves_unicode_region_boxes_cookies_and_continuations(self):
@@ -345,14 +345,14 @@ class ListsUrlsTabsTests(unittest.TestCase):
     def test_read_counter_and_description_are_on_one_row_and_checkbox_click_updates_counts(self):
         text = "- [ ] [/] Example line 1\n  - [ ] Example line 2\n  - [ ] Example line 3\n"
         self.buffer(text); self.app.set_mode("read"); self.events()
-        self.assertEqual(self.app.preview.toPlainText().splitlines()[0], "☐ [/] Example line 1")
+        self.assertEqual(self.app.preview.toPlainText().splitlines()[0], "☐  [/] Example line 1")
         cursor = self.app.preview.document().find("Example line 2")
         block_cursor = QTextCursor(cursor.block())
         position = self.app.preview.cursorRect(block_cursor).center() + QPoint(3, 0)
         QTest.mouseClick(self.app.preview.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, position)
         self.events()
         self.assertIn("[1/2]", self.app.editor.toPlainText())
-        self.assertTrue(self.app.preview.toPlainText().startswith("☐ [1/2] Example line 1"))
+        self.assertTrue(self.app.preview.toPlainText().startswith("☐  [1/2] Example line 1"))
         self.app.editor.undo(); self.assertEqual(self.app.editor.toPlainText(), text)
 
     def test_meta_return_updates_counter_in_one_undo(self):

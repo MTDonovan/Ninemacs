@@ -1620,7 +1620,6 @@ class Ninemacs(QMainWindow):
         self.scroll_sync.busy = True
         try:
             if self.editor.editor_language != "org":
-                self.preview.description_layouts = []
                 self.preview.image_widths = []
                 self.preview.reading_column = False
                 font = self.area_font("editor")
@@ -1645,7 +1644,6 @@ class Ninemacs(QMainWindow):
                     prepare_document(self.preview.document())
                 else:
                     self.preview.show_html(html)
-                self.preview.description_layouts = renderer.description_layouts
                 self.preview.image_widths = renderer.image_widths
                 self.preview._image_viewport = renderer.viewport_width
                 self.preview.update_source_map(self.editor.blockCount())
