@@ -8,11 +8,11 @@ from pygments.lexers import get_lexer_by_name
 from pygments.formatters import HtmlFormatter
 from pygments.util import ClassNotFound
 from PySide6.QtCore import QUrl
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QTextDocumentFragment
+from PySide6.QtGui import QColor, QFontMetricsF
 from .urls import linkify
 from .comments import visible_text
 from .images import fitted, image_size, local_path
-from .reading import SOURCE_BLOCK_STATE, DESCRIPTION_BLOCK_STATE
+from .reading import SOURCE_BLOCK_STATE
 from .read_patch import shift_lines  # noqa: F401  (also used by tests)
 
 esc = html.escape
@@ -58,11 +58,11 @@ class Renderer:
     def __init__(self, app):
         self.app = app
         self._reading_styles = {}
-        self.description_layouts = []
         # Loading the HTML can add a scroll bar, so keep the width rendered for.
         self.viewport_width = app.preview.viewport().width()
-        self._description_width = max(1, self.viewport_width - 40)
-        self._description_context = None
+        self._content_width = max(1, self.viewport_width - 40)
+        # Marker of the list item being rendered; None outside lists.
+        self._list_marker = None
         self._description_parts = {}
         # (wanted width, margin, height / width) of each displayed image, so
         # Read can refit them when the pane is resized. The margin is the
@@ -93,7 +93,7 @@ class Renderer:
         folded = tuple(sorted(row - element.line for row in self.app.folded if element.line <= row <= last))
         comments = tuple((max(a, element.start) - element.start, min(b, element.end) - element.start)
                          for a, b in self.app.parser.comment_ranges if a < element.end and b > element.start)
-        return element.text, folded, comments, self._description_width, self._description_context is None
+        return element.text, folded, comments, self._content_width
 
     def render(self, element):
         if any(a <= element.start and element.end <= b for a, b in self.app.parser.comment_ranges):
@@ -105,26 +105,24 @@ class Renderer:
             hit = self._cache_old.get(key) or self._cache_new.get(key)
             if hit is not None:
                 self._keep(key, hit)
-                markup, layouts, widths, _ = hit
-                self.description_layouts.extend(layouts)
+                markup, widths, _ = hit
                 self.image_widths.extend(widths)
                 return shift_lines(markup, element.line)
-            layouts, widths = len(self.description_layouts), len(self.image_widths)
+            widths = len(self.image_widths)
             children = []
             self._cache_parents.append(children)
             try:
                 result = self._render(element)
             finally:
                 self._cache_parents.pop()
-            self._cache_new[key] = (shift_lines(result, -element.line), self.description_layouts[layouts:],
-                                    self.image_widths[widths:], tuple(children))
+            self._cache_new[key] = (shift_lines(result, -element.line), self.image_widths[widths:], tuple(children))
             return result
         return self._render(element)
 
     def _keep(self, key, entry):
         """Carry a reused heading and its cached subheadings into the new cache."""
         self._cache_new[key] = entry
-        for child in entry[3]:
+        for child in entry[2]:
             found = self._cache_old.get(child)
             if found is not None and child not in self._cache_new:
                 self._keep(child, found)
@@ -151,24 +149,29 @@ class Renderer:
     def children(self, element):
         return self.render_children(element.children)
 
+    def item_children(self, children):
+        # The grammar keeps a list item's first-line objects separate
+        # from its continuation paragraph. Reunite that one paragraph
+        # for display; source offsets and actual block boundaries stay intact.
+        children = [c for c in children if not any(
+            a <= c.start and c.end <= b for a, b in self.app.parser.comment_ranges)]
+        for i, child in enumerate(children):
+            if child.kind == "paragraph":
+                if (i and all("\n" not in c.text for c in children[:i]) and
+                        re.fullmatch(r"[ \t]*\r?\n[ \t]*", self.visible(children[i-1].end, child.start))):
+                    first = children[0]
+                    child = replace(child, start=first.start, line=first.line,
+                                    text=self.app.document.text[first.start:child.end],
+                                    children=children[:i] + child.children)
+                    children = [child] + children[i+1:]
+                break
+        children = [self.list_paragraph(c) if c.kind == "paragraph" else c
+                    for c in self.join_soft_wraps(children)]
+        return children
+
     def render_children(self, children, inline_first=False):
         if inline_first:
-            # The grammar keeps a list item's first-line objects separate
-            # from its continuation paragraph. Reunite that one paragraph
-            # for display; source offsets and actual block boundaries stay intact.
-            children = [c for c in children if not any(
-                a <= c.start and c.end <= b for a, b in self.app.parser.comment_ranges)]
-            for i, child in enumerate(children):
-                if child.kind == "paragraph":
-                    if (i and all("\n" not in c.text for c in children[:i]) and
-                            re.fullmatch(r"[ \t]*\r?\n[ \t]*", self.visible(children[i-1].end, child.start))):
-                        first = children[0]
-                        child = replace(child, start=first.start, line=first.line,
-                                        text=self.app.document.text[first.start:child.end],
-                                        children=children[:i] + child.children)
-                        children = [child] + children[i+1:]
-                    break
-            children = [self.list_paragraph(c) if c.kind == "paragraph" else c for c in children]
+            children = self.item_children(children)
         figures, affiliated = self.figures(children)
         out, pending = [], []
         for i, child in enumerate(children):
@@ -229,6 +232,19 @@ class Renderer:
                 figures[i] = (caption, width)
                 affiliated.update(used)
         return figures, affiliated
+
+    def join_soft_wraps(self, children):
+        """Merge paragraphs the grammar split where a wrapped line starts with a number."""
+        joined = []
+        for child in children:
+            last = joined[-1] if joined else None
+            if (last is not None and last.kind == child.kind == "paragraph" and
+                    re.search(r"\S[ \t]*\r?\n[ \t]*$", self.app.document.text[last.start:child.start])):
+                joined[-1] = replace(last, end=child.end, text=self.app.document.text[last.start:child.end],
+                                     children=last.children + child.children)
+            else:
+                joined.append(child)
+        return joined
 
     def list_paragraph(self, element):
         """Recognize inline markup across soft wraps without editing source."""
@@ -359,101 +375,102 @@ class Renderer:
         self._description_parts[element.start] = result
         return result
 
-    def description_table(self, items, ordered):
-        font = QFont(self.app.area_font("reading"))
-        font.setBold(True)
-        metrics = QFontMetricsF(font)
-        terms = [parts[0] for e in items if (parts := self.description_parts(e)) is not None]
-        longest = max((metrics.horizontalAdvance(QTextDocumentFragment.fromHtml(self.render(term)).toPlainText().strip())
-                       for term in terms), default=0)
-        marker_text = str(ordered + len(items) - 1) + '.' if ordered is not None else '☐'
-        marker_width = max(22, int(metrics.horizontalAdvance(marker_text) + 8))
-        # A plain list nested in a term list has no term column.
-        term_width = int(min(longest + 2, metrics.horizontalAdvance("M") * 12)) + 16 if terms else 0
-        available = self._description_width
-        minimum = marker_width + term_width + metrics.horizontalAdvance("M") * 22
-        stacked = available < minimum
-        # Native tables resize themselves. Rebuild only when a column layout
-        # actually crosses its breakpoint, including nested descriptions.
-        self.description_layouts.append((self.app.preview.viewport().width() - available + minimum, stacked))
-        prior = self._description_context
-        nested = prior is not None
-        self._description_context = (stacked, marker_width, term_width, available)
-        rows = []
-        try:
-            for i, item in enumerate(items):
-                number = ordered + i if ordered is not None else None
-                self._description_number = number
-                rows.append(self.render(item))
-        finally:
-            self._description_context = prior
-        # A nested table lines up with its term instead of dropping below it.
-        margins = ' style="margin-top:0px; margin-bottom:0px;"' if nested else ''
-        return (f'<table class="description-list" width="100%" border="0" cellspacing="0" cellpadding="0"{margins}>'
-                + ''.join(rows) + '</table>')
-
-    def description_row(self, element, children, tick):
-        stacked, marker_width, term_width, available = self._description_context
-        parts = self.description_parts(element)
-        term, body_children = parts if parts else (None, children)
-        number = self._description_number
-        marker = tick or (str(number) + '.' if number is not None else '•')
-        tag = self.render(term).rstrip() if term else ''
-        prior_width = self._description_width
-        self._description_width = max(1, available - marker_width - (0 if stacked else term_width))
-        try:
-            body = self.render_children(body_children, inline_first=True).lstrip()
-        finally:
-            self._description_width = prior_width
-        size = self.app.area_font("reading").pointSizeF()
-        style = f'font-size:{size:g}pt;'
-        p = f'<p style="margin-top:0; margin-bottom:0; font-size:{size:g}pt;">'
-        mark = (f'<td width="{marker_width}" valign="top" style="{style}">'
-                + f'<p style="margin-top:0; margin-bottom:0; font-size:{size:g}pt; -qt-user-state:{DESCRIPTION_BLOCK_STATE};">'
-                + marker + '</p></td>')
-        body = f'<div style="font-size:{size:g}pt; margin-top:0; margin-bottom:0;">' + body + '</div>'
-        if term is None:
-            return '<tr>' + mark + f'<td colspan="{1 if stacked else 2}" valign="top" style="{style}">' + body + '</td></tr>'
-        if stacked:
-            return '<tr>' + mark + f'<td valign="top" style="{style}">' + p + tag + '</p>' + body + '</td></tr>'
-        return ('<tr>' + mark + f'<td width="{term_width}" valign="top" style="{style}">'
-                + p + tag + '</p></td>' + f'<td valign="top" style="{style}">' + body + '</td></tr>')
+    def list_metrics(self):
+        """(font metrics, indent step, gap between items) in pixels."""
+        metrics = QFontMetricsF(self.app.area_font("reading"))
+        # Wide enough for any common marker, so bulleted, numbered and checkbox
+        # lists at one level share a text column. Longer numbers widen theirs.
+        widest = max(metrics.horizontalAdvance(marker + "\u00a0\u00a0") for marker in ("•", "9.", "☐", "☑"))
+        return metrics, max(round(metrics.height() * 1.4), round(widest)), round(metrics.height() * 0.3)
 
     def reading_list(self, element):
-        items = [child for child in element.children if child.kind == "list_item"]
-        first = items[0] if items else None
-        ordered = re.match(r"[ \t]*(\d+)[.)](?:[ \t]|(?=\[))", first.text) if first else None
-        tag = "ol" if ordered else "ul"
-        start = int(ordered[1]) if ordered else None
-        # Lists inside a term list's body are tables too: Qt drops the marker
-        # of a list that opens a table cell, and this keeps markers aligned.
-        if "list_item" not in self.app.renderers.items and (
-                self._description_context is not None or any(self.description_parts(e) for e in items)):
-            return self.description_table(items, start)
-        attr = f' start="{start}"' if start is not None and start != 1 else ''
-        bullets = False
-        if not ordered and items and all(any(c.kind == "checkbox" for c in item.children) for item in items):
-            # The box is the marker; a bullet beside it is noise.
-            attr = ' style="list-style-type:none; margin-left:-14px"'
-        elif not ordered:
-            # Qt centres its drawn bullet on the whole line box, which sits
-            # above the text. A bullet character shares the text's baseline.
-            attr = ' style="list-style-type:none; margin-left:-14px"'
-            bullets = True
-        prior_width, prior_context = self._description_width, self._description_context
-        prior_bullets = getattr(self, "_text_bullets", False)
-        self._description_width = max(1, prior_width - 40)
-        self._description_context = None
-        self._text_bullets = bullets
-        try:
-            return f'<{tag}{attr}>' + self.children(element) + f'</{tag}>'
-        finally:
-            self._description_width, self._description_context = prior_width, prior_context
-            self._text_bullets = prior_bullets
+        """Every list has one layout: markers hang left of a shared text column.
 
-    def bullet_hang(self):
-        """Width of the bullet and its gap, for a hanging indent."""
-        return QFontMetricsF(self.app.area_font("reading")).horizontalAdvance("•\u00a0\u00a0\u00a0")
+        Blocks belonging to an item (paragraphs, code, nested lists) line up
+        with its text. Items are plain paragraphs because Qt's own list
+        markers cannot be aligned with, or spaced from, the text.
+        """
+        items = [child for child in element.children if child.kind == "list_item"]
+        first = re.match(r"[ \t]*(\d+)[.)](?:[ \t]|(?=\[))", items[0].text) if items else None
+        start = int(first[1]) if first else None
+        if "list_item" in self.app.renderers.items:
+            # Custom renderers return <li> elements.
+            tag = "ol" if first else "ul"
+            return f"<{tag}>" + self.children(element) + f"</{tag}>"
+        metrics, step, gap = self.list_metrics()
+        muted = self.app.theme.get("colors.muted")
+        markers = []
+        for i, item in enumerate(items):
+            box = next((c for c in item.children if c.kind == "checkbox"), None)
+            parts = []
+            if first:
+                parts.append((f"{start + i}.", f"{start + i}."))
+            if box:
+                tick = "☑" if "X" in box.text.upper() else "☐"
+                parts.append((tick, f'<a href="ninemacs:check:{item.line}">{tick}</a>'))
+            if not parts:
+                parts.append(("•", f'<span style="color:{muted}">•</span>'))
+            width = metrics.horizontalAdvance("".join(text + "\u00a0\u00a0" for text, _ in parts))
+            markers.append((width, "".join(markup + "&nbsp;&nbsp;" for _, markup in parts)))
+        step = max([step] + [round(width) for width, _ in markers])
+        outer, width = self._list_marker, self._content_width
+        self._content_width = max(1, width - step)
+        body = []
+        try:
+            for item, marker in zip(items, markers):
+                self._list_marker = marker
+                body.append(self.render(item))
+        finally:
+            self._list_marker, self._content_width = outer, width
+        content = "".join(body)
+        if outer is None:
+            # Qt ignores the div's own bottom margin; give the last line of
+            # the list the space that separates paragraphs.
+            head, found, tail = content.rpartition(f"margin-bottom:{gap}px;")
+            if found and "<table" not in tail and "<pre" not in tail:
+                content = head + "margin-bottom:12px;" + tail
+        return f'<div style="margin-left:{step}px;">' + content + "</div>"
+
+    def list_item(self, e):
+        parts = self.description_parts(e)
+        term, children = parts if parts else (None, [
+            c for c in e.children if c.kind not in ("unordered_bullet", "ordered_bullet", "counter", "checkbox")])
+        children = self.item_children(children)
+        # The first line, with its wrapped continuation, follows the marker.
+        split = next((i for i, c in enumerate(children) if c.line > e.line), len(children))
+        if split == 0 and children and children[0].kind == "paragraph":
+            split = 1
+        lead = (self.render(term) if term else "") + self.render_children(children[:split], inline_first=True).strip()
+        rest = self.render_children(children[split:])
+        if self._list_marker is None:
+            return "<li>" + lead + rest + "</li>"
+        width, marker = self._list_marker
+        _, _, gap = self.list_metrics()
+        # Prose line spacing would add a share of an image's height below it.
+        spacing = "line-height:100%;" if "<img " in lead else ""
+        return (f'<p style="text-indent:-{width:.2f}px; margin-top:0px; margin-bottom:{gap}px; {spacing}">'
+                + marker + lead + "</p>" + rest)
+
+    def item_indent(self, element):
+        """How many list levels a block after a blank line belongs to."""
+        from .lists import ITEM
+        text = self.app.document.text
+        def leading(line):
+            return len(line) - len(line.lstrip(" \t"))
+        start = text.rfind("\n", 0, element.start) + 1
+        column, levels = leading(text[start:element.end].split("\n", 1)[0]), 0
+        while start and column:
+            end = start - 1
+            start = text.rfind("\n", 0, end) + 1
+            line = text[start:end]
+            if not line.strip():
+                continue
+            if ITEM.match(line):
+                if leading(line) < column:
+                    column, levels = leading(line), levels + 1
+            elif not leading(line):
+                break
+        return levels
 
     def default(self, e):
         kind = e.kind
@@ -468,6 +485,8 @@ class Renderer:
             if "<img " in body:
                 # Prose line spacing would add 45% of the image height below it.
                 return '<p style="line-height:100%;">' + body + "</p>"
+            if self._list_marker is not None:
+                return f'<p style="margin-bottom:{self.list_metrics()[2]}px;">' + body + "</p>"
             return "<p>" + body + "</p>"
         if kind in ("plain_text", "plain_link"):
             return linkify(self.visible(e.start, e.end))
@@ -487,9 +506,9 @@ class Renderer:
             if image:
                 path, width, height = image
                 wanted = self._image_width or width
-                margin = self.viewport_width - self._description_width if self._description_width > 1 else None
+                margin = self.viewport_width - self._content_width if self._content_width > 1 else None
                 self.image_widths.append((wanted, margin, height / width))
-                shown = fitted(wanted, self._description_width)
+                shown = fitted(wanted, self._content_width)
                 source = QUrl.fromLocalFile(str(path)).toString(QUrl.ComponentFormattingOption.FullyEncoded)
                 return (f'<img src="{esc(source, quote=True)}" width="{shown}"'
                         f' height="{max(1, round(height * shown / width))}">')
@@ -552,27 +571,21 @@ class Renderer:
         if kind == "list":
             return self.reading_list(e)
         if kind == "list_item":
-            children = [c for c in e.children if c.kind not in ("unordered_bullet", "ordered_bullet", "counter", "checkbox")]
-            checkbox = next((c for c in e.children if c.kind == "checkbox"), None)
-            tick = ""
-            if checkbox:
-                checked = "X" in checkbox.text.upper()
-                tick = f'<a href="ninemacs:check:{e.line}">{"☑" if checked else "☐"}</a> '
-            if self._description_context is not None:
-                return self.description_row(e, children, tick)
-            body = self.render_children(children, inline_first=True)
-            if getattr(self, "_text_bullets", False):
-                hang = self.bullet_hang()
-                marker = tick or f'<span style="color:{self.app.theme.get("colors.muted")}">•</span>&nbsp;&nbsp;&nbsp;'
-                return f'<li style="text-indent:-{hang:.1f}px; margin-left:{hang:.1f}px">' + marker + body + "</li>"
-            return "<li>" + tick + body + "</li>"
+            return self.list_item(e)
         if kind == "item_tag":
             separator = e.text.rfind("::")
             term = replace(e, end=e.start + separator, text=e.text[:separator])
             color = self.app.theme.get("reading.description_term", self.app.theme.get("colors.foreground"))
-            return f'<b style="color:{color}">' + self.inline(term).rstrip() + '</b> '
+            label = self.inline(term).rstrip()
+            # A run-in label: "Where: Tickets > Forms". Keep its own punctuation.
+            colon = "" if re.search(r"[:?!.]$", term.text.rstrip()) else ":"
+            return f'<b style="color:{color}">' + label + colon + '</b> '
         if kind == "indent":
-            return "".join(self.render(c) for c in e.children if c.kind != "whitespace")
+            blocks = [c for c in e.children if c.kind != "whitespace"]
+            body = "".join(self.render(c) for c in self.join_soft_wraps(blocks))
+            # A list item's later paragraphs line up with the item's text.
+            levels = self.item_indent(e)
+            return f'<div style="margin-left:{levels * self.list_metrics()[1]}px;">' + body + "</div>" if levels else body
         if kind == "org_table":
             first_rule = next((i for i, row in enumerate(e.children)
                                if any(c.kind == "table_rule" for c in row.children)), -1)
@@ -644,5 +657,4 @@ pre {{ font-family:{code_family}, monospace; background-color:{t.get('colors.cod
 .muted {{ color:{t.get('colors.muted')}; font-size:{size*10/11:g}pt; }}
 td {{ border-color:{t.get('colors.border')}; }}
 .org-table td {{ font-size:{size*10/11:g}pt; }}
-li {{ margin-bottom:6px; line-height:120%; }}
 </style></head><body>{self.render(root)}</body></html>'''

@@ -7,14 +7,13 @@ import unittest
 from unittest.mock import patch
 
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtGui import QFont, QFontMetricsF, QTextCharFormat, QTextCursor, QTextTable
+from PySide6.QtGui import QFont, QTextCharFormat, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from ninemacs.app import Ninemacs
 from ninemacs.editing import Text, utf16
 from ninemacs.render import Renderer
-from ninemacs.reading import DESCRIPTION_BLOCK_STATE
 
 
 class DescriptionListTests(unittest.TestCase):
@@ -61,15 +60,20 @@ class DescriptionListTests(unittest.TestCase):
             self.assertEqual(fmt.foreground().color().name(), color)
             self.assertEqual(fmt.fontWeight(), QFont.Weight.Bold)
 
-    def description_tables(self):
-        frames = list(self.app.preview.document().rootFrame().childFrames())
-        result = []
-        while frames:
-            frame = frames.pop(0)
-            frames.extend(frame.childFrames())
-            if isinstance(frame, QTextTable) and frame.firstCursorPosition().block().userState() == DESCRIPTION_BLOCK_STATE:
-                result.append(frame)
-        return result
+    def item(self, text):
+        """The Read block holding text; list items are never tables."""
+        cursor = self.app.preview.document().find(text)
+        self.assertFalse(cursor.isNull(), text)
+        self.assertIsNone(cursor.currentTable())
+        self.assertIsNone(cursor.currentList())
+        return cursor.block()
+
+    def text_x(self, text):
+        """Left edge of text on its first line, in document pixels."""
+        block = self.item(text)
+        line = block.layout().lineForTextPosition(block.text().index(text))
+        x = line.cursorToX(block.text().index(text))
+        return block.layout().position().x() + (x[0] if isinstance(x, tuple) else x)
 
     def wide(self):
         self.app.sidebar.hide()
@@ -139,17 +143,17 @@ class DescriptionListTests(unittest.TestCase):
         self.assert_term(0, 2, 6)
         self.assertEqual(self.format_at(0, 7).foreground().color().name(), "#668899")
         html = Renderer(self.app).document(self.app.root)
-        self.assertIn('<b style="color:' + self.app.theme.get('colors.foreground') + '">Term</b>', html)
+        self.assertIn('<b style="color:' + self.app.theme.get('colors.foreground') + '">Term:</b>', html)
         self.assertNotIn('::</span>', html)
         self.app.theme.set('reading.description_term', '#996633')
         self.app.apply_theme()
-        self.assertIn('<b style="color:#996633">Term</b>', Renderer(self.app).document(self.app.root))
+        self.assertIn('<b style="color:#996633">Term:</b>', Renderer(self.app).document(self.app.root))
         del self.app.theme.values["org"]["description_term"]
         del self.app.theme.values["org"]["description_separator"]
         self.app.apply_theme()
         self.assert_term(0, 2, 6)
 
-    def test_read_terms_use_columns_with_links_and_no_fallback_pre_block(self):
+    def test_read_terms_run_in_with_links_and_no_fallback_pre_block(self):
         self.source("- Term :: Description\n- [[https://example.com][Link]] :: details\n  + [X] Child :: Nested\n")
         read = self.app.preview.toPlainText()
         for value in ('Term', 'Description', 'Link', 'details', 'Child', 'Nested'):
@@ -161,9 +165,11 @@ class DescriptionListTests(unittest.TestCase):
         self.assertIn("ninemacs:check:2", html)
         self.assertEqual([line for line, _ in self.app.preview.source_map], [0, 1, 2])
 
-    def test_native_columns_have_small_gap_wrapping_and_regular_size_in_both_themes(self):
+    def test_markers_hang_and_all_text_shares_one_column_in_both_themes(self):
         self.wide()
-        text = '- [ ] Tag :: ' + 'A description with enough words to wrap. ' * 12 + '\n- [X] Longer tag :: Another description\n'
+        long = 'words that wrap onto more lines ' * 12
+        text = ('- [ ] Tag :: Tagged ' + long + '\n- Plain ' + long + '\n- [X] Boxed ' + long + '\n\nBreak\n\n'
+                + '9. Nine ' + long + '\n10. Ten ' + long + '\n')
         self.source(text)
         for theme in ('paper', 'monokai'):
             for size in (11, 18):
@@ -171,32 +177,48 @@ class DescriptionListTests(unittest.TestCase):
                     self.app.theme.load(theme)
                     self.app.appearance.setdefault('reading', {})['size'] = size
                     self.app.apply_theme(); self.events()
-                    table, = self.description_tables()
-                    self.assertEqual((table.rows(), table.columns()), (2, 3))
-                    self.assertEqual(table.format().border(), 0)
-                    label = table.cellAt(1, 1).firstCursorPosition().block()
-                    body = table.cellAt(1, 2).firstCursorPosition().block()
-                    layout = self.app.preview.document().documentLayout()
-                    font = self.app.area_font('reading'); font.setBold(True)
-                    gap = layout.blockBoundingRect(body).x() - layout.blockBoundingRect(label).x() - QFontMetricsF(font).horizontalAdvance('Longer tag')
-                    self.assertGreaterEqual(gap, 12)
-                    self.assertLessEqual(gap, 20)
-                    self.assertEqual(table.cellAt(1, 1).format().toTableCellFormat().rightPadding(), 16)
-                    for col in (0, 1, 2):
-                        cursor = table.cellAt(0, col).firstCursorPosition()
-                        cursor.movePosition(QTextCursor.NextCharacter, QTextCursor.KeepAnchor)
-                        self.assertEqual(cursor.charFormat().fontPointSize(), size)
-                        self.assertIsNone(cursor.currentList())
-                    char = label.begin().fragment().charFormat()
-                    self.assertEqual(char.fontWeight(), QFont.Weight.Bold)
-                    self.assertEqual(char.foreground().color().name(), self.app.theme.get('colors.foreground'))
-                    wrapped = table.cellAt(0, 2).firstCursorPosition().block().layout()
-                    self.assertGreater(wrapped.lineCount(), 1)
-                    self.assertTrue(all(abs(wrapped.lineAt(i).x() - wrapped.lineAt(0).x()) < 1 for i in range(wrapped.lineCount())))
+                    for group in (('Tag:', 'Plain', 'Boxed'), ('Nine', 'Ten')):
+                        column = self.text_x(group[0])
+                        for start in group:
+                            self.assertAlmostEqual(self.text_x(start), column, delta=1.01)
+                            layout = self.item(start).layout()
+                            self.assertGreater(layout.lineCount(), 1)
+                            for i in range(1, layout.lineCount()):
+                                self.assertAlmostEqual(layout.position().x() + layout.lineAt(i).x(), column, delta=1.01)
+                    cursor = self.app.preview.document().find('Tag:')
+                    self.assertEqual(cursor.charFormat().fontWeight(), QFont.Weight.Bold)
+                    self.assertEqual(cursor.charFormat().fontPointSize(), size)
+                    self.assertEqual(cursor.charFormat().foreground().color().name(), self.app.theme.get('colors.foreground'))
+                    self.assertEqual(self.app.preview.document().find('Tagged').charFormat().fontWeight(), QFont.Weight.Normal)
                     self.assertEqual(self.app.preview.horizontalScrollBar().maximum(), 0)
         self.assertEqual(self.app.editor.toPlainText(), text)
 
-    def test_narrow_pane_stacks_labels_and_preserves_region_focus_and_source_cursor(self):
+    def test_items_are_evenly_spaced_with_no_blank_blocks(self):
+        self.wide()
+        self.source('- One :: x\n- Notes ::\n  - Two\n  - Three\n- Four\n  1. Five\n  2. Six\n- Seven\n')
+        layout = self.app.preview.document().documentLayout()
+        block, tops = self.app.preview.document().begin(), []
+        while block.isValid():
+            self.assertTrue(block.text().strip())
+            tops.append(layout.blockBoundingRect(block).top())
+            block = block.next()
+        self.assertEqual(len(tops), 8)
+        steps = [b - a for a, b in zip(tops, tops[1:])]
+        self.assertLess(max(steps) - min(steps), 1.5)
+        self.assertGreater(self.text_x('Two'), self.text_x('Notes'))
+        self.assertAlmostEqual(self.text_x('Two'), self.text_x('Five'), delta=1.01)
+
+    def test_wrapped_lines_starting_with_numbers_stay_in_one_sentence(self):
+        self.source('- Actual :: which is what the\n  transfers add up to, Transfers\n  1000 to 1013 in OData). More\n  2028, end.\n')
+        self.assertIn('Actual: which is what the transfers add up to, Transfers 1000 to 1013 in OData). More 2028, end.',
+                      self.item('Actual').text().replace('\xa0', ' '))
+
+    def test_later_paragraphs_line_up_with_the_item_text(self):
+        self.source('- Item\n\n  Second paragraph\n  - Child\n\n    Child paragraph\n\nOutside\n')
+        self.assertAlmostEqual(self.text_x('Second paragraph'), self.text_x('Item'), delta=1.01)
+        self.assertLess(self.text_x('Outside'), self.text_x('Item'))
+
+    def test_resizing_preserves_region_focus_and_source_cursor(self):
         self.wide()
         text = '- [ ] Café 🐈 :: This has a preserved phrase followed by more description words.\n'
         self.source(text)
@@ -211,11 +233,8 @@ class DescriptionListTests(unittest.TestCase):
                 break
             QTest.qWait(5)
         self.events()
-        self.assertEqual(self.description_tables()[0].columns(), 3)
-        for width, columns in ((280, 2), (1000, 3), (300, 2)):
+        for width in (280, 1000, 300):
             self.app.preview.setFixedWidth(width); self.events()
-            table, = self.description_tables()
-            self.assertEqual(table.columns(), columns)
             selected = Text(self.app.preview)
             self.assertEqual(selected.value[slice(*selected.selection)], 'preserved phrase')
             self.assertGreater(selected.anchor, selected.position)
@@ -231,8 +250,7 @@ class DescriptionListTests(unittest.TestCase):
         text = '- [ ] Parent :: Progress [0/1]\n  - [ ] Child :: [[https://example.com][Details]]\n'
         self.source(text)
         self.assertEqual([line for line, _ in self.app.preview.source_map], [0, 1])
-        table = self.description_tables()[1]
-        cursor = table.cellAt(0, 0).firstCursorPosition()
+        cursor = QTextCursor(self.item('Child'))
         first = self.app.preview.cursorRect(cursor)
         cursor.movePosition(QTextCursor.NextCharacter)
         last = self.app.preview.cursorRect(cursor)
@@ -253,11 +271,10 @@ class DescriptionListTests(unittest.TestCase):
         body = 'The line could have been formed as a Ship of Theseus. ' * 8
         text = '12. [ ] Tag :: ' + body + '\n13. ordinary item\n14. Last :: Final description\n'
         self.source(text)
-        table, = self.description_tables()
-        self.assertEqual((table.rows(), table.columns()), (3, 3))
-        self.assertEqual(table.cellAt(1, 1).columnSpan(), 2)
-        self.assertEqual(table.cellAt(1, 0).firstCursorPosition().block().text(), '13.')
-        self.assertEqual(table.cellAt(2, 0).firstCursorPosition().block().text(), '14.')
+        self.assertTrue(self.item('Tag:').text().startswith('12.'))
+        self.assertIn('\u2610', self.item('Tag:').text())
+        self.assertTrue(self.item('ordinary item').text().startswith('13.'))
+        self.assertTrue(self.item('Last:').text().startswith('14.'))
         self.assertIn('The line could', self.app.preview.toPlainText())
         self.assertNotIn('::', self.app.preview.toPlainText())
         self.assertEqual([line for line, _ in self.app.preview.source_map], [0, 1, 2])
@@ -281,12 +298,10 @@ class DescriptionListTests(unittest.TestCase):
         self.assertEqual(self.app.preview.horizontalScrollBar().maximum(), 0)
         self.app.renderers.register('list_item', lambda e, r: '<li>CUSTOM</li>')
         self.app.render_preview()
-        self.assertEqual(self.description_tables(), [])
         self.assertEqual(self.app.preview.toPlainText().count('CUSTOM'), 3)
         self.app.renderers.register('list_item', lambda e, r: r.default(e), replace=True)
         self.source('- Tag :: Description\n')
-        self.assertIn('Tag Description', self.app.preview.toPlainText())
-        self.assertEqual(self.description_tables(), [])
+        self.assertIn('Tag: Description', self.app.preview.toPlainText())
 
     def test_live_edits_undo_and_python_documents_preserve_source_and_caret(self):
         path = Path(self.temp.name).resolve() / "notes.org"

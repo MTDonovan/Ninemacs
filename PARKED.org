@@ -1,0 +1,50 @@
+#+title: Ninemacs is parked
+#+date: 2026-12-21
+
+Active work has moved to Inkwell. Ninemacs still runs and is still useful for
+opening Org files. This note is for picking it up again.
+
+* What works
+
+- Editing Org, Python and plain text, with Emacs keys, folding and I-search.
+- Handling files changed on disk, autosave and crash recovery.
+- Org links, tables, TODO states and the sidebar outline.
+
+* What does not
+
+- Read never looked right. Org is turned into HTML and shown in Qt's
+  QTextBrowser, which supports only a small part of CSS. Most of the styling
+  work went into getting around that.
+- Write and Read are separate views of one file, so every Org feature has to
+  be built twice and kept matching.
+
+* Known problems
+
+- Fonts & sizes offers symbol fonts that have no letters. "Segoe Fluent Icons"
+  was picked for the interface and Read by mistake, and Windows substituted
+  another font for all the text. Choose Segoe UI.
+- When a list directly follows a line of ordinary text, bold text at the start
+  of its first item can show as raw asterisks. The Org grammar causes this.
+- Code inside a list item keeps its source indentation in Read.
+- Lists numbered past 99, and numbered lists with checkboxes, indent further
+  than other lists.
+
+* Where it stopped
+
+The last change rebuilt Read's lists: one layout for every list, using plain
+paragraphs with hanging markers instead of Qt lists and tables. The Read and
+list tests passed. The full test suite was not run, and the result was not
+tried on real files.
+
+Some tests can fail when several test runs share the computer, and pass alone:
+test_babel, test_git_status, and one each in test_org_command_performance and
+test_intelligence.
+
+* If you come back
+
+1. Set the interface and Read fonts to Segoe UI, then judge Read on a real file.
+2. If it still looks wrong, do not patch it further. Replace QTextBrowser with
+   a real browser view (Qt WebEngine), which makes the app much larger, or
+   edit the formatted document directly, as Inkwell does.
+3. Check rendering on Windows with the real fonts. Qt's offscreen mode
+   substitutes a different font, which hid problems for a long time.

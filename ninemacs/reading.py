@@ -97,7 +97,6 @@ class FoldChevrons(QWidget):
 
 
 SOURCE_BLOCK_STATE = 1001
-DESCRIPTION_BLOCK_STATE = 1002
 
 
 class NumberedBrowser(QTextBrowser):
@@ -106,7 +105,6 @@ class NumberedBrowser(QTextBrowser):
         self.source_map = []
         self.block_numbers = {}
         self.source_lines = 1
-        self.description_layouts = []
         self.image_widths = []
         self._image_viewport = 0
         self.line_numbers = False
@@ -263,8 +261,6 @@ class NumberedBrowser(QTextBrowser):
     def pad_source_blocks(self):
         pad_source_blocks(self.document())
 
-    def pad_description_tables(self):
-        pad_description_tables(self.document())
 
     def update_source_map(self, source_lines):
         self.source_lines = source_lines
@@ -378,7 +374,6 @@ def prepare_document(document):
     batch.beginEditBlock()
     try:
         _pad_source_blocks(document)
-        _pad_description_tables(document)
         _use_heading_sizes(document)
     finally:
         batch.endEditBlock()
@@ -425,15 +420,6 @@ def pad_source_blocks(document):
         batch.endEditBlock()
 
 
-def pad_description_tables(document):
-    batch = QTextCursor(document)
-    batch.beginEditBlock()
-    try:
-        _pad_description_tables(document)
-    finally:
-        batch.endEditBlock()
-
-
 def _pad_source_blocks(document):
     frames = list(document.rootFrame().childFrames())
     while frames:
@@ -443,55 +429,6 @@ def _pad_source_blocks(document):
             fmt = frame.frameFormat()
             fmt.setPadding(12)
             frame.setFrameFormat(fmt)
-
-
-def _pad_description_tables(document):
-    frames = list(document.rootFrame().childFrames())
-    found = False
-    while frames:
-        table = frames.pop()
-        frames.extend(table.childFrames())
-        if (not isinstance(table, QTextTable) or
-                table.firstCursorPosition().block().userState() != DESCRIPTION_BLOCK_STATE):
-            continue
-        found = True
-        fmt = table.format()
-        fmt.setBorder(0)
-        fmt.setCellPadding(0)
-        fmt.setCellSpacing(0)
-        fmt.setTopMargin(6)
-        fmt.setBottomMargin(8)
-        table.setFormat(fmt)
-        for row in range(table.rows()):
-            for column in range(table.columns()):
-                cell = table.cellAt(row, column)
-                if cell.column() != column:
-                    continue
-                cell_format = cell.format().toTableCellFormat()
-                cell_format.setTopPadding(0)
-                cell_format.setBottomPadding(8)
-                cell_format.setLeftPadding(0)
-                cell_format.setRightPadding(8 if column == 0 else
-                                           16 if column == 1 and table.columns() == 3 else 0)
-                cell.setFormat(cell_format)
-                cursor = cell.firstCursorPosition()
-                if cursor.currentList():
-                    cursor.currentList().remove(cursor.block())
-                block_format = cursor.blockFormat()
-                block_format.setTopMargin(0)
-                block_format.setBottomMargin(0)
-                cursor.setBlockFormat(block_format)
-    # Qt can carry a preceding HTML list onto empty blocks around a table.
-    # Those importer artifacts must not acquire visible list numbers.
-    if not found:
-        return
-    block = document.begin()
-    while block.isValid():
-        if not block.text() and block.textList():
-            names = block.charFormat().anchorNames()
-            if not any(name.startswith('source-') for name in names):
-                block.textList().remove(block)
-        block = block.next()
 
 
 class ScrollSync(QObject):
@@ -525,10 +462,9 @@ class ScrollSync(QObject):
             return
         editor, reading = self.app.editor, self.app.preview
         refit = reading.refit_images()
-        if not refit or any((reading.viewport().width() < boundary) != stacked
-               for boundary, stacked in reading.description_layouts):
-            # Qt has no CSS media queries. Reflow at the recorded table
-            # breakpoints, retaining the selected words and scroll position.
+        if not refit:
+            # Rendered for another width: render again, keeping the selected
+            # words and scroll position.
             from .editing import Text
             from .org_actions import remap
             source = Text(reading)
