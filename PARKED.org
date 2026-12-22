@@ -10,13 +10,18 @@ opening Org files. This note is for picking it up again.
 - Handling files changed on disk, autosave and crash recovery.
 - Org links, tables, TODO states and the sidebar outline.
 
-* What does not
+* Why it is parked
 
-- Read never looked right. Org is turned into HTML and shown in Qt's
-  QTextBrowser, which supports only a small part of CSS. Most of the styling
-  work went into getting around that.
-- Write and Read are separate views of one file, so every Org feature has to
-  be built twice and kept matching.
+The design is wrong, not the details. Org needs one view that is good to write
+in and good to read, as in Emacs with a styled Org mode. Switching between
+views is friction, and avoiding friction is the point of Emacs.
+
+Ninemacs has a plain Write view and a formatted Read view that cannot be typed
+in. Polishing Read could not fix that. It also meant building every Org
+feature twice, and Read's viewer (Qt's QTextBrowser) supports only a small
+part of CSS.
+
+For now, Emacs covers Org and Inkwell covers notes.
 
 * Known problems
 
@@ -42,9 +47,10 @@ test_intelligence.
 
 * If you come back
 
-1. Set the interface and Read fonts to Segoe UI, then judge Read on a real file.
-2. If it still looks wrong, do not patch it further. Replace QTextBrowser with
-   a real browser view (Qt WebEngine), which makes the app much larger, or
-   edit the formatted document directly, as Inkwell does.
-3. Check rendering on Windows with the real fonts. Qt's offscreen mode
+1. Do not polish Read, and do not replace it with a browser view. Drop it.
+2. Build one view that edits the formatted document directly, as Inkwell's
+   editor does. Inkwell may be a better starting point than this code.
+3. Use the look of your own Emacs Org setup as the target, and settle on it
+   before styling anything.
+4. Check rendering on Windows with the real fonts. Qt's offscreen mode
    substitutes a different font, which hid problems for a long time.
